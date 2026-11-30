@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -107,8 +108,10 @@ const drift = spawn(
     serverUrl,
     "--test-files",
     "src/pactflow/drift/pactflow.testcases.yaml",
-    "--test-files",
-    "src/pactflow/drift/pactflow.tools.testcases.yaml",
+    ...readdirSync(path.join(root, "src/pactflow/drift/tools"))
+      .filter((file) => file.endsWith(".testcases.yaml"))
+      .sort()
+      .flatMap((file) => ["--test-files", `src/pactflow/drift/tools/${file}`]),
     "--drift-home-dir",
     homeDir,
     ...process.argv.slice(2),
