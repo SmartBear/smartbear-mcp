@@ -17,6 +17,7 @@ import {
   type UpdateIssuePayload,
 } from "../types/issues";
 import { qmetryRequest } from "./api/client-api";
+import { getProjectInfo } from "./project";
 import { fetchUdfLayout } from "./udf";
 import { resolveDefaults } from "./utils";
 
@@ -170,6 +171,13 @@ export async function updateIssue(
 
 /**
  * Fetches a list of defects or issues.
+ *
+ * A project's Issue module is either internal (issues created in QMetry) or
+ * external (issues synced from Jira/Azure), never both. Project info's
+ * `isExtTrackerConfigured` tells them apart:
+ * - internal → `GET_ISSUES_LIST`, with filter/sort/udfFilter.
+ * - external → `GET_EXTERNAL_ISSUES_LIST`, pagination only (filter and sort are
+ *   not supported there and are dropped).
  */
 export async function fetchIssues(
   token: string,
@@ -186,6 +194,32 @@ export async function fetchIssues(
     ...DEFAULT_FETCH_ISSUES_PAYLOAD,
     ...payload,
   };
+
+  const projectInfo = (await getProjectInfo(
+    token,
+    resolvedBaseUrl,
+    resolvedProject,
+  )) as { isExtTrackerConfigured?: boolean };
+
+  if (projectInfo.isExtTrackerConfigured === true) {
+    const result = await qmetryRequest<Record<string, unknown>>({
+      method: "POST",
+      path: QMETRY_PATHS.ISSUES.GET_EXTERNAL_ISSUES_LIST,
+      token,
+      project: resolvedProject,
+      baseUrl: resolvedBaseUrl,
+      body: { start: body.start, limit: body.limit, page: body.page },
+    });
+
+    const {
+      jiraFilter: _jiraFilter,
+      JQLFilterValue: _jqlFilterValue,
+      viewName: _viewName,
+      columns: _columns,
+      ...rest
+    } = result;
+    return rest;
+  }
 
   const result = await qmetryRequest<Record<string, unknown>>({
     method: "POST",

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchIssueExecutions,
+  fetchIssues,
   fetchIssuesLinkedToExecution,
   fetchIssuesLinkedToTestCase,
 } from "../client/issues.js";
@@ -25,6 +26,125 @@ describe("issues API clients", () => {
     status,
     text: async () => errorText,
     headers: new Map([["content-type", "text/plain"]]),
+  });
+
+  describe("fetchIssues", () => {
+    const internalList = {
+      data: [{ id: 1, entityKey: "MAC-IS-1", name: "Internal issue" }],
+      total: 1,
+      filterTemplate: [{ field: "x" }],
+      columns: { visibleColumns: [] },
+    };
+
+    const externalList = {
+      data: [
+        {
+          id: 9746487,
+          ext_entityKey: "TEP-IS-3",
+          ext_name: "hb",
+          ext_externalKey: "ZPS-1",
+          ext_status: "To Do",
+        },
+      ],
+      total: 1,
+      viewId: 90986,
+      jiraFilter: "[]",
+      sort: null,
+      viewName: "Custom",
+      columns: { visibleColumns: [], hiddenColumns: [] },
+      JQLFilterValue: ["Yes", "No"],
+    };
+
+    const mockProjectInfoThen = (
+      isExtTrackerConfigured: boolean,
+      list: any,
+    ) => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(mockOk({ isExtTrackerConfigured }))
+        .mockResolvedValueOnce(mockOk(list));
+    };
+
+    it("should use the internal endpoint with filter and sort when no external tracker is configured", async () => {
+      mockProjectInfoThen(false, internalList);
+
+      const result = await fetchIssues(token, baseUrl, projectKey, {
+        filter: '[{"type":"string","value":"MAC-IS-1","field":"entityKeyId"}]',
+      } as any);
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      const [infoUrl, infoInit] = (global.fetch as any).mock.calls[0];
+      expect(infoInit.method).toBe("GET");
+      expect(infoUrl).toContain("/rest/admin/project/getinfo");
+
+      const [url, init] = (global.fetch as any).mock.calls[1];
+      expect(url).toBe(`${baseUrl}/rest/issues/list/viewColumns`);
+      expect(init.method).toBe("POST");
+      expect(init.headers.project).toBe(projectKey);
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject({
+        start: 0,
+        page: 1,
+        limit: 10,
+        filter: '[{"type":"string","value":"MAC-IS-1","field":"entityKeyId"}]',
+        sort: '[{"property":"name","direction":"ASC"}]',
+        udfFilter: "[]",
+        isFilterSaveRequired: false,
+      });
+
+      expect(result).toEqual({ data: internalList.data, total: 1 });
+    });
+
+    it("should use the external v1 endpoint with pagination only when an external tracker is configured", async () => {
+      mockProjectInfoThen(true, externalList);
+
+      const result = await fetchIssues(token, baseUrl, projectKey, {
+        start: 100,
+        page: 2,
+        limit: 100,
+        filter: '[{"type":"string","value":"X","field":"entityKeyId"}]',
+        sort: '[{"property":"name","direction":"DESC"}]',
+        udfFilter: '[{"field":"y"}]',
+      } as any);
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      const [url, init] = (global.fetch as any).mock.calls[1];
+      expect(url).toBe(`${baseUrl}/rest/issues/list/viewColumns/v1`);
+      expect(init.method).toBe("POST");
+      expect(init.headers.project).toBe(projectKey);
+      expect(JSON.parse(init.body)).toEqual({
+        start: 100,
+        limit: 100,
+        page: 2,
+      });
+
+      expect(result).toEqual({
+        data: externalList.data,
+        total: 1,
+        viewId: 90986,
+        sort: null,
+      });
+    });
+
+    it("should apply default pagination on the external endpoint", async () => {
+      mockProjectInfoThen(true, externalList);
+
+      await fetchIssues(token, baseUrl, projectKey, {} as any);
+
+      const [, init] = (global.fetch as any).mock.calls[1];
+      expect(JSON.parse(init.body)).toEqual({ start: 0, limit: 10, page: 1 });
+    });
+
+    it("should not fetch the issue list when the project info lookup fails", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(mockFail(403, "Access denied"));
+
+      await expect(
+        fetchIssues(token, baseUrl, projectKey, {} as any),
+      ).rejects.toThrow(/QMetry API error 403/);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("fetchIssuesLinkedToTestCase", () => {

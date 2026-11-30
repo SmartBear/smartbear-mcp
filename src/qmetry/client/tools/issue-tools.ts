@@ -373,10 +373,15 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     summary: "Fetch QMetry defects or issues",
     handler: QMetryToolsHandlers.FETCH_ISSUES,
     inputSchema: IssuesListArgsSchema,
-    purpose: "Get defects or issues from QMetry.",
+    purpose:
+      "Get defects or issues from QMetry. A project's Issue module is either internal (issues created in QMetry) " +
+      "or external (issues created in Jira or Azure and synced into QMetry), never both. " +
+      "The tool checks project info (isExtTrackerConfigured) itself and returns the right kind automatically — " +
+      "no extra call to 'Fetch QMetry Project Info' is needed.",
     useCases: [
       "List all issues in a project",
-      "Search for specific issues using filters",
+      "List Jira/Azure issues synced into a Jira- or Azure-integrated project",
+      "Search for specific internal issues using filters",
       "Get paginated issue results",
     ],
     examples: [
@@ -440,6 +445,9 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID.",
+      "INTERNAL vs EXTERNAL: the tool reads isExtTrackerConfigured from project info. false → internal QMetry issues; true → issues synced from Jira/Azure. A project never has both.",
+      "EXTERNAL (Jira/Azure-integrated) projects: only start, page and limit apply — filter and sort are IGNORED. To find a specific external issue, page through the results and match on ext_entityKey (QMetry key, e.g. TEP-IS-3) or ext_externalKey (Jira/Azure key, e.g. ZPS-1).",
+      "The filter/sort guidance below applies to INTERNAL issues only.",
       'For search by issues key (like MAC-IS-1684), use filter: \'[{"type":"string","value":"MAC-IS-1684","field":"entityKeyId"}]\'',
       "RELEASE/CYCLE FILTERING: Use release and cycle IDs, not names, for filtering",
       'For release filter: \'[{"value":[releaseId],"type":"list","field":"release"}]\'',
@@ -456,7 +464,9 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       "Helps maintain visibility into project defects and issues",
     ],
     outputDescription:
-      "JSON object with 'data' array containing issues. Each issue has 'id' (numeric defect ID — use this as defectId for Fetch Issue Details), 'entityKey', 'name'/'summary', and other fields. There is no 'DefectId' field in this response — 'id' is the defect identifier.",
+      "JSON object with 'data' array and 'total'. Each issue has 'id' (numeric defect ID — use this as defectId for Fetch Issue Details); there is no 'DefectId' field — 'id' is the defect identifier. " +
+      "Internal issues carry 'entityKey', 'name' and other QMetry fields. " +
+      "External (Jira/Azure) issues carry ext_-prefixed fields: ext_entityKey (QMetry key), ext_externalKey (Jira/Azure key), ext_name (summary), ext_type, ext_status, ext_priority, ext_reporter, ext_projectName, ext_createdOn, ext_updatedOn, plus trackerURL, inJqlFilterScope, externalID and linked Tc/Tcr/Rq counts.",
     readOnly: true,
     idempotent: true,
     openWorld: false,

@@ -1655,17 +1655,16 @@ export const IssuesListArgsSchema = z.object({
   start: CommonFields.start,
   page: CommonFields.page,
   limit: CommonFields.limit,
-  filter: CommonFields.filter,
-  isJiraIntegrated: z
-    .boolean()
-    .optional()
-    .describe("Send true if current project is Integrated with Jira")
-    .default(false),
+  filter: CommonFields.filter.describe(
+    "Filter criteria as a JSON string. Applies to internal (QMetry-native) issues only — " +
+      "ignored when the project's Issue module is integrated with Jira/Azure.",
+  ),
   sort: z
     .string()
     .optional()
     .describe(
-      "Sort Records - refer json schema, Possible property - entityKey, name, typeAlias, stateAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, priorityAlias, createdSystem, linkedTcrCount, linkedRqCount, dfOwner, attachmentCount, environmentText",
+      "Sort Records - refer json schema, Possible property - entityKey, name, typeAlias, stateAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, priorityAlias, createdSystem, linkedTcrCount, linkedRqCount, dfOwner, attachmentCount, environmentText. " +
+        "Applies to internal (QMetry-native) issues only — ignored when the project's Issue module is integrated with Jira/Azure.",
     )
     .default('[{"property":"name","direction":"ASC"}]'),
 });

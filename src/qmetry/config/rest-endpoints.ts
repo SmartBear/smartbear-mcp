@@ -46,6 +46,7 @@ export const QMETRY_PATHS = {
   },
   ISSUES: {
     GET_ISSUES_LIST: "/rest/issues/list/viewColumns",
+    GET_EXTERNAL_ISSUES_LIST: "/rest/issues/list/viewColumns/v1",
     CREATE_UPDATE_ISSUE: "/rest/issues",
     GET_ISSUES_LINKED_TO_TC: "/rest/issues/list/ForTC",
     LINK_ISSUES_TO_TESTCASE_RUN: "/rest/execution/link/issue",
