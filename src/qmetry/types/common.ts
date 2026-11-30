@@ -639,7 +639,7 @@ export const CreateTestCaseStepSchema = z.object({
     .optional()
     .describe(
       "Step-level UDF values. Keys = UDF field names. Values depend on field type: " +
-        "STRING/LARGETEXT: string, NUMBER: number, DATETIMEPICKER: date string (DD-MM-YYYY), " +
+        "STRING/LARGETEXT: string, NUMBER: number, DATETIMEPICKER: ISO date 'YYYY-MM-DD' (the server converts it to the project's date format), " +
         "LOOKUPLIST: numeric ID, MULTILOOKUPLIST: array of IDs. " +
         "CASCADINGLIST requires THREE sibling keys in this UDF object — e.g. for field 'proj': " +
         "proj: {parent: parentId, child: childId}, " +
@@ -707,7 +707,7 @@ const UdfFieldsSchema = z
   .describe(
     "Flat UDF field values. Keys = UDF field names from 'Fetch UDF Layout'. " +
       "Values depend on fieldTypeName: STRING/LARGETEXT: string, NUMBER: number, " +
-      "DATETIMEPICKER: date string ('14-08-2026'), LOOKUPLIST: numeric ID, " +
+      "DATETIMEPICKER: ISO date 'YYYY-MM-DD' (e.g. '2026-08-14'; the server converts it to the project's date format), LOOKUPLIST: numeric ID, " +
       "MULTILOOKUPLIST: array of IDs [101, 102], CASCADINGLIST: { parent: 101, child: 102 }. " +
       "Call 'Fetch UDF Layout' with entityType + pageName='ADD' to discover available fields and list option IDs.",
   );
@@ -750,35 +750,65 @@ export const CreateTestCaseArgsSchema = z.object({
         "    Example: name='Login Test Case' → [{orderId:1, description:'Navigate to login page'}, {orderId:2, description:'Enter credentials'}, {orderId:3, description:'Submit and verify success'}]\n" +
         "  - If user explicitly said NOT to create steps: omit this field and set skipSteps: true.\n" +
         "\n" +
-        "STEP DEFAULT VALUES:\n" +
-        "  After building the steps array, check 'stepDefaultValues' from Fetch UDF Layout.\n" +
-        "  stepDefaultValues shape: { fieldName: defaultValue }\n" +
-        "  For each step: for each key in stepDefaultValues, if the user did NOT explicitly provide a value for that field → add it to step.UDF with the default value.\n" +
-        "  Auto-apply silently — do NOT ask the user.\n" +
+        "STEP DEFAULT VALUES: the server fills configured step UDF defaults (stepDefaultValues) into every step's UDF for fields you didn't set.\n" +
         "\n" +
         "Step object fields:\n" +
         "  orderId (required): sequential integer starting at 1\n" +
         "  description (required): step action text\n" +
         "  inputData (optional): test data for this step\n" +
         "  expectedOutcome (optional): what should happen after this step\n" +
-        "  UDF (optional): step-level custom fields — auto-fill defaults from stepDefaultValues\n" +
+        "  UDF (optional): step-level custom fields (defaults are filled by the server)\n" +
         "  tcStepID (omit on create — only used when updating existing steps)",
     ),
-  name: z.string(),
-  priority: z.number().optional(),
-  component: z.array(z.number()).optional(),
-  testcaseOwner: z.number().optional(),
-  testCaseState: z.number().optional(),
-  testCaseType: z.number().optional(),
+  name: z.string().describe("Test case name (summary)"),
+  priority: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "Priority ID: customListObjs.priority[].id from 'Fetch QMetry Project Info'",
+    ),
+  component: z
+    .array(z.number())
+    .optional()
+    .describe(
+      "Component (label) IDs: customListObjs.component[].id from 'Fetch QMetry Project Info'",
+    ),
+  testcaseOwner: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "Owner user ID: customListObjs.owner[].id from 'Fetch QMetry Project Info' (match the user by name)",
+    ),
+  testCaseState: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "State (status) ID: customListObjs.testCaseState[].id from 'Fetch QMetry Project Info'. " +
+        "If omitted, the server sets the first non-archived state.",
+    ),
+  testCaseType: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "Test case type ID: customListObjs.testCaseType[].id from 'Fetch QMetry Project Info'",
+    ),
   estimatedTime: z
     .number()
     .optional()
     .describe(
       "Estimated execution time in SECONDS (e.g. 3600 = 1 hour, 36000 = 10 hours). NOT minutes.",
     ),
-  testingType: z.number().optional(),
-  description: z.string().optional(),
-  associateRelCyc: z.boolean().optional(),
+  testingType: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "Testing type ID: customListObjs.testingType[].id from 'Fetch QMetry Project Info'",
+    ),
+  description: z.string().optional().describe("Test case description"),
+  associateRelCyc: z
+    .boolean()
+    .optional()
+    .describe("Set to true whenever releaseCycleMapping is provided"),
   releaseCycleMapping: z
     .array(
       z.object({
@@ -999,20 +1029,33 @@ const RequirementAttachmentsSchema = z
 
 export const CreateRequirementArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
-  name: z.string().describe("Requirement name (required)."),
-  priority: z.number().optional().describe("Priority ID of the requirement."),
+  name: z
+    .string()
+    .describe("Requirement name (title/summary). The only required field."),
+  priority: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "Priority ID: customListObjs.priority[].id from 'Fetch QMetry Project Info'.",
+    ),
   component: z
     .array(z.number())
     .optional()
-    .describe("Component (Label) IDs associated with the requirement."),
-  requirementOwner: z
+    .describe(
+      "Component (Label) IDs: customListObjs.component[].id from 'Fetch QMetry Project Info'.",
+    ),
+  requirementOwner: z.coerce
     .number()
     .optional()
-    .describe("Owner ID of the requirement."),
-  requirementState: z
+    .describe(
+      "Owner user ID: customListObjs.owner[].id from 'Fetch QMetry Project Info' (match the user by name).",
+    ),
+  requirementState: z.coerce
     .number()
     .optional()
-    .describe("State ID of the requirement."),
+    .describe(
+      "State ID of the requirement, from the requirement state list in 'Fetch QMetry Project Info' customListObjs (match by name).",
+    ),
   releaseCycleMapping: z
     .array(
       z.object({
@@ -1037,7 +1080,7 @@ export const CreateRequirementArgsSchema = z.object({
   description: z
     .string()
     .optional()
-    .describe("Description of the requirement."),
+    .describe("Description of the requirement (free text, HTML allowed)."),
   associateRelCyc: z
     .boolean()
     .optional()
@@ -1335,12 +1378,31 @@ export const CreateTestSuiteArgsSchema = z.object({
         "System will fetch project info using the projectKey and extract rootFolders.TS.id automatically. " +
         "Manual folder ID only needed if you want to target a specific sub-folder.",
     ),
-  name: z.string(),
-  isAutomatedFlag: z.boolean().optional(),
-  description: z.string().optional(),
-  testsuiteOwner: z.number().optional(),
-  testSuiteState: z.number().optional(),
-  associateRelCyc: z.boolean().optional(),
+  name: z.string().describe("Test suite name"),
+  isAutomatedFlag: z
+    .boolean()
+    .optional()
+    .describe(
+      "true for an automated test suite, false for manual (default false)",
+    ),
+  description: z.string().optional().describe("Test suite description"),
+  testsuiteOwner: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "Owner user ID: customListObjs.owner[].id from 'Fetch QMetry Project Info' (match the user by name or uniqueLabel)",
+    ),
+  testSuiteState: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "State ID: customListObjs.testSuiteState[].id from 'Fetch QMetry Project Info' (match by name). " +
+        "If omitted, the server sets the first non-archived state.",
+    ),
+  associateRelCyc: z
+    .boolean()
+    .optional()
+    .describe("Set to true whenever releaseCycleMapping is provided"),
   releaseCycleMapping: z
     .array(
       z.object({
@@ -1554,8 +1616,10 @@ export const LinkedIssuesByTestCaseRunArgsSchema = z.object({
 export const CreateIssueArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  issueType: z.number().describe("Issue type ID (e.g. Bug, Enhancement, etc.)"),
-  issuePriority: z
+  issueType: z.coerce
+    .number()
+    .describe("Issue type ID (e.g. Bug, Enhancement, etc.)"),
+  issuePriority: z.coerce
     .number()
     .describe("Issue priority ID (e.g. High, Medium, Low, etc.)"),
   summary: z.string().describe("Summary or title of the defect/issue"),
@@ -1567,7 +1631,10 @@ export const CreateIssueArgsSchema = z.object({
     .string()
     .optional()
     .describe("External system to sync with (e.g. JIRA, QMetry, etc.)"),
-  issueOwner: z.number().optional().describe("Owner/user ID for the issue"),
+  issueOwner: z.coerce
+    .number()
+    .optional()
+    .describe("Owner/user ID for the issue"),
   component: z
     .array(z.number())
     .optional()
@@ -1580,7 +1647,7 @@ export const CreateIssueArgsSchema = z.object({
     .array(z.number())
     .optional()
     .describe("Cycle IDs affected by this issue"),
-  tcRunID: z
+  tcRunID: z.coerce
     .number()
     .optional()
     .describe(

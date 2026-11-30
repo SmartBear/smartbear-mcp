@@ -18,36 +18,22 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     title: "Create Test Case",
     toolset: "Test Cases",
     summary:
-      "Create a new test case in QMetry with steps, metadata, and release/cycle mapping.",
+      "Create a new test case in QMetry with steps, metadata (priority, owner, state, type, labels), release/cycle mapping and UDF values. To change an existing test case, use 'Update Test Case'.",
     handler: QMetryToolsHandlers.CREATE_TEST_CASE,
     inputSchema: CreateTestCaseArgsSchema,
     purpose:
-      "REQUIRED WORKFLOW: Before calling this tool, ALWAYS call 'Fetch UDF Layout' (entityType='TC', pageName='ADD') first. " +
-      "That call reveals mandatory UDF fields, system field requirements, and default values to auto-apply. " +
-      "Skipping it causes CO.MANDATORY_FIELDS_MISSING errors. " +
-      "Allows users to create a new test case in QMetry, including steps, custom fields, and release/cycle mapping. " +
-      "Supports all major test case fields and step-level UDFs. " +
-      "For fields like priority, owner, component, etc., fetch their valid values using the project info tool. " +
-      "If tcFolderID is not provided, it will be auto-resolved to the root test case folder using project info.\n\n" +
-      "STEPS RULE (CRITICAL — apply before every create call):\n" +
-      "Include 'steps' in the payload UNLESS the user explicitly says not to create steps.\n" +
-      "  - SCENARIO 1: User explicitly provides steps → use them as given.\n" +
-      "  - SCENARIO 2: User has NOT mentioned steps (and did not say to skip them) → generate meaningful steps from the test case name, description, and context. Use your knowledge to infer logical test steps.\n" +
-      "  - SCENARIO 3: User explicitly says NOT to create steps (e.g. 'no steps', 'without steps', 'skip steps') → set skipSteps: true and omit the 'steps' field entirely.\n" +
-      "  - NEVER send steps: [] (empty array) — either send at least 1 valid step object or omit steps entirely with skipSteps: true.\n" +
-      "STEP DEFAULT VALUES: After generating or parsing steps, check 'stepDefaultValues' from Fetch UDF Layout.\n" +
-      "  For each step field that has a default value in stepDefaultValues AND the user has not explicitly provided a value for that field in the step: send the default value.\n" +
-      "  Do NOT ask the user — auto-apply defaults silently.",
+      "Create a test case in QMetry, including steps, custom fields, and release/cycle mapping. " +
+      "Before creating, the server fetches the test case UDF layout itself, fills every configured default value (test case and step UDF defaults) " +
+      "for fields left empty, sets the first non-archived state if testCaseState is omitted, converts date UDFs to the project's format, " +
+      "and stops without creating anything if a mandatory UDF or mandatory step UDF still has no value. tcFolderID defaults to the root test case folder. " +
+      "Steps are included unless the user explicitly asks for none (then skipSteps: true).",
 
     useCases: [
-      "Create a basic test case with just a name and folder",
-      "Add detailed steps with custom fields (UDFs) to a test case",
-      "Associate test case with specific release/cycle for planning",
-      "Set priority, owner, component, and other metadata using valid IDs from project info",
-      "Create test cases for automation or manual testing types",
-      "Add test case to a specific folder using tcFolderID",
-      "Include estimated execution time and description",
-      "Map test case to multiple cycles/releases",
+      "Create a test case from just a name, with steps generated from context",
+      "Create a test case with the user's own steps, including step UDFs",
+      "Set priority, owner, state, type, testing type, labels and estimated time",
+      "Map the new test case to releases and cycles in the same call",
+      "Create a test case in a specific folder using tcFolderID",
     ],
     examples: [
       {
@@ -71,28 +57,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       },
       {
         description:
-          "Create test case with metadata only — steps auto-generated from context",
-        parameters: {
-          projectKey: "MAC",
-          tcFolderID: "102653",
-          name: "Login Test Case",
-          priority: 2025268,
-          testCaseState: 2025271,
-          estimatedTime: 3600,
-          description: "Verifies login flow",
-          steps: [
-            { orderId: 1, description: "Navigate to the login page" },
-            { orderId: 2, description: "Enter valid credentials" },
-            { orderId: 3, description: "Submit the login form" },
-            { orderId: 4, description: "Verify redirection to the home page" },
-          ],
-        },
-        expectedOutput:
-          "Test case created with metadata and auto-generated steps based on description 'Verifies login flow'.",
-      },
-      {
-        description:
-          "SCENARIO 1: User explicitly asked for steps — 'create test case with step 1 - Go to login page, step 2 - enter credentials'",
+          "User explicitly asked for steps — 'create test case with step 1 - Go to login page, step 2 - enter credentials'",
         parameters: {
           projectKey: "MAC",
           tcFolderID: "102653",
@@ -113,7 +78,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       },
       {
         description:
-          "SCENARIO 1: User provided steps with full metadata (steps explicitly mentioned in prompt)",
+          "User provided steps with full metadata and a release/cycle mapping",
         parameters: {
           projectKey: "MAC",
           tcFolderID: "102653",
@@ -152,7 +117,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       },
       {
         description:
-          "SCENARIO 3: User explicitly says no steps — 'create a test case without any steps'",
+          "User explicitly says no steps — 'create a test case without any steps'",
         parameters: {
           projectKey: "MAC",
           name: "Login Test Case",
@@ -161,234 +126,21 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
         expectedOutput:
           "Test case created with no steps because user explicitly asked to skip them.",
       },
-      {
-        description:
-          "User provides name only — steps auto-generated from test case name context",
-        parameters: {
-          projectKey: "MAC",
-          name: "Password Reset Test Case",
-          steps: [
-            { orderId: 1, description: "Navigate to the login page" },
-            { orderId: 2, description: "Click on 'Forgot Password' link" },
-            {
-              orderId: 3,
-              description:
-                "Enter registered email address and submit the reset form",
-            },
-            {
-              orderId: 4,
-              description: "Click reset link from email and set a new password",
-            },
-            {
-              orderId: 5,
-              description: "Verify login succeeds with the new password",
-            },
-          ],
-        },
-        expectedOutput:
-          "Test case created with 5 auto-generated steps inferred from the name 'Password Reset Test Case'. No user-provided steps — LLM generated them from context.",
-      },
     ],
     hints: [
-      "╔══════════════════════════════════════════════════════════════════════════════╗",
-      "║  STEPS RULE — INCLUDE STEPS UNLESS USER EXPLICITLY ASKS TO SKIP THEM         ║",
-      "╚══════════════════════════════════════════════════════════════════════════════╝",
-      "",
-      "Include 'steps' in the payload unless the user explicitly says NOT to create steps.",
-      "NEVER send steps: [] (empty array) — either send at least 1 valid step object or omit steps with skipSteps: true.",
-      "",
-      "HOW TO POPULATE STEPS:",
-      "",
-      "  SCENARIO 1 — User explicitly provides steps in their prompt.",
-      "    Trigger phrases: 'with steps', 'step 1 -', 'add steps', 'include steps', 'following steps', 'these steps'.",
-      "    Action: Parse the user's step text into { orderId, description, inputData?, expectedOutcome? } objects.",
-      "    Example: 'create test case, step 1 - open browser, step 2 - click login'",
-      "      → steps: [{ orderId: 1, description: 'open browser' }, { orderId: 2, description: 'click login' }]",
-      "",
-      "  SCENARIO 2 — User does NOT mention steps at all.",
-      "    Action: Generate meaningful steps based on the test case name, description, and all other context provided.",
-      "    Use your knowledge of the feature/flow being tested to infer logical, realistic test steps.",
-      "    Always include 2-5 steps that make sense for the test case.",
-      "    Example: name='Login Test Case' → steps: [{orderId:1, description:'Navigate to login page'}, {orderId:2, description:'Enter credentials'}, {orderId:3, description:'Submit form'}, {orderId:4, description:'Verify login success'}]",
-      "",
-      "  SCENARIO 3 — User explicitly says NOT to create steps.",
-      "    Trigger phrases: 'no steps', 'without steps', 'skip steps', 'don\\'t add steps', 'without any steps'.",
-      "    Action: Set skipSteps: true and omit the 'steps' field entirely from the payload.",
-      "    Example: 'create test case Login Test Case without steps' → { name: 'Login Test Case', skipSteps: true }",
-      "",
-      "STEP DEFAULT VALUES — apply after step generation (scenarios 1 and 2 only):",
-      "  After building the steps array (from user input OR auto-generated), check 'stepDefaultValues' from Fetch UDF Layout.",
-      "  stepDefaultValues shape: { fieldName: defaultValue } — e.g. { 'lookup19': 5232630 }",
-      "  For EACH step, for EACH key in stepDefaultValues:",
-      "    IF the user has NOT explicitly specified a value for that field in the step → set it to the default value.",
-      "  This applies to step UDF fields (step.UDF) that have defaults configured.",
-      "  Auto-apply silently — do NOT ask the user.",
-      "  Example: stepDefaultValues = { status: 5232630 } → every step's UDF.status = 5232630 unless user gave a different value.",
-      "",
-      "DECISION TABLE:",
-      "  | Situation                          | Action                                                                      |",
-      "  |------------------------------------|-----------------------------------------------------------------------------|",
-      "  | User provided steps                | Use steps from user's prompt; fill step UDF defaults from stepDefaultValues |",
-      "  | User did not mention steps         | Auto-generate steps from context; fill step UDF defaults from stepDefaultValues |",
-      "  | User explicitly said NO steps      | Set skipSteps: true, omit 'steps' field entirely                            |",
-      "",
-      "╚══════════════════════════════════════════════════════════════════════════════╝",
-      "",
-      "╔══════════════════════════════════════════════════════════════════╗",
-      "║  STEP 0 — NON-NEGOTIABLE: Call 'Fetch UDF Layout' BEFORE create  ║",
-      "╚══════════════════════════════════════════════════════════════════╝",
-      "NEVER call 'Create Test Case' without first calling 'Fetch UDF Layout' with entityType='TC', pageName='ADD'.",
-      "Skipping this step WILL cause 400 errors (CO.MANDATORY_FIELDS_MISSING) because mandatory fields and defaults are unknown.",
-      "This rule has NO exceptions — not even when the user only provided a name and nothing else.",
-      "",
-      "=== MANDATORY PRE-CREATE CHECK ===",
-      "",
-      "SYSTEM FIELDS mandatory check — use 'systemFields' array from Fetch UDF Layout:",
-      "  Each entry: { name, label, fieldTypeName, isMandatory }",
-      "  isMandatory=true (allowBlank=false in QMetry) means the field MUST have a value.",
-      "  IMPORTANT: QMetry's API sometimes returns 'systemFields: []' (empty) even when system fields ARE mandatory.",
-      "  If 'systemFields' is empty, treat the following as always mandatory: name (Summary), testCaseState (Status).",
-      "  For testCaseState default: check 'customListObjs.testCaseState' from Fetch Project Info — use first non-archived entry as fallback.",
-      "",
-      "UDF FIELDS mandatory check — use 'fields' array from Fetch UDF Layout:",
-      "  Each entry: { name, label, fieldTypeName, isMandatory, listName? }",
-      "  IMPORTANT: QMetry's API sometimes returns isMandatory=false for fields that ARE enforced as mandatory.",
-      "  The 'isMandatory' flag is a hint, not a guarantee. Trust the actual API error over this flag.",
-      "  When isMandatory=true: field MUST have a value.",
-      "",
-      "DEFAULT VALUES — use 'defaultValues' object from Fetch UDF Layout:",
-      "  Shape: { fieldName: defaultValueId }  e.g. { 'lookup19': 5232630, 'estimatedTime': 18305.0, 'priority': 5232497 }",
-      "  These are pre-configured QMetry defaults. ALWAYS auto-apply them — even when user did not mention the field.",
-      "  IMPORTANT: QMetry's API sometimes returns 'defaultValues: {}' (empty) even when defaults exist in QMetry settings.",
-      "  If 'defaultValues' is empty, you cannot auto-apply — ask user for mandatory fields without defaults.",
-      "  RULE: if isMandatory=true AND defaultValues[field.name] exists → use default, do NOT ask user.",
-      "  RULE: if isMandatory=true AND NO defaultValues[field.name] → MUST ask user before creating.",
-      "  RULE: if isMandatory=false AND defaultValues[field.name] exists → auto-apply default if user didn't specify.",
-      "  RULE: if isMandatory=false AND no default → skip if user didn't provide.",
-      "",
-      "╔══════════════════════════════════════════════════════════════════════════╗",
-      "║  PRE-FLIGHT DEFAULT SWEEP — MANDATORY STEP BEFORE EVERY CREATE CALL     ║",
-      "╚══════════════════════════════════════════════════════════════════════════╝",
-      "After resolving mandatory fields, do a full sweep of ALL defaultValues entries:",
-      "  For EACH key in defaultValues:",
-      "    IF the user did not explicitly provide that field → add it to the payload using the default value.",
-      "    This applies regardless of isMandatory — non-mandatory defaults MUST also be auto-applied.",
-      "  Example: defaultValues = { lookup19: 5232630, estimatedTime: 18305, priority: 5232497 }",
-      "    → user only said 'create a test case named X'",
-      "    → payload MUST include: lookup19=5232630, estimatedTime=18305, priority=5232497",
-      "    → WRONG to omit priority/estimatedTime just because they are not mandatory — they have defaults.",
-      "  Skipping this sweep = missing fields in the created record = user-visible data loss.",
-      "╚══════════════════════════════════════════════════════════════════════════╝",
-      "",
-      "TEST CASE STEPS — always required (see STEPS RULE above):",
-      "  stepSystemFields: built-in step fields { name, label, fieldTypeName, isMandatory }",
-      "  stepFields: step-level UDF fields { name, label, fieldTypeName, isMandatory, listName? }",
-      "  Mandatory stepFields UDFs (isMandatory=true) must be filled in step.UDF — use stepDefaultValues for defaults, else a placeholder value.",
-      "  STEP DEFAULT VALUES: use 'stepDefaultValues' object from Fetch UDF Layout — same auto-fill logic as defaultValues.",
-      "    For EACH key in stepDefaultValues: if user has NOT explicitly provided a value for that step field → auto-apply the default silently.",
-      "    This applies to all steps (both user-provided and auto-generated).",
-      "",
-      "DECISION MATRIX:",
-      "  | isMandatory | Has default | Action                              |",
-      "  |-------------|-------------|-------------------------------------|",
-      "  | true        | YES         | Auto-fill with default, no ask      |",
-      "  | true        | NO          | Ask user before creating            |",
-      "  | false       | YES         | Auto-fill with default — REQUIRED   |",
-      "  | false       | NO          | Skip if user didn't provide         |",
-      "",
-      "Only after ALL mandatory fields are resolved AND default sweep is complete → proceed with create.",
-      "=== END MANDATORY PRE-CREATE CHECK ===",
-      "",
-      "=== ERROR RECOVERY: CO.MANDATORY_FIELDS_MISSING ===",
-      "If create fails with error code 'CO.MANDATORY_FIELDS_MISSING', DO NOT give up. Auto-recover:",
-      "  1. Parse the 'MISSING_FIELDS' list from the error response (comma-separated field labels).",
-      "  2. Match each label against 'fields[].label' and 'systemFields[].label' from the Fetch UDF Layout response.",
-      "  3. For matched UDF fields: check 'listOptions[field.listName]' for valid option IDs.",
-      "  4. For matched system fields (e.g. 'Status'): check 'customListObjs.testCaseState' from project info.",
-      "  5. If the field has a 'defaultValues' entry: auto-fill it silently.",
-      "  6. If no default exists: ask the user ONLY for the missing fields by label.",
-      "  7. Retry create with the resolved values added to the payload.",
-      "  NEVER ask user to 'try again' manually — resolve and retry automatically.",
-      "=== END ERROR RECOVERY ===",
-      "",
-      "=== DATE FIELDS ===",
-      "The server converts every DATETIMEPICKER UDF value (udfFields and step UDFs) to the project's date format before sending. Do NOT call 'Fetch QMetry Project Info' just to read the date format.",
-      "Send dates as ISO 'YYYY-MM-DD' (e.g. the user says '25 Dec 2024' -> send '2024-12-25'). ISO is never ambiguous; other forms such as '03/04/2024' are read using the project's day/month order.",
-      "=== END DATE FIELDS ===",
-      "",
-      "If tcFolderID is not provided, it will be auto-resolved to the root test case folder using project info (rootFolders.TC.id).",
-      "To get valid values for priority, owner, component, etc., call the project info tool and use the returned customListObjs IDs.",
-      "STALE / NOT-FOUND ID RECOVERY (applies to ALL system fields — priority, component/label, owner, status, testCaseType, testingType, release, cycle): " +
-        "If the user references a value by name and it is NOT found in your current cached project info data, DO NOT give up or skip the field immediately. " +
-        "Instead: call 'Fetch QMetry Project Info' fresh with the same projectKey to get the latest snapshot, then re-scan the relevant customListObjs list. " +
-        "This is mandatory when: (a) the user just added a new label/priority/status/user in QMetry UI, or (b) the cached info is from an earlier turn. " +
-        "Only skip + show a friendly message if the value is still missing AFTER the fresh fetch.",
-      "FOLDER ID RESOLUTION (tcFolderID): " +
-        "Project info only exposes the ROOT folder ID (rootFolders.TC.id). Sub-folder IDs are NOT returned by project info. " +
-        "If the user specifies a sub-folder (e.g. 'Folder 1'), use this resolution order: " +
-        "1. Check if the user already provided the numeric folder ID — use it directly. " +
-        "2. Try fetching test cases with folderPath='<folder name>' and scope='folder' — if a TC exists there, its folder context confirms the path, but the ID is still needed from the UI. " +
-        "3. If still unresolved, ask the user: 'Please provide the numeric folder ID for \"<folder name>\". You can find it in the QMetry URL when browsing that folder (look for folderId=XXXXX).' " +
-        "NEVER silently fall back to root folder when the user explicitly named a sub-folder — always ask first.",
-      "If the user provides a priority name (e.g. 'Blocker'), fetch project info, find the matching priority in customListObjs.priority[index].name, and use its ID in the payload. If the name is not found after a fresh fetch, skip the priority field (it is not required) and show a user-friendly message: 'Test case created without priority, as given priority is not available in the current project.'",
-      "If the user provides a component name, fetch project info, find the matching component in customListObjs.component[index].name, and use its ID in the payload. If the name is not found, skip the component field (it is not required) and show a user-friendly message: 'Test case created without component, as given component is not available in the current project.'",
-      "If the user provides an owner name, fetch project info, find the matching owner in customListObjs.owner[index].name, and use its ID in the payload as testcaseOwner. If the name is not found, skip the testcaseOwner field (it is not required) and show a user-friendly message: 'Test case created without owner, as given owner is not available in the current project.'",
-      "If the user provides a test case state name, fetch project info, find the matching state in customListObjs.testCaseState[index].name, and use its ID in the payload as testCaseState. If the name is not found, skip the testCaseState field (it is not required) and show a user-friendly message: 'Test case created without test case state, as given state is not available in the current project.'",
-      "If the user provides a test case type name, fetch project info, find the matching type in customListObjs.testCaseType[index].name, and use its ID in the payload as testCaseType. If the name is not found, skip the testCaseType field (it is not required) and show a user-friendly message: 'Test case created without test case type, as given type is not available in the current project.'",
-      "If the user provides a testing type name, fetch project info, find the matching type in customListObjs.testingType[index].name, and use its ID in the payload as testingType. If the name is not found, skip the testingType field (it is not required) and show a user-friendly message: 'Test case created without testing type, as given testing type is not available in the current project.'",
-      "Example: If user says 'Create test case with title \"High priority test case\" and set priority to \"Blocker\"', first call project info, map 'Blocker' to its ID, and use that ID for the priority field in the create payload. If user says 'set priority to \"Urgent\"' and 'Urgent' is not found, skip the priority field and show: 'Test case created without priority, as given priority is not available in the current project.'",
-      "tcFolderID is required; use the root folder ID from project info or a specific folder.",
-      "STEPS: ALWAYS include steps in the payload. If user did not provide steps, auto-generate them from the test case name and context. See STEPS RULE at top of hints.",
-      "If the user provides a prompt like 'create test case with steps as step 1 - Go to login page, step 2 - give credential, step 3 - go to test case page, step 4 - create test case', LLM should parse each step and convert it into the steps payload array, mapping each step to an object with orderId, description, and optionally inputData and expectedOutcome.",
-      "Example mapping: 'step 1 - Go to login page' → { orderId: 1, description: 'Go to login page' }.",
-      "LLM should increment orderId for each step, use the step text as description, and optionally infer inputData/expectedOutcome if provided in the prompt.",
-      "Demo steps payload: steps: [ { orderId: 1, description: 'First Step', inputData: 'First Data', expectedOutcome: 'First Outcome', UDF: { customField1: 'Custom Field Data A', customField2: 'Custom Field Data B' } }, ... ]",
-      "UDF fields in steps must match your QMetry custom field configuration.",
-      "Release/cycle mapping is optional but useful for planning.",
-      "CRITICAL: if the user asks to create a test case AND link/associate/map it to a release or cycle, include them IN THIS CALL " +
-        "(associateRelCyc: true and releaseCycleMapping). Do NOT create the test case first and then call 'Link Release Cycle with Test Case' - " +
-        "that tool is only for test cases that existed before this request.",
-      "If the user wants to link or associate a release and cycle to the test case, set associateRelCyc: true in the payload.",
-      "If the user provides both release and cycle IDs, validate both against the current project's releases and cycles; if valid, use them in releaseCycleMapping.",
-      "When adding releaseCycleMapping, always include the 'version' field (usually set to 1) in each mapping object. The correct format is: { release: <releaseID>, cycle: [<cycleID>], version: 1 }. If 'version' is missing, the request will fail.",
-      "If the user provides a release name, map it to its ID from project info; if a cycle name is provided, map it to its ID from the associated release's builds list.",
-      "Example payload: releaseCycleMapping: [ { release: <releaseID>, cycle: [<cycleID>], version: 1 } ]",
-      "LLM should ensure that provided release/cycle names or IDs exist in the current project before using them in the payload. If not found, skip and show a user-friendly message: 'Test case created without release/cycle association, as given release/cycle is not available in the current project.'",
-      "All IDs (priority, owner, etc.) must be valid for your QMetry instance.",
-      "If a custom field is mandatory, include it in the UDF object.",
-      "estimatedTime is in SECONDS (e.g. 3600 = 1 hour, 36000 = 10 hours). NOT minutes.",
-      "Description and testingType are optional but recommended for clarity.",
-      "",
-      "UDF (User Defined Fields) WORKFLOW FOR CREATE:",
-      "1. Call 'Fetch UDF Layout' with entityType='TC', pageName='ADD' to discover field names, types, list option IDs, and udfmID (projectUserFieldID).",
-      "   IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback. " +
-        "   If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs.",
-      "2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id.",
-      "3. For MULTILOOKUPLIST fields: pick an array of IDs from listOptions[field.listName][].id.",
-      "4. For CASCADINGLIST fields (ROOT-LEVEL UDF — MANDATORY STEPS):",
-      "   a. MUST call 'Fetch Cascade Child Values' with parentId to get available child options (do NOT skip this step).",
-      "   b. Pass the cascade value as: { parent: parentId, child: childId } in udfFields.",
-      "   Example: udfFields: { project19: { parent: 5232623, child: 5232625 } }",
-      "5. For STRING/LARGETEXT/NUMBER/DATETIMEPICKER: pass value directly.",
-      "6. Pass all UDF values via 'udfFields' param: { fieldName: value }.",
-      "7. Mandatory UDF fields (isMandatory=true) MUST be included or create will fail.",
-      "",
-      "STEP UDFs: Pass step UDF values in each step's 'UDF' object.",
-      "Call 'Fetch UDF Layout' for stepFields to discover field names, types, and udfmID (projectUserFieldID).",
-      "Step UDF field types follow same rules as root UDF EXCEPT for CASCADINGLIST — step cascade requires a DIFFERENT format:",
-      "",
-      "STEP CASCADINGLIST UDF FORMAT (critical — different from root cascade):",
-      "For a cascade field named 'project19' with udfmID=2637584, parent={id:5232626, value:'React'}, child={id:5232628, value:'Redux'}:",
-      "You MUST include THREE keys inside the step's UDF object:",
-      "  1. fieldName: { parent: parentId, child: childId }",
-      "     e.g. project19: { parent: 5232626, child: 5232628 }",
-      "  2. fieldName_value: [{ FieldID: 'fieldName', FieldValue: [{ id: parentId, value: 'parentLabel', child: { id: childId, value: 'childLabel' } }], type: 'CASCADINGLIST' }]",
-      "     e.g. project19_value: [{ FieldID: 'project19', FieldValue: [{ id: 5232626, value: 'React', child: { id: 5232628, value: 'Redux' } }], type: 'CASCADINGLIST' }]",
-      "  3. fieldName_selectedList: { id: udfmID, name: 'fieldName', type: 'CASCADINGLIST' }",
-      "     e.g. project19_selectedList: { id: 2637584, name: 'project19', type: 'CASCADINGLIST' }",
-      "To get parentLabel and childLabel: call 'Fetch Cascade Child Values' — it returns option labels alongside IDs.",
-      "udfmID comes from Fetch UDF Layout stepFields[].projectUserFieldID.",
-      "NEVER omit _value or _selectedList for step cascade fields — the API silently ignores cascade data without them.",
+      "STEPS RULE: include 'steps' unless the user explicitly says not to (e.g. 'no steps', 'without steps', 'skip steps'). If the user gave steps ('step 1 - …, step 2 - …'), parse each into { orderId, description, inputData?, expectedOutcome? } with orderId counting up from 1. If the user didn't mention steps, generate 2-5 realistic steps from the name, description and context. If the user said no steps, set skipSteps: true and omit 'steps'. Never send steps: [].",
+      "DEFAULTS AND MANDATORY FIELDS ARE HANDLED BY THE SERVER: before creating, this tool fetches the test case layout (entityType='TC', pageName='ADD'), fills every configured default value (including step UDF defaults) for fields you left out, sets the first non-archived testCaseState if none is given, and checks mandatory UDFs and mandatory step UDFs. Don't call 'Fetch UDF Layout' just to apply defaults.",
+      "Call 'Fetch UDF Layout' (entityType='TC', pageName='ADD') only when the user gives UDF or step UDF values (to get field names, list option IDs and stepFields[].projectUserFieldID) or after a missing-mandatory-fields error.",
+      "MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (test case UDF, system field, or step UDF) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value.",
+      "MISSING MANDATORY FIELDS: if the tool returns code 'PREFLIGHT.MANDATORY_UDF_MISSING' or 'PREFLIGHT.MANDATORY_STEP_UDF_MISSING' (nothing was created; missingFields lists them, with the step orderId for step fields) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label, stepFields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added. QMetry sometimes enforces fields whose isMandatory is false, so trust the error over the flag.",
+      "NAMES TO IDS: system field IDs come from 'Fetch QMetry Project Info' customListObjs (see each field's description). If a name the user gave isn't in the list, call 'Fetch QMetry Project Info' again (the value may have just been added in the QMetry UI). If it's still missing, leave that field out and tell the user, e.g. 'Test case created without priority, as given priority is not available in the current project.'",
+      "SUB-FOLDERS: project info only has the root folder ID (rootFolders.TC.id), which tcFolderID defaults to. If the user names a sub-folder and didn't give its numeric ID, ask them for it (it's in the QMetry URL as folderId=XXXXX). Never fall back to the root folder when the user named a sub-folder.",
+      "RELEASE/CYCLE: when the user wants the new test case linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <relID>, cycle: [<cyclID>], version: 1 }], with IDs from 'Fetch Releases and Cycles'. Don't create first and then call 'Link Release Cycle with Test Case'; that tool is only for test cases that existed before this request. If the release or cycle isn't found, omit the mapping and say: 'Test case created without release/cycle association, as given release/cycle is not available in the current project.'",
+      "estimatedTime is in SECONDS (3600 = 1 hour), not minutes.",
+      "UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (you must call 'Fetch Cascade Child Values' for the child ID); STRING/LARGETEXT/NUMBER → value as is.",
+      "If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs.",
+      "STEP CASCADINGLIST UDFs need THREE keys in the step's UDF (fieldName, fieldName_value, fieldName_selectedList), exactly as described on steps[].UDF. The API silently drops step cascade data if _value or _selectedList is missing. Get labels from 'Fetch Cascade Child Values' and udfmID from stepFields[].projectUserFieldID.",
+      "DATES: send DATETIMEPICKER values (udfFields and step UDFs) as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format, so don't call 'Fetch QMetry Project Info' just for the date format.",
     ],
     outputDescription:
       "JSON object containing the new test case ID, summary, and creation metadata.",

@@ -16,22 +16,22 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
     title: "Create Requirement",
     toolset: "Requirements",
     summary:
-      "Create a new requirement in QMetry with metadata and release/cycle mapping.",
+      "Create a new requirement in QMetry with name, metadata (priority, owner, state, labels), release/cycle mapping and UDF values. To change an existing requirement, use 'Update Requirement'.",
     handler: QMetryToolsHandlers.CREATE_REQUIREMENT,
     inputSchema: CreateRequirementArgsSchema,
     purpose:
-      "Allows users to create a new requirement in QMetry, including custom fields (UDFs), and release/cycle mapping. " +
-      "For fields like requirementOwner, requirementState, etc., fetch their valid values using the project info tool. " +
-      "If rqFolderId is not provided, it will be auto-resolved to the root requirement folder using project info. " +
-      "HARD GATE: if the project is Jira-integrated or Azure-integrated and the Requirement module is configured to sync with that external system, " +
-      "this tool refuses to create the requirement in QMetry",
+      "Create a requirement in QMetry, including custom fields (UDFs) and release/cycle mapping. " +
+      "Before creating, the server fetches the requirement UDF layout itself, fills configured UDF default values for UDFs left empty, " +
+      "converts date UDFs to the project's format, and stops without creating anything if a mandatory UDF still has no value. " +
+      "rqFolderId defaults to the root requirement folder. " +
+      "HARD GATE: if the project is Jira-integrated or Azure-integrated and the Requirement module syncs with that external system, " +
+      "this tool refuses to create the requirement in QMetry.",
     useCases: [
       "Create a basic requirement with just a name",
-      "Add detailed metadata like priority, component, and description to a requirement",
-      "Associate a requirement with a specific release/cycle for planning",
-      "Set requirementOwner and requirementState using valid IDs from project info",
+      "Set priority, labels, owner, state and description",
+      "Link the new requirement to releases and cycles in the same call",
       "Create a requirement in a specific folder using rqFolderId",
-      "Set custom fields (UDFs) values on the new requirement",
+      "Set UDF values on the new requirement",
     ],
     examples: [
       {
@@ -65,32 +65,17 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "'name' is the only mandatory field — sets the requirement's title/summary. Every other field is optional.",
-      "'description' is a free-text field (supports HTML) for detailed requirement information.",
-      "'component' is an array of Component (Label) IDs — resolve names to IDs from project info before use.",
-      "If rqFolderId is not provided, it will be auto-resolved to the root requirement folder using project info (rootFolders.RQ.id).",
-      "To get valid values for priority, component, requirementOwner (owner), requirementState (state), call the 'Admin/Get info Service' API (FETCH_PROJECT_INFO tool) and use the returned customListObjs IDs.",
-      "If the user provides a name instead of an ID for owner/state/priority/component, fetch project info, find the matching entry by name in the relevant customListObjs list, and use its ID. If not found, skip that field and tell the user it was omitted because the value wasn't available in the current project.",
-      "CRITICAL: if the user asks to create a requirement AND link/associate/map it to a release or cycle, include them IN THIS CALL: " +
-        "set associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }]. " +
-        "Do NOT create the requirement first and then call 'Link Release Cycle with Requirement' - that tool is only for requirements that existed before this request.",
-      "Release/cycle IDs: use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release " +
-        "(release names are unique in a project; cycle names are unique within a release). If a name cannot be matched, ask the user - do not guess.",
-      "releaseCycleMapping: one object per release; 'cycle' lists that release's cycle IDs; 'version' is always 1. Release/cycle mapping is optional - omit both fields when the user asks for none.",
-      "HARD GATE (not configurable): before creating, this tool checks project info for isExtTrackerConfigured, extTrackerType, and isRQConfigured. " +
-        "If the project has an external tracker configured (isExtTrackerConfigured=true) and isRQConfigured=true, and the tracker is Jira (extTrackerType=1) " +
-        "or Azure (extTrackerType=3), the create is refused with an error — do NOT retry or work around this. " +
-        "Tell the user requirements for this project must be created directly in the external system (Jira or Azure), then synced into QMetry.",
-      "",
-      "UDF (User Defined Fields) WORKFLOW FOR CREATE:",
-      "1. Call 'Fetch UDF Layout' with entityType='RQ', pageName='ADD' to discover field names, types, and list option IDs.",
-      "   IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback. " +
-        "   If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs.",
-      "2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id.",
-      "3. For MULTILOOKUPLIST fields: pick an array of IDs.",
-      "4. For CASCADINGLIST fields: pick parent ID, then call 'Fetch Cascade Child Values' for child ID. Pass { parent: parentId, child: childId }.",
-      "5. Pass all UDF values via 'udfFields' param: { fieldName: value }.",
-      "6. Mandatory UDF fields (isMandatory=true) MUST be included or create will fail.",
+      "'name' is the only required field. Every other field is optional.",
+      "UDF DEFAULTS AND MANDATORY UDFS ARE HANDLED BY THE SERVER: before creating, this tool fetches the requirement layout (entityType='RQ', pageName='ADD'), fills configured UDF defaults for UDFs you left out, and checks mandatory UDFs. Don't call 'Fetch UDF Layout' just to apply UDF defaults. System-field defaults (priority, owner, state, labels) are not filled by this tool.",
+      "Call 'Fetch UDF Layout' (entityType='RQ', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error.",
+      "MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value.",
+      "MISSING MANDATORY FIELDS: if the tool returns '[createRequirement] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added.",
+      "NAMES TO IDS: priority, labels (component), owner (requirementOwner) and state (requirementState) IDs come from 'Fetch QMetry Project Info' customListObjs. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project.",
+      "RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request.",
+      "HARD GATE (not configurable): if project info has isExtTrackerConfigured=true and isRQConfigured=true with a Jira (extTrackerType=1) or Azure (extTrackerType=3) tracker, the create is refused. Don't retry or work around it; tell the user requirements for this project must be created in Jira or Azure and then synced into QMetry.",
+      "UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number.",
+      "If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs.",
+      "DATES: send DATETIMEPICKER UDF values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format.",
     ],
     outputDescription:
       "JSON object containing the new requirement ID, summary, and creation metadata.",

@@ -41,7 +41,7 @@ export interface CreateIssuePayload {
   summary: string; // required - Summary/title of the issue
   issueOwner?: number; // optional - Numeric ID of the issue owner
   description?: string; // optional - Detailed description of the issue
-  sync_with?: number; // optional - Numeric ID of external system to sync with
+  sync_with?: string; // optional - External system to sync with (string, matching CreateIssueArgsSchema)
   component?: number[]; // optional - Array of component IDs
   affectedRelease?: number[]; // optional - Numeric ID Release Id of Issue
   affectedCycles?: number[]; // optional - Array of Cycle IDs affected by this issue

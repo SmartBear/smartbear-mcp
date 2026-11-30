@@ -1897,6 +1897,259 @@ describe("QmetryClient tools", () => {
     });
   });
 
+  describe("UDF layout fetched once per create call", () => {
+    const layout = {
+      systemFields: [],
+      fields: [],
+      defaultValues: {},
+      listOptions: {},
+    };
+
+    it.each([
+      [
+        "Create Defect or Issue",
+        () => issues.createIssue,
+        { summary: "x", issueType: 1, issuePriority: 2 },
+        "IS",
+      ],
+      [
+        "Create Requirement",
+        () => requirement.createRequirement,
+        { name: "x", rqFolderId: "1" },
+        "RQ",
+      ],
+    ])("%s passes the preflight layout to its handler instead of fetching it again", async (title, createFn, args, entityType) => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+      (udf.fetchUdfLayout as any).mockResolvedValue(layout);
+      (createFn() as any).mockResolvedValue({ id: 1 });
+
+      await getHandler(title)(args);
+
+      expect(udf.fetchUdfLayout).toHaveBeenCalledTimes(1);
+      expect(udf.fetchUdfLayout).toHaveBeenCalledWith(
+        "fake-token",
+        "https://qmetry.example",
+        TEST_PROJECT_KEY,
+        { entityType, pageName: "ADD" },
+      );
+      expect(createFn()).toHaveBeenCalledWith(
+        "fake-token",
+        "https://qmetry.example",
+        TEST_PROJECT_KEY,
+        expect.objectContaining(args),
+        { udfLayout: layout },
+      );
+    });
+
+    it("passes no layout when the preflight fetch failed, so the handler fetches its own", async () => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+      (udf.fetchUdfLayout as any).mockRejectedValue(new Error("down"));
+      (issues.createIssue as any).mockResolvedValue({ id: 1 });
+
+      await getHandler("Create Defect or Issue")({
+        summary: "x",
+        issueType: 1,
+        issuePriority: 2,
+      });
+
+      expect((issues.createIssue as any).mock.calls[0]).toHaveLength(4);
+    });
+
+    it("does not pass the layout to other handlers that share the date preflight", async () => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+      (udf.fetchUdfLayout as any).mockResolvedValue(layout);
+      (issues.updateIssue as any).mockResolvedValue({ id: 1 });
+
+      await getHandler("Update Issue")({ DefectId: 5, summary: "y" });
+
+      expect((issues.updateIssue as any).mock.calls[0]).toHaveLength(4);
+    });
+  });
+
+  describe("Create Test Case mandatory step UDF preflight", () => {
+    const stepLayout = (stepDefaultValues: Record<string, unknown> = {}) => ({
+      systemFields: [],
+      fields: [],
+      defaultValues: {},
+      stepFields: [
+        {
+          name: "env",
+          label: "Environment",
+          fieldTypeName: "STRING",
+          isMandatory: true,
+        },
+        {
+          name: "note",
+          label: "Note",
+          fieldTypeName: "STRING",
+          isMandatory: false,
+        },
+      ],
+      stepDefaultValues,
+    });
+
+    beforeEach(() => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+      (testcase.createTestCases as any).mockResolvedValue({ id: 1 });
+    });
+
+    it("stops without creating and lists each step missing a mandatory step UDF", async () => {
+      (udf.fetchUdfLayout as any).mockResolvedValue(stepLayout());
+
+      const result = await getHandler("Create Test Case")({
+        tcFolderID: "102653",
+        name: "Steps",
+        steps: [
+          { orderId: 1, description: "a", UDF: { env: "QA" } },
+          { orderId: 2, description: "b" },
+          { orderId: 3, description: "c", UDF: { env: "" } },
+        ],
+      });
+
+      expect(testcase.createTestCases).not.toHaveBeenCalled();
+      const body = JSON.parse(result.content[0].text);
+      expect(body.code).toBe("PREFLIGHT.MANDATORY_STEP_UDF_MISSING");
+      expect(body.message).toContain("Environment (STRING)");
+      expect(body.message).toContain("Ask the user");
+      expect(body.missingFields).toEqual([
+        { orderId: 2, name: "env", label: "Environment", fieldType: "STRING" },
+        { orderId: 3, name: "env", label: "Environment", fieldType: "STRING" },
+      ]);
+    });
+
+    it("creates the test case when a step default fills the mandatory step UDF", async () => {
+      (udf.fetchUdfLayout as any).mockResolvedValue(
+        stepLayout({ env: "Staging" }),
+      );
+
+      await getHandler("Create Test Case")({
+        tcFolderID: "102653",
+        name: "Steps",
+        steps: [{ orderId: 1, description: "a" }],
+      });
+
+      expect(testcase.createTestCases).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({
+          steps: [expect.objectContaining({ UDF: { env: "Staging" } })],
+        }),
+      );
+    });
+
+    it("creates the test case when every step has the user's value", async () => {
+      (udf.fetchUdfLayout as any).mockResolvedValue(stepLayout());
+
+      await getHandler("Create Test Case")({
+        tcFolderID: "102653",
+        name: "Steps",
+        steps: [{ orderId: 1, description: "a", UDF: { env: "QA" } }],
+      });
+
+      expect(testcase.createTestCases).toHaveBeenCalled();
+    });
+
+    it("skips the step check when the user asked for no steps", async () => {
+      (udf.fetchUdfLayout as any).mockResolvedValue(stepLayout());
+
+      await getHandler("Create Test Case")({
+        tcFolderID: "102653",
+        name: "No steps",
+        skipSteps: true,
+      });
+
+      expect(testcase.createTestCases).toHaveBeenCalled();
+    });
+  });
+
+  describe("Create Test Case / Create Test Suite server preflight", () => {
+    const layoutWithDefaults = (stateKey: string) => ({
+      systemFields: [
+        { name: "priority", fieldTypeName: "LOOKUPLIST" },
+        { name: "component", fieldTypeName: "MULTILOOKUPLIST" },
+      ],
+      fields: [],
+      defaultValues: { priority: 5232497, component: 5232632, str1: "Tony" },
+      listOptions: {
+        [stateKey]: [
+          { id: 1, isArchived: true },
+          { id: 2, isArchived: false },
+        ],
+      },
+    });
+
+    it.each([
+      [
+        "Create Test Case",
+        "testCaseState",
+        () => testcase.createTestCases,
+        { tcFolderID: "102653" },
+      ],
+      [
+        "Create Test Suite",
+        "testSuiteState",
+        () => testsuite.createTestSuites,
+        { parentFolderId: "113557" },
+      ],
+    ])("%s fills layout defaults the caller left out and sets the first non-archived %s", async (title, stateKey, createFn, folder) => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+      (udf.fetchUdfLayout as any).mockResolvedValue(
+        layoutWithDefaults(stateKey),
+      );
+      (createFn() as any).mockResolvedValue({ id: 1 });
+
+      await getHandler(title)({
+        ...folder,
+        name: "Preflight",
+        priority: 9,
+        udfFields: {},
+      });
+
+      expect(createFn()).toHaveBeenCalledWith(
+        "fake-token",
+        "https://qmetry.example",
+        TEST_PROJECT_KEY,
+        expect.objectContaining({
+          priority: 9, // caller value wins over the default
+          component: [5232632], // system MULTILOOKUPLIST default wrapped
+          udfFields: { str1: "Tony" }, // UDF default applied
+          [stateKey]: 2, // first non-archived state
+        }),
+      );
+    });
+
+    it.each([
+      [
+        "Create Test Case",
+        "testCaseState",
+        () => testcase.createTestCases,
+        { tcFolderID: "102653" },
+      ],
+      [
+        "Create Test Suite",
+        "testSuiteState",
+        () => testsuite.createTestSuites,
+        { parentFolderId: "113557" },
+      ],
+    ])("%s keeps a caller-supplied %s", async (title, stateKey, createFn, folder) => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+      (udf.fetchUdfLayout as any).mockResolvedValue(
+        layoutWithDefaults(stateKey),
+      );
+      (createFn() as any).mockResolvedValue({ id: 1 });
+
+      await getHandler(title)({ ...folder, name: "Preflight", [stateKey]: 7 });
+
+      expect(createFn()).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ [stateKey]: 7 }),
+      );
+    });
+  });
+
   describe("Update Test Case", () => {
     it("should update test case with basic fields", async () => {
       (testcase.updateTestCase as any).mockResolvedValue({

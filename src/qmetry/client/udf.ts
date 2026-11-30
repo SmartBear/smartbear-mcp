@@ -387,6 +387,17 @@ export async function fetchUdfModules() {
   return [...UDF_MODULES];
 }
 
+export type UdfLayout = Awaited<ReturnType<typeof fetchUdfLayout>>;
+
+/**
+ * Optional 5th handler argument: data client.ts already fetched for this call,
+ * so a handler can reuse it instead of requesting it again.
+ */
+export interface QMetryHandlerContext {
+  /** The entity's "ADD" UDF layout, fetched by the date-normalization preflight. */
+  udfLayout?: UdfLayout;
+}
+
 /**
  * Fetches UDF field definitions for TC, TS, IS, or RQ entities from the newlayout endpoint.
  * pageName "ADD" → create operation field list (no fieldID needed).

@@ -18,11 +18,13 @@ import {
 } from "../types/issues";
 import { qmetryRequest } from "./api/client-api";
 import { getProjectInfo } from "./project";
-import { fetchUdfLayout } from "./udf";
+import { fetchUdfLayout, type QMetryHandlerContext } from "./udf";
 import { resolveDefaults } from "./utils";
 
 /**
  * Create Defect/Issue.
+ * @param context - optional; `udfLayout` is the IS "ADD" layout client.ts already
+ *   fetched for this call. When present it is reused instead of fetched again.
  * @throws If `issueType` or `issuePriority` or `summary` are missing/invalid.
  */
 export async function createIssue(
@@ -30,6 +32,7 @@ export async function createIssue(
   baseUrl: string,
   project: string | undefined,
   payload: CreateIssuePayload,
+  context?: QMetryHandlerContext,
 ) {
   const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
     baseUrl,
@@ -59,17 +62,15 @@ export async function createIssue(
     );
   }
 
-  // Pre-flight: fetch UDF layout to (1) auto-apply defaults and (2) validate mandatory fields.
+  // Pre-flight: use the UDF layout to (1) auto-apply defaults and (2) validate mandatory fields.
+  // Reuses the layout client.ts already fetched for this call; fetches only when none was passed.
   try {
-    const layout = await fetchUdfLayout(
-      token,
-      resolvedBaseUrl,
-      resolvedProject,
-      {
+    const layout =
+      context?.udfLayout ??
+      (await fetchUdfLayout(token, resolvedBaseUrl, resolvedProject, {
         entityType: "IS",
         pageName: "ADD",
-      },
-    );
+      }));
 
     const systemFieldTypeMap: Record<string, string> = Object.fromEntries(
       layout.systemFields.map((f: any) => [f.name, f.fieldTypeName]),

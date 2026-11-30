@@ -12,6 +12,14 @@ import { QMetryToolsHandlers } from "../config/constants.js";
 import { LinkReleaseCycleWithRequirementArgsSchema } from "../types/common.js";
 import { DEFAULT_FETCH_REQUIREMENTS_PAYLOAD } from "../types/requirements.js";
 
+// createRequirement's UDF-layout preflight is covered in create-requirement.test.ts.
+// Here it is stubbed (returns nothing → preflight skipped) so these tests keep their
+// gate-then-create fetch sequence.
+vi.mock("../client/udf.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../client/udf.js")>()),
+  fetchUdfLayout: vi.fn(),
+}));
+
 const token = "fake-token";
 const baseUrl = "https://qmetry.example";
 const projectKey = "TEST_PROJECT";

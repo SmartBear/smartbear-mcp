@@ -23,14 +23,28 @@ import {
 } from "./client/date-utils";
 import { QMETRY_HANDLER_MAP } from "./client/handlers";
 import {
+  applyFirstActiveState,
+  applyLayoutDefaults,
+} from "./client/layout-defaults";
+import {
   getProjectInfo,
   type ResolvedProject,
   resolveProjectFromInfo,
   suggestProjects,
 } from "./client/project";
 import { TOOLS } from "./client/tools/index";
-import { fetchUdfLayout } from "./client/udf";
+import { fetchUdfLayout, type UdfLayout } from "./client/udf";
 import { QMETRY_DEFAULTS, QMetryToolsHandlers } from "./config/constants";
+
+/**
+ * Handlers whose client function runs its own UDF-layout preflight (defaults +
+ * mandatory check). They receive the "ADD" layout already fetched by the
+ * date-normalization step as a 5th argument, so each call fetches it once.
+ */
+const LAYOUT_REUSING_HANDLERS: ReadonlySet<string> = new Set([
+  QMetryToolsHandlers.CREATE_ISSUE,
+  QMetryToolsHandlers.CREATE_REQUIREMENT,
+]);
 
 /**
  * Builds a single-text-block tool result. `isError: true` marks a failure the
@@ -388,38 +402,8 @@ export class QmetryClient implements Client {
                 },
               );
 
-              const defaults = layout.defaultValues ?? {};
-              if (!a.udfFields) a.udfFields = {};
-
-              // Build a set of system field names so defaults for them go to top-level args,
-              // not udfFields — avoids type mismatches (e.g. component expects number[], not number)
-              const systemFieldMap = new Map(
-                (layout.systemFields ?? []).map((f: any) => [
-                  f.name,
-                  f.fieldTypeName,
-                ]),
-              );
-
               // Apply defaults for fields the LLM did not provide
-              for (const [fieldName, defVal] of Object.entries(defaults)) {
-                const isSystemField = systemFieldMap.has(fieldName);
-                if (isSystemField) {
-                  // Apply to top-level args with correct type
-                  if (!(fieldName in a)) {
-                    const fieldType = systemFieldMap.get(fieldName);
-                    // MULTILOOKUPLIST system fields (e.g. component) require array
-                    a[fieldName] =
-                      fieldType === "MULTILOOKUPLIST" && !Array.isArray(defVal)
-                        ? [defVal]
-                        : defVal;
-                  }
-                } else {
-                  // UDF field — apply to udfFields
-                  if (!(fieldName in a.udfFields) && !(fieldName in a)) {
-                    a.udfFields[fieldName] = defVal;
-                  }
-                }
-              }
+              const defaults = applyLayoutDefaults(a, layout);
 
               // Normalize DATETIMEPICKER fields to project's configured date format
               const targetDateFormat =
@@ -428,15 +412,7 @@ export class QmetryClient implements Client {
               normalizeDateFieldsInArgs(a, datetimePickers, targetDateFormat);
 
               // Auto-apply testCaseState default (first non-archived state)
-              if (!a.testCaseState) {
-                const stateOptions =
-                  (layout.listOptions as Record<string, any[]>)
-                    ?.testCaseState ?? [];
-                const firstActive = stateOptions.find(
-                  (s: any) => !s.isArchived,
-                );
-                if (firstActive) a.testCaseState = firstActive.id;
-              }
+              applyFirstActiveState(a, layout, "testCaseState");
 
               // Identify mandatory UDF fields still missing (no value, no default)
               const missingMandatory: Array<{
@@ -493,6 +469,61 @@ export class QmetryClient implements Client {
                   }
                 }
               }
+
+              // Identify mandatory step UDF fields still empty after step defaults were applied.
+              // The user must supply these — never fill them with invented values.
+              const mandatoryStepFields = (layout.stepFields ?? []).filter(
+                (f: any) => f.isMandatory,
+              );
+              if (Array.isArray(a.steps) && mandatoryStepFields.length > 0) {
+                const missingStepFields: Array<{
+                  orderId: unknown;
+                  name: string;
+                  label: string;
+                  fieldType: string;
+                }> = [];
+                for (const step of a.steps) {
+                  for (const field of mandatoryStepFields) {
+                    const val = step.UDF?.[field.name];
+                    const absent =
+                      val === undefined ||
+                      val === null ||
+                      val === "" ||
+                      (Array.isArray(val) && val.length === 0);
+                    if (absent) {
+                      missingStepFields.push({
+                        orderId: step.orderId,
+                        name: field.name,
+                        label: field.label,
+                        fieldType: field.fieldTypeName,
+                      });
+                    }
+                  }
+                }
+                if (missingStepFields.length > 0) {
+                  const labels = [
+                    ...new Set(
+                      missingStepFields.map(
+                        (f) => `${f.label} (${f.fieldType})`,
+                      ),
+                    ),
+                  ];
+                  return textResult(
+                    JSON.stringify(
+                      {
+                        success: false,
+                        code: "PREFLIGHT.MANDATORY_STEP_UDF_MISSING",
+                        message: `Cannot create test case. These mandatory step fields have no value and no configured default: ${labels.join(", ")}. Ask the user to provide a value for each step, then retry.`,
+                        missingFields: missingStepFields,
+                      },
+                      null,
+                      2,
+                    ),
+                    true,
+                    reportedProject(),
+                  );
+                }
+              }
             } catch {
               // Preflight is best-effort — proceed without it if layout fetch fails
             }
@@ -513,32 +544,8 @@ export class QmetryClient implements Client {
                 },
               );
 
-              const defaults = layout.defaultValues ?? {};
-              if (!a.udfFields) a.udfFields = {};
-
-              const systemFieldMapTS = new Map(
-                (layout.systemFields ?? []).map((f: any) => [
-                  f.name,
-                  f.fieldTypeName,
-                ]),
-              );
-
-              for (const [fieldName, defVal] of Object.entries(defaults)) {
-                const isSystemField = systemFieldMapTS.has(fieldName);
-                if (isSystemField) {
-                  if (!(fieldName in a)) {
-                    const fieldType = systemFieldMapTS.get(fieldName);
-                    a[fieldName] =
-                      fieldType === "MULTILOOKUPLIST" && !Array.isArray(defVal)
-                        ? [defVal]
-                        : defVal;
-                  }
-                } else {
-                  if (!(fieldName in a.udfFields) && !(fieldName in a)) {
-                    a.udfFields[fieldName] = defVal;
-                  }
-                }
-              }
+              // Apply defaults for fields the LLM did not provide
+              const defaults = applyLayoutDefaults(a, layout);
 
               // Normalize DATETIMEPICKER fields to project's configured date format
               const targetDateFormat =
@@ -547,15 +554,7 @@ export class QmetryClient implements Client {
               normalizeDateFieldsInArgs(a, datetimePickers, targetDateFormat);
 
               // Auto-apply testSuiteState default (first non-archived state)
-              if (!a.testSuiteState) {
-                const stateOptions =
-                  (layout.listOptions as Record<string, any[]>)
-                    ?.testSuiteState ?? [];
-                const firstActive = stateOptions.find(
-                  (s: any) => !s.isArchived,
-                );
-                if (firstActive) a.testSuiteState = firstActive.id;
-              }
+              applyFirstActiveState(a, layout, "testSuiteState");
 
               // Surface mandatory UDF fields that have no value and no configured default
               const missingMandatory: Array<{
@@ -644,6 +643,10 @@ export class QmetryClient implements Client {
             [QMetryToolsHandlers.UPDATE_REQUIREMENT]: "RQ",
           };
           const entityTypeForDate = UDF_DATE_PREFLIGHT_ENTITY_MAP[tool.handler];
+          // The ADD layout fetched below, kept so handlers that need it again
+          // (LAYOUT_REUSING_HANDLERS) get it as their 5th argument instead of
+          // requesting the same layout a second time.
+          let preflightLayout: UdfLayout | undefined;
           if (entityTypeForDate) {
             try {
               const dateProjectInfo = await loadProjectInfo();
@@ -656,6 +659,7 @@ export class QmetryClient implements Client {
                   pageName: "ADD",
                 },
               );
+              preflightLayout = dateLayout;
               const targetDateFormat =
                 resolveProjectDateFormat(dateProjectInfo);
               const datetimePickers =
@@ -706,12 +710,21 @@ export class QmetryClient implements Client {
 
           let result: unknown;
           try {
-            result = await handlerFn(
-              this.getToken(),
-              baseUrl,
-              effectiveKey(),
-              cleanArgs,
-            );
+            result =
+              preflightLayout && LAYOUT_REUSING_HANDLERS.has(tool.handler)
+                ? await handlerFn(
+                    this.getToken(),
+                    baseUrl,
+                    effectiveKey(),
+                    cleanArgs,
+                    { udfLayout: preflightLayout },
+                  )
+                : await handlerFn(
+                    this.getToken(),
+                    baseUrl,
+                    effectiveKey(),
+                    cleanArgs,
+                  );
           } catch (err) {
             if (err instanceof QMetryApiError) throw await withToolContext(err);
             throw err;

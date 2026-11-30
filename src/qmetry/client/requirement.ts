@@ -16,6 +16,7 @@ import {
 import { qmetryRequest } from "./api/client-api";
 import { getProjectInfo } from "./project";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
+import { fetchUdfLayout, type QMetryHandlerContext } from "./udf";
 import { resolveDefaults } from "./utils";
 
 // extTrackerType values used by QMetry's `integrationsystems` list.
@@ -67,6 +68,8 @@ async function assertRequirementNotExternallySynced(
 
 /**
  * Create a requirement.
+ * @param context - optional; `udfLayout` is the RQ "ADD" layout client.ts already
+ *   fetched for this call. When present it is reused instead of fetched again.
  * @throws If `name` is missing/invalid, or if the Jira-integration gate blocks creation.
  */
 export async function createRequirement(
@@ -74,6 +77,7 @@ export async function createRequirement(
   baseUrl: string,
   project: string | undefined,
   payload: CreateRequirementPayload,
+  context?: QMetryHandlerContext,
 ) {
   const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
     baseUrl,
@@ -100,6 +104,53 @@ export async function createRequirement(
     "createRequirement",
     "created",
   );
+
+  // Pre-flight (best-effort): use the requirement UDF layout to (1) fill configured
+  // UDF defaults the caller left empty and (2) stop before creating when a mandatory
+  // UDF still has no value, so the user can be asked for it. Only UDFs are handled:
+  // their layout names are the payload keys, which is not guaranteed for system fields.
+  // Reuses the layout client.ts already fetched for this call; fetches only when none was passed.
+  try {
+    const layout =
+      context?.udfLayout ??
+      (await fetchUdfLayout(token, resolvedBaseUrl, resolvedProject, {
+        entityType: "RQ",
+        pageName: "ADD",
+      }));
+    const systemFieldNames = new Set(
+      (layout.systemFields ?? []).map((f: any) => f.name),
+    );
+
+    for (const [fieldName, defaultValue] of Object.entries(
+      layout.defaultValues ?? {},
+    )) {
+      if (systemFieldNames.has(fieldName)) continue;
+      if (body[fieldName] !== undefined && body[fieldName] !== null) continue;
+      body[fieldName] = defaultValue;
+    }
+
+    const missing = (layout.fields ?? [])
+      .filter((f: any) => f.isMandatory)
+      .filter((f: any) => {
+        const val = body[f.name];
+        return (
+          val === undefined ||
+          val === null ||
+          val === "" ||
+          (Array.isArray(val) && val.length === 0)
+        );
+      })
+      .map((f: any) => f.label ?? f.name);
+    if (missing.length > 0) {
+      throw new ToolError(
+        `[createRequirement] Missing mandatory fields: ${missing.join(", ")}. ` +
+          "No requirement was created. Ask the user to provide values for these fields, then retry.",
+      );
+    }
+  } catch (err: any) {
+    // Re-throw our own mandatory-field error; swallow layout-fetch failures.
+    if (err?.message?.startsWith("[createRequirement]")) throw err;
+  }
 
   return qmetryRequest<unknown>({
     method: "POST",

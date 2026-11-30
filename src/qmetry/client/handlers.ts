@@ -72,6 +72,7 @@ import {
   fetchUdfFieldTypes,
   fetchUdfLayout,
   fetchUdfModules,
+  type QMetryHandlerContext,
 } from "./udf";
 
 /**
@@ -86,6 +87,7 @@ type QMetryHandler = (
   baseUrl: string,
   project: string,
   payload?: any,
+  context?: QMetryHandlerContext,
 ) => Promise<any>;
 
 export const QMETRY_HANDLER_MAP: Record<string, QMetryHandler> = {
