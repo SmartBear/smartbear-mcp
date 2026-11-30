@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Swagger] `validate_api` tool description now lists A2A Agent Cards as supported and says that MCP, GraphQL and gRPC definitions are not validated yet, so LLM clients call the tool for A2A.
 
+### Fixed
+
+- [Common] Docker release image now upgrades all Alpine packages and no longer includes the npm CLI, resolving CVE-2026-4738 (zlib) and the CVEs in npm's bundled dependencies.
+
 ## [0.45.0] - 2026-11-24
 
 ### Changed
