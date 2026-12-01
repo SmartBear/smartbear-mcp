@@ -9,7 +9,7 @@ server's calls to PactFlow APIs; these cover what the server offers to MCP clien
 | --- | --- |
 | `pactflow.mcp.yaml` | The MCP definition (contract) of the PactFlow tools and prompt. **Generated**, do not edit. |
 | `pactflow.testcases.yaml` | Hand-written Drift test cases: the surface check (`drift/all`) and tool calls with content, tool-error and invalid-argument assertions. |
-| `pactflow.tools.testcases.yaml` | **Generated**, do not edit. One call per remaining tool, with arguments built from its input schema, so every PactFlow tool is invoked and its result validated against its `outputSchema`. |
+| `tools/<toolset>.testcases.yaml` | **Generated**, do not edit. One file per toolset (Admin, Webhooks, Pacticipants, ...), each with one call per remaining tool in that toolset, with arguments built from its input schema, so every PactFlow tool is invoked and its result validated against its `outputSchema`. |
 | `mock-pactflow.mjs` | Minimal mock of the PactFlow API the tools call. |
 | `mock-fixtures.generated.json` | **Generated**, do not edit. Mock response bodies the generated calls assert on. |
 
