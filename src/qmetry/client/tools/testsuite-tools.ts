@@ -15,6 +15,7 @@ import {
 } from "../../types/common";
 import {
   DATE_FIELD_HINTS,
+  linkedListFilterHints,
   namedFieldHints,
   udfUpdateHints,
   updateMandatoryFieldHints,
@@ -565,108 +566,49 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     title: "Fetch Test Cases Linked to Test Suite",
     toolset: "Test Suites",
     summary:
-      "Get test cases that are linked (or not linked) to a specific test suite in QMetry",
+      "List the test cases linked (or, with getLinked=false, not linked) to ONE test suite, identified by its numeric tsID. " +
+      "Shows the suite's composition, not execution results — for run status use 'Fetch Executions by Test Suite' and 'Fetch Test Case Runs by Test Suite Run'.",
     handler: QMetryToolsHandlers.FETCH_TESTCASES_BY_TESTSUITE,
     inputSchema: TestCasesByTestSuiteArgsSchema,
     purpose:
-      "Retrieve test cases that are linked to a specific test suite. " +
-      "This tool provides the ability to see which test cases belong to a test suite, " +
-      "helping with test execution planning, suite management, and coverage analysis. " +
-      "The tsID parameter represents the Test Suite ID obtained from test suite listings. " +
-      "The getLinked parameter is optional and defaults to true for fetching linked test cases.",
+      "Check which test cases a suite contains (or which are missing from it) before planning or running it.",
     useCases: [
-      "Get all test cases linked to a specific test suite for execution planning",
-      "Find test cases that are NOT linked to a test suite (gap analysis)",
-      "Analyze test suite composition and coverage",
-      "Filter linked test cases by various criteria",
-      "Plan test execution based on test suite structure",
-      "Generate test suite reports and documentation",
-      "Validate test suite contents before execution",
-      "Manage test case organization within test suites",
-      "Export test suite details for external reporting",
-      "Verify test case assignments in test suites",
+      "Show the test cases in test suite MAC-TS-12",
+      "Find test cases NOT yet in a test suite",
     ],
     examples: [
       {
-        description:
-          "Get all test cases linked to test suite ID 1497291 (default behavior)",
+        description: "Test cases linked to test suite 1497291",
         parameters: { projectKey: "MAC", tsID: 1497291 },
         expectedOutput:
-          "List of test cases linked to the test suite with test case details and metadata",
+          "data[] of linked test cases with tcID, tcVersionID, entityKey, summary",
       },
       {
-        description:
-          "Get all test cases linked to test suite ID 1497291 (explicit)",
-        parameters: { projectKey: "MAC", tsID: 1497291, getLinked: true },
-        expectedOutput:
-          "List of test cases linked to the test suite with test case details and metadata",
-      },
-      {
-        description: "Get test cases NOT linked to test suite (gap analysis)",
+        description: "Test cases NOT linked to the suite",
         parameters: { projectKey: "MAC", tsID: 1497291, getLinked: false },
-        expectedOutput:
-          "List of test cases that are NOT linked to the test suite",
-      },
-      {
-        description: "Get linked test cases with custom pagination",
-        parameters: {
-          projectKey: "MAC",
-          tsID: 1497291,
-          getLinked: true,
-          page: 1,
-          limit: 25,
-        },
-        expectedOutput:
-          "Paginated list of linked test cases with 50 items per page",
+        expectedOutput: "data[] of test cases that are not in the suite",
       },
       {
         description:
-          "Filter linked test cases by priority (using default getLinked=true)",
+          "Linked test cases with a given state (ID from project info customListObjs.testCaseState), 25 per page",
         parameters: {
           projectKey: "MAC",
           tsID: 1497291,
-          filter: '[{"value":[1,2],"type":"list","field":"priorityAlias"}]',
+          limit: 25,
+          filter:
+            '[{"type":"list","value":[5232501],"field":"testCaseStateAlias"}]',
         },
-        expectedOutput:
-          "High and medium priority test cases linked to the suite",
-      },
-      {
-        description: "Filter linked test cases by status",
-        parameters: {
-          projectKey: "MAC",
-          tsID: 1497291,
-          getLinked: true,
-          filter: '[{"value":[1],"type":"list","field":"testCaseStateAlias"}]',
-        },
-        expectedOutput: "Active test cases linked to the test suite",
+        expectedOutput: "Up to 25 linked test cases in that state",
       },
     ],
     hints: [
-      "CRITICAL: tsID parameter is REQUIRED - this is the Test Suite numeric ID",
-      "getLinked parameter is OPTIONAL - defaults to true if not provided",
-      "HOW TO GET tsID:",
-      "1. Call API 'Testsuite/Fetch Testsuite' to get available test suites",
-      "2. From the response, get value of following attribute -> data[<index>].id",
-      "3. Example: Test Suite 'Regression Suite' might have ID 1497291",
-      "tsID is NOT the same as tsFolderID - tsID refers to a specific test suite, not a folder",
-      "getLinked=true (default): Returns test cases that ARE linked to the test suite",
-      "getLinked=false: Returns test cases that are NOT linked to the test suite (useful for gap analysis)",
-      "If getLinked is not specified, it defaults to true (linked test cases)",
-      "FILTER CAPABILITIES: Support filtering by test case properties",
-      "FILTER FIELDS: priorityAlias (list), testCaseStateAlias (list), testingTypeAlias (list), testCaseTypeAlias (list), componentAlias (list), owner (list)",
-      "PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance)",
-      "STATUS IDs: Typically 1=Active, 2=Review, 3=Deprecated (verify with your QMetry instance)",
-      "TESTING TYPE IDs: Typically 1=Manual, 2=Automated (verify with your QMetry instance)",
-      "TYPE IDs: Typically 1=Functional, 2=Integration, 3=System (verify with your QMetry instance)",
-      "Multiple filter conditions are combined with AND logic",
-      "Use pagination for large result sets (start, page, limit parameters)",
-      "This tool is essential for test suite management and execution planning",
-      "Helps verify test suite composition before test runs",
-      "Critical for understanding test coverage within specific suites",
-      "Use for test suite analysis and optimization",
+      "tsID is the numeric test suite ID, not the key and not tsFolderID: for a key like MAC-TS-12, call 'Fetch Test Suites' with an entityKeyId filter and use data[].id.",
+      ...linkedListFilterHints(
+        "entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner (list)",
+      ),
     ],
     outputDescription:
-      "JSON object with test cases array containing test case details, properties, and suite linkage information",
+      "{ data: test case rows (tcID, tcVersionID, tcVersion, tctsID, entityKey, summary, priorityAlias, testCaseStateAlias, latestExecutionStatus, …), total, filter }",
     readOnly: true,
     idempotent: true,
   },
@@ -1160,12 +1102,13 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
       "",
       "=== TEST RUN UDF (tcrUdfFilter) — ALL 7 FIELD TYPE FORMATS ===",
       "tcrUdfFilter filters test case RUNS by Test Run UDF values (not test case UDFs — use udfFilter for those).",
+      "UDF FIELD KEYS: this tool's response does not list filterable fields. Get Test Run UDF keys (fields[].name), labels and list option IDs (lookupOptions) from 'Fetch Test Run UDF Metadata'; get test case UDF keys for udfFilter from 'Fetch UDF Layout' (entityType='TC').",
       "Value is a JSON array string. Multiple conditions are combined with AND logic.",
       'Base structure: {"type":"<fieldType>", "field":"<udfFieldKey>", "value":<value> [,"comparison":"..."] [,"isCascading":true]}',
       "",
       "--- TYPE 1: list (single-select lookup / dropdown) ---",
       "Use for: single-select lookup list UDF fields (one value selected from a list).",
-      "value: array of numeric list item IDs — get IDs from FETCH_CUSTOM_LIST_ITEMS tool.",
+      "value: array of numeric list item IDs — get IDs from lookupOptions[listName] in 'Fetch Test Run UDF Metadata'.",
       'Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>]}',
       'Example: [{"type":"list","value":[5108701,5108697],"field":"8260LUP"}]',
       "Matches runs where the UDF value is ANY of the provided list item IDs (OR within the array).",

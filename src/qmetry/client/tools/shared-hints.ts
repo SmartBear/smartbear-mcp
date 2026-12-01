@@ -1,7 +1,8 @@
 /**
- * Hint text shared by the QMetry Update tools (Test Case, Test Suite,
- * Requirement, Issue). Kept in one place so the four descriptors stay
- * consistent and each tool description carries the rule once.
+ * Hint text shared by several QMetry tools: the Update tools (Test Case,
+ * Test Suite, Requirement, Issue) and the linked-entity list tools. Kept in
+ * one place so sibling descriptors stay consistent and each tool description
+ * carries the rule once.
  *
  * Hints are rendered on a single line as "1. … 2. …", so each entry must be a
  * self-contained sentence: no blank entries, banners or indentation.
@@ -72,5 +73,19 @@ export function internalOnlyHints(module: "RQ" | "IS"): string[] {
   }
   return [
     "INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and isRQConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure.",
+  ];
+}
+
+/**
+ * Filter rules shared by the "linked entity" list tools (Fetch Test Cases
+ * Linked to Requirement, Fetch Requirements Linked to Test Case, Fetch Test
+ * Cases Linked to Test Suite, Fetch Linked Issues of Test Case Run, Fetch
+ * Issues Linked to Test Case).
+ * @param fields - The filter fields this endpoint accepts, with their types.
+ */
+export function linkedListFilterHints(fields: string): string[] {
+  return [
+    `FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: ${fields}.`,
+    "List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
   ];
 }

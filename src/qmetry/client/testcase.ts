@@ -25,7 +25,7 @@ import {
 } from "../types/testcase.js";
 import { qmetryRequest } from "./api/client-api";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
-import { resolveDefaults } from "./utils";
+import { omitListUiMetadata, resolveDefaults } from "./utils";
 
 /**
  * Create test cases.
@@ -152,7 +152,7 @@ export async function fetchTestCases(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<Record<string, unknown>>({
     method: "POST",
     path: QMETRY_PATHS.TESTCASE.GET_TC_LIST,
     token,
@@ -160,6 +160,14 @@ export async function fetchTestCases(
     baseUrl: resolvedBaseUrl,
     body,
   });
+
+  // Grid-only metadata (column layout and filter-menu definitions) — not result data.
+  const {
+    filterTemplate: _filterTemplate,
+    columns: _columns,
+    ...rest
+  } = result;
+  return rest;
 }
 
 /**
@@ -342,7 +350,7 @@ export async function fetchTestCasesLinkedToRequirement(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.TESTCASE.GET_TC_LINKED_TO_RQ,
     token,
@@ -350,6 +358,7 @@ export async function fetchTestCasesLinkedToRequirement(
     baseUrl: resolvedBaseUrl,
     body,
   });
+  return omitListUiMetadata(result);
 }
 
 /**

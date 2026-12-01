@@ -12,6 +12,7 @@ import {
 import {
   DATE_FIELD_HINTS,
   internalOnlyHints,
+  linkedListFilterHints,
   namedFieldHints,
   udfUpdateHints,
   updateMandatoryFieldHints,
@@ -415,47 +416,32 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
     title: "Fetch Test Cases Linked to Requirement",
     toolset: "Requirements",
     summary:
-      "Get test cases that are linked (or not linked) to a specific requirement in QMetry",
+      "List the test cases linked (or, with getLinked=false, not linked) to ONE requirement, identified by its numeric rqID. " +
+      "Direction: requirement → test cases. For the opposite direction (test case → requirements) use 'Fetch Requirements Linked to Test Case'.",
     handler: QMetryToolsHandlers.FETCH_TESTCASES_LINKED_TO_REQUIREMENT,
     inputSchema: TestCasesLinkedToRequirementArgsSchema,
     purpose:
-      "Retrieve test cases that have traceability links to a specific requirement. " +
-      "This tool is essential for requirement traceability analysis, coverage verification, " +
-      "and impact analysis when requirements change. You can get linked or unlinked test cases, " +
-      "filter by release/cycle, and apply various other filters for comprehensive traceability reporting.",
+      "Requirement coverage and traceability: which test cases cover a requirement, which do not (gap analysis), " +
+      "optionally narrowed to a release/cycle, a test case folder, or a filter.",
     useCases: [
-      "Get all test cases linked to a specific requirement for traceability analysis",
-      "Find test cases that are NOT linked to a requirement (gap analysis)",
-      "Verify requirement coverage by checking linked test cases",
-      "Impact analysis - see which test cases are affected when a requirement changes",
-      "Generate traceability matrix between requirements and test cases",
-      "Filter linked test cases by release, cycle, or other criteria",
-      "Audit requirement-test case relationships for compliance",
-      "Identify orphaned test cases or requirements without proper links",
-      "Plan test execution based on requirement-test case associations",
-      "Quality assurance - ensure all requirements have adequate test coverage",
+      "Show the test cases that cover requirement MAC-RQ-1011",
+      "Find test cases NOT yet linked to a requirement (gap analysis)",
+      "List a requirement's linked test cases in a given release and cycle",
     ],
     examples: [
       {
-        description: "Get all test cases linked to requirement ID 4791316",
+        description: "Test cases linked to requirement 4791316",
         parameters: { projectKey: "MAC", rqID: 4791316 },
         expectedOutput:
-          "List of test cases that are linked to requirement MAC-RQ-1011",
+          "data[] of linked test cases with tcID, entityKey, summary",
       },
       {
-        description: "Get test cases NOT linked to requirement (gap analysis)",
+        description: "Test cases NOT linked to the requirement (gap analysis)",
         parameters: { projectKey: "MAC", rqID: 4791316, getLinked: false },
-        expectedOutput:
-          "List of test cases that are NOT linked to requirement MAC-RQ-1011",
+        expectedOutput: "data[] of test cases that are not linked",
       },
       {
-        description: "Get linked test cases filtered by specific release",
-        parameters: { projectKey: "MAC", rqID: 4791316, releaseID: "55178" },
-        expectedOutput:
-          "Linked test cases associated with Release 8.12 (ID: 55178)",
-      },
-      {
-        description: "Get linked test cases filtered by release and cycle",
+        description: "Linked test cases that belong to a release and cycle",
         parameters: {
           projectKey: "MAC",
           rqID: 4791316,
@@ -463,143 +449,30 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
           cycleID: "111577",
           showEntityWithReleaseCycle: true,
         },
-        expectedOutput: "Linked test cases in Release 8.12 and Cycle 8.12.1",
-      },
-      {
-        description: "Get linked test cases from specific folder",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          tcFolderPath: "/Sample Template",
-        },
         expectedOutput:
-          "Linked test cases located in the '/Sample Template' folder",
-      },
-      {
-        description: "Search linked test cases by entity key",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter:
-            '[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685","field":"entityKeyId"}]',
-        },
-        expectedOutput: "Linked test cases matching specific entity keys",
-      },
-      {
-        description: "Filter linked test cases by priority",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"list","value":[1,2],"field":"priorityAlias"}]',
-        },
-        expectedOutput: "Linked test cases with High or Medium priority",
-      },
-      {
-        description: "Filter linked test cases by status",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter:
-            '[{"type":"list","value":[1,2],"field":"testCaseStateAlias"}]',
-        },
-        expectedOutput: "Linked test cases with Active or Review status",
-      },
-      {
-        description: "Filter linked test cases by test case type",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"list","value":[1],"field":"testCaseTypeAlias"}]',
-        },
-        expectedOutput: "Linked functional test cases",
-      },
-      {
-        description: "Filter linked test cases by testing type (automation)",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"list","value":[2],"field":"testingTypeAlias"}]',
-        },
-        expectedOutput: "Linked automated test cases",
-      },
-      {
-        description: "Get only parameterized linked test cases",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"list","value":[1],"field":"isParameterized"}]',
-        },
-        expectedOutput:
-          "Linked test cases that are parameterized (data-driven)",
-      },
-      {
-        description: "Filter linked test cases by archive status",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"list","value":[0],"field":"isArchived"}]',
-        },
-        expectedOutput: "Active (non-archived) linked test cases",
-      },
-      {
-        description: "Search linked test cases by summary content",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"string","value":"login","field":"summary"}]',
-        },
-        expectedOutput: "Linked test cases with 'login' in their summary",
-      },
-      {
-        description: "Filter linked test cases by requirement version",
-        parameters: {
-          projectKey: "MAC",
-          rqID: 4791316,
-          filter: '[{"type":"string","value":"1","field":"rqVersion"}]',
-        },
-        expectedOutput: "Test cases linked to version 1 of the requirement",
+          "Linked test cases mapped to release 55178 / cycle 111577",
       },
       {
         description:
-          "Complex filter: Active, high priority, automated test cases",
+          "Linked test cases with a given priority (ID from project info customListObjs.priority)",
         parameters: {
           projectKey: "MAC",
           rqID: 4791316,
-          filter:
-            '[{"type":"list","value":[0],"field":"isArchived"},{"type":"list","value":[1],"field":"priorityAlias"},{"type":"list","value":[2],"field":"testingTypeAlias"}]',
+          filter: '[{"type":"list","value":[5232497],"field":"priorityAlias"}]',
         },
-        expectedOutput:
-          "Active, high priority, automated test cases linked to requirement",
+        expectedOutput: "Linked test cases with that priority",
       },
     ],
     hints: [
-      "This API requires a numeric rqID parameter, not entity key",
-      "If user provides entityKey (e.g., MAC-RQ-1011), first call FETCH_REQUIREMENTS with filter on entityKeyId to resolve the numeric rqID",
-      "After resolving entityKey → rqID, call this tool with the resolved numeric rqID",
-      "TRACEABILITY WORKFLOW: Use this tool to establish requirement-test case traceability matrix",
-      "getLinked=true (default): Returns test cases that ARE linked to the requirement",
-      "getLinked=false: Returns test cases that are NOT linked to the requirement (useful for gap analysis)",
-      "showEntityWithReleaseCycle=true: Only show test cases that have the specified release and cycle",
-      "showEntityWithReleaseCycle=false (default): Show all test cases regardless of release/cycle",
-      "RELEASE/CYCLE FILTERING: Use string IDs, not numeric (e.g., releaseID: '55178', cycleID: '111577')",
-      "Get release/cycle IDs from 'Fetch Releases and Cycles' tool before filtering",
-      "tcFolderPath: Use empty string '' for root folder or specific path like '/Sample Template'",
-      "FILTER CAPABILITIES: Support same filters as regular test case listing",
-      "FILTER FIELDS: summary, rqVersion, priorityAlias, testCaseStateAlias, createdByAlias, testCaseTypeAlias, testingTypeAlias, release, cycle, isArchived, isParameterized, componentAlias, entityKeyId",
-      "PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance)",
-      "STATUS IDs: Typically 1=Active, 2=Review, 3=Deprecated (verify with your QMetry instance)",
-      "TYPE IDs: Typically 1=Functional, 2=Integration, 3=System (verify with your QMetry instance)",
-      "TESTING TYPE IDs: Typically 1=Manual, 2=Automated (verify with your QMetry instance)",
-      "PARAMETERIZED: 1=Yes (parameterized), 0=No (non-parameterized)",
-      "ARCHIVED: 1=Archived, 0=Active (non-archived)",
-      "Multiple filter conditions are combined with AND logic",
-      "For entity key search, use comma-separated values: 'MAC-TC-1,MAC-TC-2,MAC-TC-3'",
-      "This tool is crucial for compliance, traceability audits, and impact analysis",
-      "Use getColumns=true to get column metadata for better result interpretation",
-      "Pagination supported for large result sets (start, page, limit parameters)",
+      "rqID is the numeric requirement ID, not the key: for a key like MAC-RQ-1011, call 'Fetch Requirements' with an entityKeyId filter and use data[].rqID.",
+      "Release/cycle: pass releaseID/cycleID (IDs from 'Fetch Releases and Cycles'); set showEntityWithReleaseCycle=true to keep only test cases mapped to them.",
+      "tcFolderPath limits results to a test case folder, e.g. '/Sample Template'; leave it empty for the root folder.",
+      ...linkedListFilterHints(
+        "entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, createdByAlias, updatedByAlias, approvedByAlias, latestExecutionStatus, flakyScore, successRate, reflectCreated (list); createdDate, updatedDate (date); executionMinutes, attachmentCount, linkedRqCount, predecessorCount, successorCount (numeric)",
+      ),
     ],
     outputDescription:
-      "JSON object with test cases array, traceability information, and pagination metadata",
+      "{ data: test case rows (tcID, tcVersionID, tcVersion, entityKey, summary, priorityAlias, testCaseStateAlias, latestExecutionStatus, tcFolderPath, …), total, filter }",
     readOnly: true,
     idempotent: true,
   },
@@ -607,136 +480,47 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
     title: "Fetch Requirements Linked to Test Case",
     toolset: "Requirements",
     summary:
-      "Get requirements that are linked (or not linked) to a specific test case in QMetry",
+      "List the requirements linked (or, with getLinked=false, not linked) to ONE test case, identified by its numeric tcID. " +
+      "Direction: test case → requirements. For the opposite direction (requirement → test cases) use 'Fetch Test Cases Linked to Requirement'.",
     handler: QMetryToolsHandlers.FETCH_REQUIREMENTS_LINKED_TO_TESTCASE,
     inputSchema: RequirementsLinkedToTestCaseArgsSchema,
     purpose:
-      "Retrieve requirements that have traceability links to a specific test case. " +
-      "This tool is essential for test case traceability analysis, coverage verification, " +
-      "and impact analysis when test cases change. You can get linked or unlinked requirements, " +
-      "filter by various criteria for comprehensive traceability reporting.",
+      "Traceability from a test case: which requirements it covers, or which requirements it does not cover yet.",
     useCases: [
-      "Get all requirements linked to a specific test case for traceability analysis",
-      "Find requirements that are NOT linked to a test case (gap analysis)",
-      "Verify test case coverage by checking linked requirements",
-      "Impact analysis - see which requirements are affected when a test case changes",
-      "Generate traceability matrix between test cases and requirements",
-      "Filter linked requirements by various criteria",
-      "Audit test case-requirement relationships for compliance",
-      "Identify orphaned requirements or test cases without proper links",
-      "Plan requirement validation based on test case-requirement associations",
-      "Quality assurance - ensure all test cases have proper requirement coverage",
+      "Show the requirements test case MAC-TC-1684 covers",
+      "Find requirements NOT linked to a test case",
     ],
     examples: [
       {
-        description: "Get all requirements linked to test case ID 594294",
+        description: "Requirements linked to test case 594294",
         parameters: { projectKey: "MAC", tcID: 594294 },
         expectedOutput:
-          "List of requirements that are linked to test case MAC-TC-1684",
+          "data[] of linked requirements with rqID, entityKey, name",
       },
       {
-        description: "Get requirements NOT linked to test case (gap analysis)",
+        description: "Requirements NOT linked to the test case",
         parameters: { projectKey: "MAC", tcID: 594294, getLinked: false },
-        expectedOutput:
-          "List of requirements that are NOT linked to test case MAC-TC-1684",
+        expectedOutput: "data[] of requirements that are not linked",
       },
       {
-        description: "Get linked requirements from specific folder",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          rqFolderPath: "/CodeSnippets",
-        },
-        expectedOutput:
-          "Linked requirements located in the '/CodeSnippets' folder",
-      },
-      {
-        description: "Search linked requirements by entity key",
+        description: "Linked requirements matching specific keys",
         parameters: {
           projectKey: "MAC",
           tcID: 594294,
           filter:
             '[{"type":"string","value":"MAC-RQ-730,MAC-RQ-731","field":"entityKeyId"}]',
         },
-        expectedOutput: "Linked requirements matching specific entity keys",
-      },
-      {
-        description: "Filter linked requirements by status",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          filter:
-            '[{"type":"list","value":[1,2],"field":"requirementStateAlias"}]',
-        },
-        expectedOutput: "Linked requirements with Open or Approved status",
-      },
-      {
-        description: "Filter linked requirements by priority",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          filter: '[{"type":"list","value":[1],"field":"priorityAlias"}]',
-        },
-        expectedOutput: "Linked requirements with High priority",
-      },
-      {
-        description: "Filter linked requirements by archive status",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          filter: '[{"type":"list","value":[0],"field":"isArchived"}]',
-        },
-        expectedOutput: "Active (non-archived) linked requirements",
-      },
-      {
-        description: "Search linked requirements by name content",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          filter: '[{"type":"string","value":"authentication","field":"name"}]',
-        },
-        expectedOutput:
-          "Linked requirements with 'authentication' in their name",
-      },
-      {
-        description: "Filter linked requirements by test case version",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          filter: '[{"type":"string","value":"1","field":"tcVersion"}]',
-        },
-        expectedOutput: "Requirements linked to version 1 of the test case",
-      },
-      {
-        description: "Filter linked requirements by release and cycle",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 594294,
-          filter:
-            '[{"type":"list","value":[55178],"field":"release"},{"type":"list","value":[111577],"field":"cycle"}]',
-        },
-        expectedOutput: "Linked requirements in Release 8.12 and Cycle 8.12.1",
+        expectedOutput: "Linked requirements MAC-RQ-730 and MAC-RQ-731",
       },
     ],
     hints: [
-      "This API requires a numeric tcID parameter, not entity key",
-      "If user provides entityKey (e.g., MAC-TC-1684), first call FETCH_TEST_CASES with filter on entityKeyId to resolve the numeric tcID",
-      "After resolving entityKey → tcID, call this tool with the resolved numeric tcID",
-      "TRACEABILITY WORKFLOW: Use this tool to establish test case-requirement traceability matrix",
-      "getLinked=true (default): Returns requirements that ARE linked to the test case",
-      "getLinked=false: Returns requirements that are NOT linked to the test case (useful for gap analysis)",
-      "rqFolderPath: Use empty string '' for root folder or specific path like '/CodeSnippets'",
-      "FILTER CAPABILITIES: Support same filters as regular requirement listing",
-      "FILTER FIELDS: name, entityKeyId, requirementStateAlias, priorityAlias, createdByAlias, tcVersion, release, cycle, isArchived, componentAlias",
-      "Multiple filter conditions are combined with AND logic",
-      "For entity key search, use comma-separated values: 'MAC-RQ-1,MAC-RQ-2,MAC-RQ-3'",
-      "This tool is crucial for compliance, traceability audits, and impact analysis",
-      "Pagination supported for large result sets (start, page, limit parameters)",
-      "Use this tool to verify that test cases properly cover requirements",
-      "Essential for requirement validation and test case completeness analysis",
+      "tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with an entityKeyId filter and use data[].tcID.",
+      ...linkedListFilterHints(
+        "entityKeyId, name (string); priorityAlias, requirementStateAlias, createdByAlias, isArchived (list); tcVersion (string)",
+      ),
     ],
     outputDescription:
-      "JSON object with requirements array, traceability information, and pagination metadata",
+      "{ data: requirement rows (rqID, rqVersionID, rqVersion, entityKey, name, priorityAlias, requirementStateAlias, isArchived, tcVersion, …), total, filter }",
     readOnly: true,
     idempotent: true,
   },

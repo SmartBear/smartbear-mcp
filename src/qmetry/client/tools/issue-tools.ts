@@ -13,6 +13,7 @@ import {
 import {
   DATE_FIELD_HINTS,
   internalOnlyHints,
+  linkedListFilterHints,
   namedFieldHints,
   udfUpdateHints,
   updateMandatoryFieldHints,
@@ -288,148 +289,47 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     title: "Fetch Linked Issues of Test Case Run",
     toolset: "Issues",
     summary:
-      "Get issues that are linked (or not linked) to a specific test case run in QMetry",
+      "List the issues linked (or, with getLinked=false, not linked) to ONE test case run, identified by entityId = its tcRunID. " +
+      "Run level: for a whole execution (test suite run) use 'Fetch Issues Linked to Execution'; for a test case across all runs use 'Fetch Issues Linked to Test Case'.",
     handler: QMetryToolsHandlers.FETCH_LINKED_ISSUES_BY_TESTCASE_RUN,
     inputSchema: LinkedIssuesByTestCaseRunArgsSchema,
     purpose:
-      "CRITICAL: This tool requires entityId which is the Test Case Run ID (tcRunID), NOT any other ID! " +
-      "When user asks for 'linked issues of test execution' or 'linked issues of test suite' or 'linked issues of test run', " +
-      "you MUST first fetch the test run data to get the proper tcRunID values, then use those as entityId. " +
-      "NEVER use user-provided IDs directly as entityId without validation! " +
-      "This tool retrieves issues linked to specific test case runs for defect tracking and traceability analysis.",
+      "Defect traceability for one execution of one test case: which issues were logged against that run.",
     useCases: [
-      "Get all issues linked to a specific test case run for defect tracking",
-      "Find issues that are NOT linked to a test case run (gap analysis)",
-      "Generate defect reports and traceability matrix for test case runs",
-      "Monitor issue resolution progress for specific test case executions",
-      "Analyze test execution quality by examining linked defects",
-      "Filter issues by type, priority, status, or owner for test case runs",
-      "Audit issue-test case run relationships for compliance",
-      "Track defect lifecycle in relation to test execution results",
-      "Quality assurance - ensure proper issue tracking for failed test runs",
-      "Impact analysis - see which issues affect specific test executions",
+      "Show the defects logged against a failed test case run",
+      "Find issues NOT yet linked to a test case run (before linking one)",
     ],
     examples: [
       {
-        description: "Get all issues linked to test case run ID 1121218",
-        parameters: {
-          projectKey: "MAC",
-          entityId: 1121218,
-          getColumns: true,
-          getLinked: true,
-        },
+        description: "Issues linked to test case run 1121218",
+        parameters: { projectKey: "MAC", entityId: 1121218 },
         expectedOutput:
-          "List of issues linked to the test case run with issue details, status, and metadata",
+          "data[] of linked issues with dfId, entityKey, summary, issueState",
       },
       {
-        description: "Get issues NOT linked to test case run (gap analysis)",
+        description: "Issues NOT linked to the run",
+        parameters: { projectKey: "MAC", entityId: 1121218, getLinked: false },
+        expectedOutput: "data[] of issues that are not linked to the run",
+      },
+      {
+        description: "Linked issues created after a date",
         parameters: {
           projectKey: "MAC",
           entityId: 1121218,
-          getColumns: true,
-          getLinked: false,
-        },
-        expectedOutput:
-          "List of issues that are NOT linked to test case run for gap analysis",
-      },
-      {
-        description: "Filter linked issues by issue type and status",
-        parameters: {
-          projectKey: "MAC",
-          entityId: 1121218,
-          getColumns: true,
-          getLinked: true,
           filter:
-            '[{"type":"list","value":[1],"field":"typeAlias"},{"type":"list","value":[1,2],"field":"stateAlias"}]',
+            '[{"type":"date","value":"2024-01-01","field":"createdDate","comparison":"gt"}]',
         },
-        expectedOutput: "Bug type issues in Open or In Progress status",
-      },
-      {
-        description: "Search linked issues by name and priority",
-        parameters: {
-          projectKey: "MAC",
-          entityId: 1121218,
-          getColumns: true,
-          getLinked: true,
-          filter:
-            '[{"type":"string","value":"login","field":"name"},{"type":"list","value":[1],"field":"priorityAlias"}]',
-        },
-        expectedOutput: "High priority issues containing 'login' in their name",
-      },
-      {
-        description: "Filter issues by date range and entity key",
-        parameters: {
-          projectKey: "MAC",
-          entityId: 1121218,
-          getColumns: true,
-          getLinked: true,
-          filter:
-            '[{"value":"2024-01-01","type":"date","field":"createdDate","comparison":"gt"},{"value":"2024-12-31","type":"date","field":"createdDate","comparison":"lt"},{"type":"string","value":"BUG-001,BUG-002","field":"entityKeyId"}]',
-        },
-        expectedOutput: "Specific issues created within date range",
-      },
-      {
-        description: "Filter issues by owner and created system",
-        parameters: {
-          projectKey: "MAC",
-          entityId: 1121218,
-          getColumns: true,
-          getLinked: true,
-          filter:
-            '[{"type":"list","value":[123],"field":"dfOwner"},{"type":"list","value":["QMetry"],"field":"createdSystem"}]',
-        },
-        expectedOutput: "Issues owned by specific user and created in QMetry",
+        expectedOutput: "Linked issues created after 2024-01-01",
       },
     ],
     hints: [
-      "WORKFLOW CRITICAL: NEVER use user-provided IDs directly as entityId!",
-      "ALWAYS fetch execution data first to get proper tcRunID values!",
-      "",
-      "WHEN USER ASKS: 'fetch linked issues of test suite [ID]' OR 'linked issues of test run [ID]':",
-      "STEP 1: Identify what type of ID the user provided",
-      "STEP 2A: If Test Suite ID → fetch executions by test suite → get tsRunID → fetch test runs → get tcRunID",
-      "STEP 2B: If Test Run ID → fetch test case runs by test suite run → get tcRunID",
-      "STEP 2C: If Test Case ID → fetch test case executions → get tcRunID",
-      "STEP 3: Use tcRunID as entityId for this tool",
-      "",
-      "ID HIERARCHY: Test Suite → Test Suite Runs → Test Case Runs (tcRunID = entityId)",
-      "ID HIERARCHY: Test Case → Test Case Executions (tcRunID = entityId)",
-      "",
-      "CRITICAL: entityId parameter is REQUIRED - this is the Test Case Run numeric ID (tcRunID)",
-      "HOW TO GET entityId:",
-      "1. Call appropriate execution APIs to get test case runs",
-      "2. From the response, extract data[<index>].tcRunID",
-      "3. Use tcRunID as entityId for this tool",
-      "4. Example: tcRunID 1121218 becomes entityId: 1121218",
-      "",
-      "getLinked=true (default): Returns issues that ARE linked to the test case run",
-      "getLinked=false: Returns issues that are NOT linked to the test case run (useful for gap analysis)",
-      "istcrFlag=true (default): Set to true for test case run operations",
-      "getColumns=true (default): Include column metadata in response",
-      "",
-      "FILTER CAPABILITIES: Support extensive filtering by issue properties",
-      "FILTER FIELDS: name (string), typeAlias (list), stateAlias (list), entityKeyId (string), createdDate (date with comparison), createdByAlias (list), updatedDate (date with comparison), createdSystem (list), updatedByAlias (list), dfOwner (list), priorityAlias (list), linkedTcrCount (numeric), linkedRqCount (numeric), attachmentCount (numeric), componentAlias (list), environmentText (string), affectedRelease (list)",
-      "ISSUE TYPE IDs: Typically 1=Bug, 2=Enhancement, 3=Task (verify with your QMetry instance)",
-      "ISSUE STATE IDs: Typically 1=Open, 2=In Progress, 3=Resolved, 4=Closed (verify with your QMetry instance)",
-      "ISSUE PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance)",
-      "DATE FILTERING: Use 'gt' (greater than) and 'lt' (less than) comparisons for date fields",
-      "ENTITY KEY SEARCH: Use comma-separated values for multiple issue keys",
-      "CREATED SYSTEM: Use 'QMetry' or 'JIRA' to filter by creation system",
-      "OWNER IDs: Use numeric user IDs from QMetry user management",
-      "COMPONENT/LABEL IDs: Use numeric IDs for component/label filtering",
-      "ENVIRONMENT TEXT: Filter by environment description text",
-      "AFFECTED RELEASE: Use release IDs for filtering by affected releases",
-      "LINKED COUNT FILTERS: Use numeric values for linkedTcrCount, linkedRqCount, attachmentCount",
-      "Multiple filter conditions are combined with AND logic",
-      "Use pagination for large result sets (start, page, limit parameters)",
-      "This tool is essential for defect tracking and traceability audits",
-      "Critical for understanding test execution quality and issue relationships",
-      "Use for compliance reporting and issue lifecycle management",
-      "Helps establish relationships between test failures and reported issues",
-      "Essential for impact analysis when test case runs change or fail",
+      "entityId must be a tcRunID taken from a response, never an ID the user typed for a suite, run or test case: suite → 'Fetch Executions by Test Suite' (tsRunID) → 'Fetch Test Case Runs by Test Suite Run' (tcRunID); test case → 'Fetch Test Case Executions' (tcRunID).",
+      ...linkedListFilterHints(
+        "entityKeyId, environmentText (string); typeAlias, stateAlias, priorityAlias, componentAlias, createdByAlias, updatedByAlias, dfOwner, createdSystem, affectedRelease, affectedCycles (list); createdDate, updatedDate (date, with comparison 'gt' or 'lt'); linkedTcrCount, linkedRqCount, attachmentCount (numeric)",
+      ),
     ],
     outputDescription:
-      "JSON object with issues array containing issue details, priorities, status, owner information, and linkage metadata",
+      "{ data: issue rows (dfId, entityKey, summary, issueType, issueState, issuePriority, linkageLevel, tcRunID, executedVersion, release, cycle, platform, …), total, filter }",
     readOnly: true,
     idempotent: true,
   },
@@ -761,115 +661,46 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     title: "Fetch Issues Linked to Test Case",
     toolset: "Issues",
     summary:
-      "Get issues that are linked (or not linked) to a specific test case in QMetry",
+      "List the issues linked (or, with getLinked=false, not linked) to ONE test case, identified by its numeric tcID, across all its runs. " +
+      "For the issues of a single run use 'Fetch Linked Issues of Test Case Run'.",
     handler: QMetryToolsHandlers.FETCH_ISSUES_LINKED_TO_TESTCASE,
     inputSchema: IssuesLinkedToTestCaseArgsSchema,
     purpose:
-      "Retrieve issues/defects that are linked to a specific test case. " +
-      "This tool provides traceability between test cases and issues, helping with " +
-      "defect tracking, impact analysis, and test case validation. " +
-      "The getLinked parameter is optional and defaults to true for fetching linked issues.",
+      "Defect traceability for a test case: every issue linked to it, directly or through its runs and steps.",
     useCases: [
-      "Get all issues linked to a specific test case for defect tracking",
-      "Find issues that are NOT linked to a test case (gap analysis)",
-      "Generate traceability reports between test cases and issues",
-      "Filter issues by type, priority, status, or owner",
-      "Monitor issue resolution progress for specific test cases",
-      "Audit issue-test case relationships for compliance",
-      "Filter issues by summary content or execution version",
-      "Get issue details for test execution planning",
-      "Track linkage level (Test Case vs Test Step level)",
-      "Quality assurance - ensure proper issue tracking",
+      "Show all defects linked to test case MAC-TC-1684",
+      "Find issues NOT linked to a test case",
     ],
     examples: [
       {
-        description:
-          "Get all issues linked to test case ID 4495658 (default behavior)",
+        description: "Issues linked to test case 4495658",
         parameters: { projectKey: "MAC", tcID: 4495658 },
         expectedOutput:
-          "List of issues linked to the test case with issue details, status, and metadata",
+          "data[] of linked issues with DefectId, entityKey, summary, issueState",
       },
       {
-        description: "Get all issues linked to test case ID 4495658 (explicit)",
-        parameters: { projectKey: "MAC", tcID: 4495658, getLinked: true },
-        expectedOutput:
-          "List of issues linked to the test case with issue details, status, and metadata",
-      },
-      {
-        description: "Get issues NOT linked to test case (gap analysis)",
+        description: "Issues NOT linked to the test case",
         parameters: { projectKey: "MAC", tcID: 4495658, getLinked: false },
-        expectedOutput: "List of issues that are NOT linked to the test case",
+        expectedOutput: "data[] of issues that are not linked",
       },
       {
-        description: "Get linked issues with pagination",
+        description: "Linked issues whose summary contains 'login'",
         parameters: {
           projectKey: "MAC",
           tcID: 4495658,
-          getLinked: true,
-          limit: 25,
-          page: 1,
+          filter: '[{"type":"string","value":"login","field":"summary"}]',
         },
-        expectedOutput: "Paginated list of issues linked to the test case",
-      },
-      {
-        description:
-          "Filter linked issues by summary content (using default getLinked=true)",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 4495658,
-          filter: '[{"value":"login","type":"string","field":"summary"}]',
-        },
-        expectedOutput:
-          "Issues linked to test case that contain 'login' in their summary",
-      },
-      {
-        description: "Filter linked issues by status and priority",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 4495658,
-          getLinked: true,
-          filter:
-            '[{"value":[1,2],"type":"list","field":"issueState"},{"value":[1],"type":"list","field":"issuePriority"}]',
-        },
-        expectedOutput: "High priority issues in Open or In Progress status",
-      },
-      {
-        description: "Filter issues by execution version",
-        parameters: {
-          projectKey: "MAC",
-          tcID: 4495658,
-          getLinked: true,
-          filter: '[{"value":"2","type":"string","field":"executedVersion"}]',
-        },
-        expectedOutput: "Issues linked to version 2 of the test case execution",
+        expectedOutput: "Linked issues with 'login' in the summary",
       },
     ],
     hints: [
-      "CRITICAL: tcID parameter is REQUIRED - this is the Test Case numeric ID",
-      "getLinked parameter is OPTIONAL - defaults to true if not provided",
-      "HOW TO GET tcID:",
-      "1. Call FETCH_TEST_CASES with filter on entityKeyId to resolve test case key to numeric ID",
-      "2. From response, use data[index].tcID field",
-      "3. Example: MAC-TC-1684 → tcID: 4495658",
-      "getLinked=true (default): Returns issues that ARE linked to the test case",
-      "getLinked=false: Returns issues that are NOT linked to the test case (useful for gap analysis)",
-      "If getLinked is not specified, it defaults to true (linked issues)",
-      "FILTER CAPABILITIES: Extensive filtering by issue properties",
-      "FILTER FIELDS: summary (string), executedVersion (string), linkageLevel (string), issueType (list), issuePriority (list), issueState (list), owner (list)",
-      "LINKAGE LEVEL: 'Test Case' for test case level links, 'Test Step' for step level links",
-      "ISSUE TYPE IDs: Typically 1=Bug, 2=Enhancement, 3=Task (verify with your QMetry instance)",
-      "ISSUE PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance)",
-      "ISSUE STATUS IDs: Typically 1=Open, 2=In Progress, 3=Resolved, 4=Closed (verify with your QMetry instance)",
-      "OWNER IDs: Use numeric user IDs from QMetry user management",
-      "Multiple filter conditions are combined with AND logic",
-      "Use pagination for large issue result sets (start, page, limit parameters)",
-      "This tool is essential for defect tracking and traceability audits",
-      "Helps establish relationships between test failures and reported issues",
-      "Critical for impact analysis when test cases change",
-      "Use for compliance reporting and quality metrics",
+      "tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with an entityKeyId filter and use data[].tcID.",
+      ...linkedListFilterHints(
+        "summary (string); issueType, issuePriority, issueState (list)",
+      ),
     ],
     outputDescription:
-      "JSON object with issues array containing issue details, priorities, status, and linkage information",
+      "{ data: issue rows (DefectId, entityKey, summary, issueType, issueState, issuePriority, isDirectLinked, dfUsageCount, affectedRelease, …), total, filter }",
     readOnly: true,
     idempotent: true,
   },

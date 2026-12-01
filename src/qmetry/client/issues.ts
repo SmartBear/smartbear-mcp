@@ -23,7 +23,7 @@ import {
 } from "./integration-gate";
 import { getProjectInfo } from "./project";
 import { fetchUdfLayout } from "./udf";
-import { resolveDefaults } from "./utils";
+import { omitListUiMetadata, resolveDefaults } from "./utils";
 
 /**
  * Create Defect/Issue. Internal (QMetry-native) issues only.
@@ -293,7 +293,7 @@ export async function fetchIssuesLinkedToTestCase(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.ISSUES.GET_ISSUES_LINKED_TO_TC,
     token,
@@ -301,6 +301,7 @@ export async function fetchIssuesLinkedToTestCase(
     baseUrl: resolvedBaseUrl,
     body,
   });
+  return omitListUiMetadata(result);
 }
 
 /**

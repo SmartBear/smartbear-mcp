@@ -6155,7 +6155,7 @@ Expected Output: Issues matching any of the specified entity keys
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. NOTE: To get the tsID - Call API 'Testsuite/Fetch Testsuite' From the response, get value of following attribute -> data[<index>].id
+- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' and use data[<index>].id of the matching suite.
 - tsFolderID (number): Test Suite folder ID. CRITICAL: the parameter name is 'tsFolderID' — do NOT use 'testSuiteFolderId', 'folderId', 'folderID', or other variants. Accepts a string or number. Get from project info response → rootFolders.TS.id. Use FETCH_PROJECT_INFO tool first if not provided by user.
 - gridName (string): Grid Name to be displayed (default 'TESTEXECUTIONLIST')
 - start (number): Start index for pagination - defaults to 0 (default: 0)
@@ -6477,44 +6477,34 @@ Expected Output: Header, total count and issues 11-20 linked to the execution
       "readOnlyHint": true,
       "title": "QMetry: Fetch Issues Linked to Test Case",
     },
-    "description": "Get issues that are linked (or not linked) to a specific test case in QMetry
+    "description": "List the issues linked (or, with getLinked=false, not linked) to ONE test case, identified by its numeric tcID, across all its runs. For the issues of a single run use 'Fetch Linked Issues of Test Case Run'.
 
 **Toolset:** Issues
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
 - tcID (number) *required*: Test Case numeric ID. CRITICAL: the parameter name is 'tcID' — do NOT use 'testCaseId', 'testCaseID', 'tcId', or other variants. Accepts a string or number. This is the internal numeric identifier, not the entity key like 'MAC-TC-1684'. You can get this ID from test case search results or by using filters.
-- getLinked (boolean): True to get only those issues that are linked with this Test case Run, False to get those issues which are not linked with this Test case Run. Default value true (get linked issues). (default: true)
+- getLinked (boolean): True (default) returns issues linked to this test case; false returns issues not linked to it. (default: true)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
 - page (number): Page number to return (starts from 1) (default: 1)
 - limit (number): Number of records (default 10). (default: 10)
 - filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
 
-**Output Description:** JSON object with issues array containing issue details, priorities, status, and linkage information
+**Output Description:** { data: issue rows (DefectId, entityKey, summary, issueType, issueState, issuePriority, isDirectLinked, dfUsageCount, affectedRelease, …), total, filter }
 
-**Use Cases:** 1. Get all issues linked to a specific test case for defect tracking 2. Find issues that are NOT linked to a test case (gap analysis) 3. Generate traceability reports between test cases and issues 4. Filter issues by type, priority, status, or owner 5. Monitor issue resolution progress for specific test cases 6. Audit issue-test case relationships for compliance 7. Filter issues by summary content or execution version 8. Get issue details for test execution planning 9. Track linkage level (Test Case vs Test Step level) 10. Quality assurance - ensure proper issue tracking
+**Use Cases:** 1. Show all defects linked to test case MAC-TC-1684 2. Find issues NOT linked to a test case
 
 **Examples:**
-1. Get all issues linked to test case ID 4495658 (default behavior)
+1. Issues linked to test case 4495658
 \`\`\`json
 {
   "projectKey": "MAC",
   "tcID": 4495658
 }
 \`\`\`
-Expected Output: List of issues linked to the test case with issue details, status, and metadata
+Expected Output: data[] of linked issues with DefectId, entityKey, summary, issueState
 
-2. Get all issues linked to test case ID 4495658 (explicit)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4495658,
-  "getLinked": true
-}
-\`\`\`
-Expected Output: List of issues linked to the test case with issue details, status, and metadata
-
-3. Get issues NOT linked to test case (gap analysis)
+2. Issues NOT linked to the test case
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -6522,53 +6512,19 @@ Expected Output: List of issues linked to the test case with issue details, stat
   "getLinked": false
 }
 \`\`\`
-Expected Output: List of issues that are NOT linked to the test case
+Expected Output: data[] of issues that are not linked
 
-4. Get linked issues with pagination
+3. Linked issues whose summary contains 'login'
 \`\`\`json
 {
   "projectKey": "MAC",
   "tcID": 4495658,
-  "getLinked": true,
-  "limit": 25,
-  "page": 1
+  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"login\\",\\"field\\":\\"summary\\"}]"
 }
 \`\`\`
-Expected Output: Paginated list of issues linked to the test case
+Expected Output: Linked issues with 'login' in the summary
 
-5. Filter linked issues by summary content (using default getLinked=true)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4495658,
-  "filter": "[{\\"value\\":\\"login\\",\\"type\\":\\"string\\",\\"field\\":\\"summary\\"}]"
-}
-\`\`\`
-Expected Output: Issues linked to test case that contain 'login' in their summary
-
-6. Filter linked issues by status and priority
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4495658,
-  "getLinked": true,
-  "filter": "[{\\"value\\":[1,2],\\"type\\":\\"list\\",\\"field\\":\\"issueState\\"},{\\"value\\":[1],\\"type\\":\\"list\\",\\"field\\":\\"issuePriority\\"}]"
-}
-\`\`\`
-Expected Output: High priority issues in Open or In Progress status
-
-7. Filter issues by execution version
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4495658,
-  "getLinked": true,
-  "filter": "[{\\"value\\":\\"2\\",\\"type\\":\\"string\\",\\"field\\":\\"executedVersion\\"}]"
-}
-\`\`\`
-Expected Output: Issues linked to version 2 of the test case execution
-
-**Hints:** 1. CRITICAL: tcID parameter is REQUIRED - this is the Test Case numeric ID 2. getLinked parameter is OPTIONAL - defaults to true if not provided 3. HOW TO GET tcID: 4. 1. Call FETCH_TEST_CASES with filter on entityKeyId to resolve test case key to numeric ID 5. 2. From response, use data[index].tcID field 6. 3. Example: MAC-TC-1684 → tcID: 4495658 7. getLinked=true (default): Returns issues that ARE linked to the test case 8. getLinked=false: Returns issues that are NOT linked to the test case (useful for gap analysis) 9. If getLinked is not specified, it defaults to true (linked issues) 10. FILTER CAPABILITIES: Extensive filtering by issue properties 11. FILTER FIELDS: summary (string), executedVersion (string), linkageLevel (string), issueType (list), issuePriority (list), issueState (list), owner (list) 12. LINKAGE LEVEL: 'Test Case' for test case level links, 'Test Step' for step level links 13. ISSUE TYPE IDs: Typically 1=Bug, 2=Enhancement, 3=Task (verify with your QMetry instance) 14. ISSUE PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance) 15. ISSUE STATUS IDs: Typically 1=Open, 2=In Progress, 3=Resolved, 4=Closed (verify with your QMetry instance) 16. OWNER IDs: Use numeric user IDs from QMetry user management 17. Multiple filter conditions are combined with AND logic 18. Use pagination for large issue result sets (start, page, limit parameters) 19. This tool is essential for defect tracking and traceability audits 20. Helps establish relationships between test failures and reported issues 21. Critical for impact analysis when test cases change 22. Use for compliance reporting and quality metrics",
+**Hints:** 1. tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with an entityKeyId filter and use data[].tcID. 2. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: summary (string); issueType, issuePriority, issueState (list). 3. List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "filter",
       "getLinked",
@@ -6589,103 +6545,58 @@ Expected Output: Issues linked to version 2 of the test case execution
       "readOnlyHint": true,
       "title": "QMetry: Fetch Linked Issues of Test Case Run",
     },
-    "description": "Get issues that are linked (or not linked) to a specific test case run in QMetry
+    "description": "List the issues linked (or, with getLinked=false, not linked) to ONE test case run, identified by entityId = its tcRunID. Run level: for a whole execution (test suite run) use 'Fetch Issues Linked to Execution'; for a test case across all runs use 'Fetch Issues Linked to Test Case'.
 
 **Toolset:** Issues
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- entityId (number) *required*: Id of Test case run (required for fetching linked issues). CRITICAL: the parameter name is 'entityId' — do NOT use 'tcRunId', 'testCaseRunId', 'runId', or other variants. Accepts a string or number. NOTE: To get the entityId - Call API 'Execution/Fetch Testcase Run ID' From the response, get value of following attribute -> data[<index>].tcRunID
-- getLinked (boolean): True to get only those issues that are linked with this Test case Run, False to get those issues which are not linked with this Test case Run. Default value true (get linked issues). (default: true)
-- getColumns (boolean): Whether to get column information in response. (default: true)
-- istcrFlag (boolean): Set True for test case run operations (default: true)
+- entityId (number) *required*: Test Case Run ID (tcRunID). CRITICAL: the parameter name is 'entityId' — do NOT use 'tcRunId', 'testCaseRunId', 'runId', or other variants. Accepts a string or number. To get it: use data[<index>].tcRunID from 'Fetch Test Case Runs by Test Suite Run' or 'Fetch Test Case Executions'.
+- getLinked (boolean): True (default) returns issues linked to this test case run; false returns issues not linked to it. (default: true)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
 - page (number): Page number to return (starts from 1) (default: 1)
 - limit (number): Number of records (default 10). (default: 10)
 - filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
 
-**Output Description:** JSON object with issues array containing issue details, priorities, status, owner information, and linkage metadata
+**Output Description:** { data: issue rows (dfId, entityKey, summary, issueType, issueState, issuePriority, linkageLevel, tcRunID, executedVersion, release, cycle, platform, …), total, filter }
 
-**Use Cases:** 1. Get all issues linked to a specific test case run for defect tracking 2. Find issues that are NOT linked to a test case run (gap analysis) 3. Generate defect reports and traceability matrix for test case runs 4. Monitor issue resolution progress for specific test case executions 5. Analyze test execution quality by examining linked defects 6. Filter issues by type, priority, status, or owner for test case runs 7. Audit issue-test case run relationships for compliance 8. Track defect lifecycle in relation to test execution results 9. Quality assurance - ensure proper issue tracking for failed test runs 10. Impact analysis - see which issues affect specific test executions
+**Use Cases:** 1. Show the defects logged against a failed test case run 2. Find issues NOT yet linked to a test case run (before linking one)
 
 **Examples:**
-1. Get all issues linked to test case run ID 1121218
+1. Issues linked to test case run 1121218
 \`\`\`json
 {
   "projectKey": "MAC",
-  "entityId": 1121218,
-  "getColumns": true,
-  "getLinked": true
+  "entityId": 1121218
 }
 \`\`\`
-Expected Output: List of issues linked to the test case run with issue details, status, and metadata
+Expected Output: data[] of linked issues with dfId, entityKey, summary, issueState
 
-2. Get issues NOT linked to test case run (gap analysis)
+2. Issues NOT linked to the run
 \`\`\`json
 {
   "projectKey": "MAC",
   "entityId": 1121218,
-  "getColumns": true,
   "getLinked": false
 }
 \`\`\`
-Expected Output: List of issues that are NOT linked to test case run for gap analysis
+Expected Output: data[] of issues that are not linked to the run
 
-3. Filter linked issues by issue type and status
+3. Linked issues created after a date
 \`\`\`json
 {
   "projectKey": "MAC",
   "entityId": 1121218,
-  "getColumns": true,
-  "getLinked": true,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1],\\"field\\":\\"typeAlias\\"},{\\"type\\":\\"list\\",\\"value\\":[1,2],\\"field\\":\\"stateAlias\\"}]"
+  "filter": "[{\\"type\\":\\"date\\",\\"value\\":\\"2024-01-01\\",\\"field\\":\\"createdDate\\",\\"comparison\\":\\"gt\\"}]"
 }
 \`\`\`
-Expected Output: Bug type issues in Open or In Progress status
+Expected Output: Linked issues created after 2024-01-01
 
-4. Search linked issues by name and priority
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "entityId": 1121218,
-  "getColumns": true,
-  "getLinked": true,
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"login\\",\\"field\\":\\"name\\"},{\\"type\\":\\"list\\",\\"value\\":[1],\\"field\\":\\"priorityAlias\\"}]"
-}
-\`\`\`
-Expected Output: High priority issues containing 'login' in their name
-
-5. Filter issues by date range and entity key
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "entityId": 1121218,
-  "getColumns": true,
-  "getLinked": true,
-  "filter": "[{\\"value\\":\\"2024-01-01\\",\\"type\\":\\"date\\",\\"field\\":\\"createdDate\\",\\"comparison\\":\\"gt\\"},{\\"value\\":\\"2024-12-31\\",\\"type\\":\\"date\\",\\"field\\":\\"createdDate\\",\\"comparison\\":\\"lt\\"},{\\"type\\":\\"string\\",\\"value\\":\\"BUG-001,BUG-002\\",\\"field\\":\\"entityKeyId\\"}]"
-}
-\`\`\`
-Expected Output: Specific issues created within date range
-
-6. Filter issues by owner and created system
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "entityId": 1121218,
-  "getColumns": true,
-  "getLinked": true,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[123],\\"field\\":\\"dfOwner\\"},{\\"type\\":\\"list\\",\\"value\\":[\\"QMetry\\"],\\"field\\":\\"createdSystem\\"}]"
-}
-\`\`\`
-Expected Output: Issues owned by specific user and created in QMetry
-
-**Hints:** 1. WORKFLOW CRITICAL: NEVER use user-provided IDs directly as entityId! 2. ALWAYS fetch execution data first to get proper tcRunID values! 3.  4. WHEN USER ASKS: 'fetch linked issues of test suite [ID]' OR 'linked issues of test run [ID]': 5. STEP 1: Identify what type of ID the user provided 6. STEP 2A: If Test Suite ID → fetch executions by test suite → get tsRunID → fetch test runs → get tcRunID 7. STEP 2B: If Test Run ID → fetch test case runs by test suite run → get tcRunID 8. STEP 2C: If Test Case ID → fetch test case executions → get tcRunID 9. STEP 3: Use tcRunID as entityId for this tool 10.  11. ID HIERARCHY: Test Suite → Test Suite Runs → Test Case Runs (tcRunID = entityId) 12. ID HIERARCHY: Test Case → Test Case Executions (tcRunID = entityId) 13.  14. CRITICAL: entityId parameter is REQUIRED - this is the Test Case Run numeric ID (tcRunID) 15. HOW TO GET entityId: 16. 1. Call appropriate execution APIs to get test case runs 17. 2. From the response, extract data[<index>].tcRunID 18. 3. Use tcRunID as entityId for this tool 19. 4. Example: tcRunID 1121218 becomes entityId: 1121218 20.  21. getLinked=true (default): Returns issues that ARE linked to the test case run 22. getLinked=false: Returns issues that are NOT linked to the test case run (useful for gap analysis) 23. istcrFlag=true (default): Set to true for test case run operations 24. getColumns=true (default): Include column metadata in response 25.  26. FILTER CAPABILITIES: Support extensive filtering by issue properties 27. FILTER FIELDS: name (string), typeAlias (list), stateAlias (list), entityKeyId (string), createdDate (date with comparison), createdByAlias (list), updatedDate (date with comparison), createdSystem (list), updatedByAlias (list), dfOwner (list), priorityAlias (list), linkedTcrCount (numeric), linkedRqCount (numeric), attachmentCount (numeric), componentAlias (list), environmentText (string), affectedRelease (list) 28. ISSUE TYPE IDs: Typically 1=Bug, 2=Enhancement, 3=Task (verify with your QMetry instance) 29. ISSUE STATE IDs: Typically 1=Open, 2=In Progress, 3=Resolved, 4=Closed (verify with your QMetry instance) 30. ISSUE PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance) 31. DATE FILTERING: Use 'gt' (greater than) and 'lt' (less than) comparisons for date fields 32. ENTITY KEY SEARCH: Use comma-separated values for multiple issue keys 33. CREATED SYSTEM: Use 'QMetry' or 'JIRA' to filter by creation system 34. OWNER IDs: Use numeric user IDs from QMetry user management 35. COMPONENT/LABEL IDs: Use numeric IDs for component/label filtering 36. ENVIRONMENT TEXT: Filter by environment description text 37. AFFECTED RELEASE: Use release IDs for filtering by affected releases 38. LINKED COUNT FILTERS: Use numeric values for linkedTcrCount, linkedRqCount, attachmentCount 39. Multiple filter conditions are combined with AND logic 40. Use pagination for large result sets (start, page, limit parameters) 41. This tool is essential for defect tracking and traceability audits 42. Critical for understanding test execution quality and issue relationships 43. Use for compliance reporting and issue lifecycle management 44. Helps establish relationships between test failures and reported issues 45. Essential for impact analysis when test case runs change or fail",
+**Hints:** 1. entityId must be a tcRunID taken from a response, never an ID the user typed for a suite, run or test case: suite → 'Fetch Executions by Test Suite' (tsRunID) → 'Fetch Test Case Runs by Test Suite Run' (tcRunID); test case → 'Fetch Test Case Executions' (tcRunID). 2. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId, environmentText (string); typeAlias, stateAlias, priorityAlias, componentAlias, createdByAlias, updatedByAlias, dfOwner, createdSystem, affectedRelease, affectedCycles (list); createdDate, updatedDate (date, with comparison 'gt' or 'lt'); linkedTcrCount, linkedRqCount, attachmentCount (numeric). 3. List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "entityId",
       "filter",
-      "getColumns",
       "getLinked",
-      "istcrFlag",
       "limit",
       "page",
       "projectKey",
@@ -7283,7 +7194,7 @@ Expected Output: All requirements associated with Release 8.12 (ID: 55178)
       "readOnlyHint": true,
       "title": "QMetry: Fetch Requirements Linked to Test Case",
     },
-    "description": "Get requirements that are linked (or not linked) to a specific test case in QMetry
+    "description": "List the requirements linked (or, with getLinked=false, not linked) to ONE test case, identified by its numeric tcID. Direction: test case → requirements. For the opposite direction (requirement → test cases) use 'Fetch Test Cases Linked to Requirement'.
 
 **Toolset:** Requirements
 
@@ -7294,24 +7205,24 @@ Expected Output: All requirements associated with Release 8.12 (ID: 55178)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
 - page (number): Page number to return (starts from 1) (default: 1)
 - limit (number): Number of records (default 10). (default: 10)
-- rqFolderPath (string): Folder path for requirements - SYSTEM AUTOMATICALLY SETS TO ROOT. Leave empty unless you want specific folder. System will automatically use empty string "" (root directory). Only specify if user wants specific folder like "Automation/Regression". (default: "")
+- rqFolderPath (string): Requirement folder path to search in, e.g. "/CodeSnippets". Defaults to "" (root folder); set it only when the user names a folder. (default: "")
 - filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
 
-**Output Description:** JSON object with requirements array, traceability information, and pagination metadata
+**Output Description:** { data: requirement rows (rqID, rqVersionID, rqVersion, entityKey, name, priorityAlias, requirementStateAlias, isArchived, tcVersion, …), total, filter }
 
-**Use Cases:** 1. Get all requirements linked to a specific test case for traceability analysis 2. Find requirements that are NOT linked to a test case (gap analysis) 3. Verify test case coverage by checking linked requirements 4. Impact analysis - see which requirements are affected when a test case changes 5. Generate traceability matrix between test cases and requirements 6. Filter linked requirements by various criteria 7. Audit test case-requirement relationships for compliance 8. Identify orphaned requirements or test cases without proper links 9. Plan requirement validation based on test case-requirement associations 10. Quality assurance - ensure all test cases have proper requirement coverage
+**Use Cases:** 1. Show the requirements test case MAC-TC-1684 covers 2. Find requirements NOT linked to a test case
 
 **Examples:**
-1. Get all requirements linked to test case ID 594294
+1. Requirements linked to test case 594294
 \`\`\`json
 {
   "projectKey": "MAC",
   "tcID": 594294
 }
 \`\`\`
-Expected Output: List of requirements that are linked to test case MAC-TC-1684
+Expected Output: data[] of linked requirements with rqID, entityKey, name
 
-2. Get requirements NOT linked to test case (gap analysis)
+2. Requirements NOT linked to the test case
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -7319,19 +7230,9 @@ Expected Output: List of requirements that are linked to test case MAC-TC-1684
   "getLinked": false
 }
 \`\`\`
-Expected Output: List of requirements that are NOT linked to test case MAC-TC-1684
+Expected Output: data[] of requirements that are not linked
 
-3. Get linked requirements from specific folder
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "rqFolderPath": "/CodeSnippets"
-}
-\`\`\`
-Expected Output: Linked requirements located in the '/CodeSnippets' folder
-
-4. Search linked requirements by entity key
+3. Linked requirements matching specific keys
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -7339,69 +7240,9 @@ Expected Output: Linked requirements located in the '/CodeSnippets' folder
   "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-RQ-730,MAC-RQ-731\\",\\"field\\":\\"entityKeyId\\"}]"
 }
 \`\`\`
-Expected Output: Linked requirements matching specific entity keys
+Expected Output: Linked requirements MAC-RQ-730 and MAC-RQ-731
 
-5. Filter linked requirements by status
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1,2],\\"field\\":\\"requirementStateAlias\\"}]"
-}
-\`\`\`
-Expected Output: Linked requirements with Open or Approved status
-
-6. Filter linked requirements by priority
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1],\\"field\\":\\"priorityAlias\\"}]"
-}
-\`\`\`
-Expected Output: Linked requirements with High priority
-
-7. Filter linked requirements by archive status
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[0],\\"field\\":\\"isArchived\\"}]"
-}
-\`\`\`
-Expected Output: Active (non-archived) linked requirements
-
-8. Search linked requirements by name content
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"authentication\\",\\"field\\":\\"name\\"}]"
-}
-\`\`\`
-Expected Output: Linked requirements with 'authentication' in their name
-
-9. Filter linked requirements by test case version
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"1\\",\\"field\\":\\"tcVersion\\"}]"
-}
-\`\`\`
-Expected Output: Requirements linked to version 1 of the test case
-
-10. Filter linked requirements by release and cycle
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 594294,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[55178],\\"field\\":\\"release\\"},{\\"type\\":\\"list\\",\\"value\\":[111577],\\"field\\":\\"cycle\\"}]"
-}
-\`\`\`
-Expected Output: Linked requirements in Release 8.12 and Cycle 8.12.1
-
-**Hints:** 1. This API requires a numeric tcID parameter, not entity key 2. If user provides entityKey (e.g., MAC-TC-1684), first call FETCH_TEST_CASES with filter on entityKeyId to resolve the numeric tcID 3. After resolving entityKey → tcID, call this tool with the resolved numeric tcID 4. TRACEABILITY WORKFLOW: Use this tool to establish test case-requirement traceability matrix 5. getLinked=true (default): Returns requirements that ARE linked to the test case 6. getLinked=false: Returns requirements that are NOT linked to the test case (useful for gap analysis) 7. rqFolderPath: Use empty string '' for root folder or specific path like '/CodeSnippets' 8. FILTER CAPABILITIES: Support same filters as regular requirement listing 9. FILTER FIELDS: name, entityKeyId, requirementStateAlias, priorityAlias, createdByAlias, tcVersion, release, cycle, isArchived, componentAlias 10. Multiple filter conditions are combined with AND logic 11. For entity key search, use comma-separated values: 'MAC-RQ-1,MAC-RQ-2,MAC-RQ-3' 12. This tool is crucial for compliance, traceability audits, and impact analysis 13. Pagination supported for large result sets (start, page, limit parameters) 14. Use this tool to verify that test cases properly cover requirements 15. Essential for requirement validation and test case completeness analysis",
+**Hints:** 1. tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with an entityKeyId filter and use data[].tcID. 2. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId, name (string); priorityAlias, requirementStateAlias, createdByAlias, isArchived (list); tcVersion (string). 3. List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "filter",
       "getLinked",
@@ -7773,7 +7614,7 @@ Expected Output: Paginated list of Failed test case runs with 25 items per page 
 \`\`\`
 Expected Output: Test case runs with defects where the specified Test Run UDF matches
 
-**Hints:** 1. === MANDATORY RESPONSE FORMAT — READ THIS BEFORE RENDERING ANY OUTPUT === 2.  3. PIVOT RULE — CRITICAL: 4. The 'testRunUdfs' field on each row is a key-value map (object) of UDF field keys to their values. 5. You MUST pivot this into TABLE COLUMNS — do NOT render it as rows. 6.   → Each key in testRunUdfs   = use the UDF human-readable label as the column header 7.   → Each value in testRunUdfs = the cell value for that run's row 8.   → 'fieldType' / 'fieldID'   = INTERNAL METADATA — NEVER show these as columns 9.  10. FORBIDDEN PATTERNS — NEVER do any of these: 11.   ❌ Do NOT render a separate sub-table (Label | Type | Value) per tcRunID 12.   ❌ Do NOT show 'Type' or 'fieldType' as a visible column 13.   ❌ Do NOT group output by tcRunID with individual breakdowns beneath each 14.   ❌ Do NOT show raw UDF field keys (e.g. 'TRString', '8260LUP') as column headers — use human-readable labels 15.  16. REQUIRED OUTPUT — ONE unified table, all runs as rows: 17. | Test Case Key | Test Case Summary | Executed Version | Execution Status | Linked Defects (Execution) | Linked Defects (Steps) | <UDF Label 1> | <UDF Label 2> | ... | 18. |---------------|-------------------|------------------|------------------|-----------------------------|-------------------------|---------------|---------------|-----| 19. | VKMCP-TC-1    | Login test        | v1               | Not Run          | 1                           | 0                       | varis         | chrome, edge  | ... | 20. | VKMCP-TC-2    | Invalid password  | v2               | Not Run          | 0                           | 2                       | john          | firefox       | ... | 21.  22. MANDATORY COLUMNS (always first, in this order): 23.   1. Test Case Key            → entityKey        (e.g. 'VKMCP-TC-1') 24.   2. Test Case Summary        → summary          (test case name) 25.   3. Executed Version         → latestVersion    (e.g. 'v1', 'v2') 26.   4. Execution Status         → runStatus        (e.g. 'Not Run', 'Passed', 'Failed') 27.   5. Linked Defects (Execution) → linkedDfCount  (defects/issues linked to the test case run itself) 28.   6. Linked Defects (Steps)   → linkedStepDfCount (defects/issues linked to that run's test step executions) 29.   7. Tested By                → testedBy/executedBy when present 30.   8+. One column per UDF field — use the human-readable label as header, the value as the cell. 31.   NEVER combine columns 5 and 6 into a single 'Issues Linked' count — they are always reported separately, defaulting to 0 when absent. 32.  33. Null UDF values → show as '-' in the cell. 34. If testRunUdfs is empty or hasTcRunUdf is false, still show columns 1-5. 35. CHAINING WITH FETCH TEST RUN UDF VALUES: 36. If the user explicitly asks for Test Run UDFs with these test case runs, call 'Fetch Test Run UDF Values' after this tool with sourceContext='testSuiteRun' and sourceRows=<this response data>. Render that tool's unifiedTableRows as the final answer. 37. === END MANDATORY RESPONSE FORMAT === 38.  39. CRITICAL WORKFLOW FOR FETCHING ALL EXECUTIONS OF A TEST SUITE: 40. When user asks to: 41.   - 'fetch all executions' 42.   - 'get all test runs' 43.   - 'fetch all tcRunIDs for test suite X' 44.   - 'update status for all executions of test suite X' 45. STEP 1: First call FETCH_EXECUTIONS_BY_TESTSUITE tool with the test suite ID (tsID, not entityKey) 46.   - This returns ALL execution records for that test suite (could be 3, 5, 9, or any number) 47.   - Extract ALL tsRunID values from the response data array 48.   - Example response: data: [{tsRunID: '2739237', ...}, {tsRunID: '2739236', ...}, {tsRunID: '2739235', ...}] 49. STEP 2: For EACH tsRunID from Step 1, call this tool (FETCH_TEST_CASE_RUNS_BY_TESTSUITE_RUN) 50.   - This returns all test case runs (tcRunID values) for that specific execution 51.   - Repeat for ALL tsRunID values discovered in Step 1 52. STEP 3: Collect all tcRunID values from all executions 53.   - Now you have the complete list of test case runs across ALL executions 54.   - Use these for bulk status updates or other operations 55. CRITICAL ERROR TO AVOID: 56. - NEVER assume or hard-code only 2-3 execution IDs 57. - NEVER skip Step 1 - always discover ALL executions first 58. - NEVER fetch tcRunIDs for only some executions - get ALL of them 59. - If there are 9 executions, you must fetch tcRunIDs for all 9, not just 2 60. EXAMPLE WORKFLOW: 61. User: 'Fetch all test case runs for test suite VKMCP-TS-21' 62. Step 1: Call FETCH_EXECUTIONS_BY_TESTSUITE with tsID (resolved from VKMCP-TS-21) 63.   Result: Found 9 executions with tsRunIDs: 2739237, 2739236, 2739235, 2739234, 2739233, 2739232, 2739231, 2739230, 2739229 64. Step 2: Call this tool 9 times (once for each tsRunID) 65.   Call 1: tsrunID='2739237' -> returns 54 tcRunIDs 66.   Call 2: tsrunID='2739236' -> returns 54 tcRunIDs 67.   ... (repeat for all 9) 68. Step 3: Total collected: 9 executions × 54 test cases = 486 total tcRunIDs 69.  70. PERFORMANCE CONSIDERATIONS FOR LARGE TEST RUNS: 71. When dealing with large numbers of test case runs (500+, 1000+), follow these guidelines: 72. 1. ALWAYS inform the user about the scale BEFORE starting operations: 73.    Example: 'Found 9 executions with approximately 486 test case runs. This will require fetching data from all 9 executions and may take a moment.' 74. 2. For bulk status updates on 1000+ test case runs: 75.    - NEVER attempt to update all 1000+ in a single operation 76.    - Break into smaller batches of 10-20 test case runs per update 77.    - Inform user: 'Found 1000 test case runs. Will process in batches of 20 to ensure reliability and performance.' 78.    - Show progress: 'Processing batch 1/50 (20 test runs)...', 'Batch 2/50...' 79. 3. Recommended batch sizes: 80.    - For status updates: 10-20 test case runs per batch 81.    - For fetching data: Can handle larger batches (50-100) 82.    - Adjust based on API response times and timeout limits 83. 4. Always provide progress updates for long-running operations: 84.    - Before: 'Processing 1000 test runs in 50 batches of 20...' 85.    - During: 'Completed 200/1000 test runs (10 batches)...' 86.    - After: 'Successfully updated all 1000 test case runs.' 87. 5. Error handling for batch operations: 88.    - If a batch fails, report which batch and continue with remaining 89.    - Provide summary at the end: 'Completed 48/50 batches. 2 batches failed (batch 23, 45).' 90.    - Allow user to retry failed batches specifically 91. EXAMPLE LARGE-SCALE WORKFLOW: 92. User: 'Update status to Failed for all test runs in VKMCP-TS-21' 93. Step 1: Discover all executions (9 found) 94. Step 2: Fetch all tcRunIDs (486 total) 95. Step 3: Inform user: 'Found 486 test case runs across 9 executions. Will update in 25 batches of 20 runs each.' 96. Step 4: Process in batches with progress updates 97. Step 5: Report completion: 'Successfully updated all 486 test case runs to Failed status.' 98.  99. CRITICAL: tsrunID parameter is REQUIRED 100. tsrunID is a STRING identifier for the test suite run execution 101. !MOST IMPORTANT HOW TO GET tsrunID: 102. 1. Call API 'Execution/Fetch Executions' (FETCH_EXECUTIONS_BY_TESTSUITE) to get ALL available executions 103. 2. From the response, get value of following attribute -> data[<index>].tsRunID for EVERY execution 104. 3. Example: Test Suite might have multiple executions with IDs '107021', '107022', '107023', etc. 105. 4. NEVER assume there are only 2-3 executions - always fetch to discover the actual count 106. Example: 107.    { 108.      tsrunID: "2362144", 109.      start: 0, 110.      page: 1, 111.      limit: 25 112.    } 113. This ensures the tool fetches the proper execution runs data for the selected project context. 114. SUPPORTED PARAMETERS: start, page, limit, tsrunID, filter, udfFilter, tcrUdfFilter, showTcWithDefects 115. PAGINATION: Use start, page, and limit for result pagination 116. PAYLOAD FORMAT: {"start": 0, "page": 1, "limit": 10, "tsrunID": "2362144"} 117.  118. === TEST RUN UDF (tcrUdfFilter) — ALL 7 FIELD TYPE FORMATS === 119. tcrUdfFilter filters test case RUNS by Test Run UDF values (not test case UDFs — use udfFilter for those). 120. Value is a JSON array string. Multiple conditions are combined with AND logic. 121. Base structure: {"type":"<fieldType>", "field":"<udfFieldKey>", "value":<value> [,"comparison":"..."] [,"isCascading":true]} 122.  123. --- TYPE 1: list (single-select lookup / dropdown) --- 124. Use for: single-select lookup list UDF fields (one value selected from a list). 125. value: array of numeric list item IDs — get IDs from FETCH_CUSTOM_LIST_ITEMS tool. 126. Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>]} 127. Example: [{"type":"list","value":[5108701,5108697],"field":"8260LUP"}] 128. Matches runs where the UDF value is ANY of the provided list item IDs (OR within the array). 129.  130. --- TYPE 2: list (multi-select lookup list) --- 131. Use for: multi-select lookup list UDF fields (multiple values can be selected). 132. Syntax identical to single-select list — same format, just the UDF field itself is multi-select. 133. Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>]} 134. Example: [{"type":"list","value":[5126503,5126502],"field":"PGTE_MULTILOOKUPLIST"}] 135. Matches runs where ANY of the UDF's selected values match any of the provided IDs. 136.  137. --- TYPE 3: list (cascading dropdown) --- 138. Use for: cascading dropdown UDF fields (parent-child linked dropdowns). MUST add isCascading:true. 139. Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>], "isCascading":true} 140. Example: [{"type":"list","value":[5126498,5126499],"field":"cascade_vK","isCascading":true}] 141. CRITICAL: missing isCascading:true on a cascading field will cause incorrect results or API error. 142.  143. --- TYPE 4: string (short text) --- 144. Use for: single-line text UDF fields. 145. value: the string to search for (partial match / contains). 146. Format: {"type":"string", "field":"<fieldKey>", "value":"<searchText>"} 147. Example: [{"type":"string","field":"TRString","value":"str"}] 148.  149. --- TYPE 5: string (large text / rich text) --- 150. Use for: multi-line or rich text UDF fields. Syntax is identical to short text string type. 151. Format: {"type":"string", "field":"<fieldKey>", "value":"<searchText>"} 152. Example: [{"type":"string","field":"vk_large_text","value":"this is large text"}] 153. NOTE: Search is against the raw (HTML) content stored in the field; plain text search terms work fine. 154.  155. --- TYPE 6: date --- 156. Use for: date picker UDF fields. REQUIRES a 'comparison' property. 157. comparison: 'gt' = after the date (greater than), 'lt' = before the date (less than). 158. value: date string in 'MM-DD-YYYY' format, or empty string '' to leave the bound open. 159. Format: {"type":"date", "field":"<fieldKey>", "comparison":"gt"|"lt", "value":"MM-DD-YYYY"} 160. Example — date range: [{"type":"date","field":"PGTE_DATEPICKER","comparison":"gt","value":"06-01-2026"},{"type":"date","field":"PGTE_DATEPICKER","comparison":"lt","value":"06-30-2026"}] 161. Example — open-ended (no upper bound): [{"type":"date","field":"PGTE_DATEPICKER","comparison":"gt","value":"06-01-2026"}] 162. To filter by a single date use two conditions (gt day-before AND lt day-after) or just one bound. 163. CRITICAL: 'comparison' field is mandatory for date type — omitting it causes API error. 164.  165. --- TYPE 7: numeric --- 166. Use for: number UDF fields. 167. value: a number (integer or decimal). 168. Format: {"type":"numeric", "field":"<fieldKey>", "value":<number>} 169. Example: [{"type":"numeric","value":2,"field":"NB_number_TR"}] 170.  171. --- COMBINING MULTIPLE FILTERS --- 172. All conditions in tcrUdfFilter array use AND logic — runs must satisfy ALL conditions. 173. Full example (all 7 types combined): 174. [ 175.   {"type":"list","value":[5108701,5108697],"field":"8260LUP"}, 176.   {"type":"list","value":[5126503,5126502],"field":"PGTE_MULTILOOKUPLIST"}, 177.   {"type":"list","value":[5126498,5126499],"field":"cascade_vK","isCascading":true}, 178.   {"type":"string","field":"TRString","value":"str"}, 179.   {"type":"string","field":"vk_large_text","value":"large text"}, 180.   {"type":"date","field":"PGTE_DATEPICKER","comparison":"gt","value":"06-01-2026"}, 181.   {"type":"date","field":"PGTE_DATEPICKER","comparison":"lt","value":"06-30-2026"}, 182.   {"type":"numeric","value":2,"field":"NB_number_TR"} 183. ] 184. --- FILTER PARAMETER SUMMARY --- 185. tcrUdfFilter: filter by Test Run UDF fields (this section) 186. udfFilter: filter by Test Case UDF fields (different from test run UDFs) 187. filter: filter by standard execution fields (runStatus, executedBy, etc.) 188. All three can be combined in a single request — they are independently applied with AND logic. 189.  190. hasTcRunUdf FLAG — IMPORTANT: 191. The response contains a 'hasTcRunUdf' boolean flag at the top level. 192. hasTcRunUdf: true  → Project has Test Run UDFs configured; each record includes 'testRunUdfs' object. 193. hasTcRunUdf: false → Project has NO Test Run UDFs configured. 194.   When hasTcRunUdf is false, the response includes a 'testRunUdfNote' with a professional explanation. 195.   Inform the user: 'No Test Run UDFs are configured for this project. Contact a project administrator to set up Test Run UDF fields.' 196. NEVER attempt to read testRunUdfs from records when hasTcRunUdf is false — the field will not be present. 197.  198. TEST RUN UDF RESPONSE (testRunUdfs): 199. When the API returns Test Run UDF data, each row will include a 'testRunUdfs' object. 200. This is a key-value map of UDF field keys to their values, parsed from the API's 'udfjson' field. 201. HTML is stripped from rich text (large text) UDF fields for readable LLM output. 202. Example testRunUdfs in response: 203.   testRunUdfs: { 204.     "8260LUP": "l1", 205.     "look_554": "99", 206.     "cascade_vK": {"child": "aa", "parent": "abc"}, 207.     "dateNJ": "06-02-2026", 208.     "NB_Multilppup_TR": ["ahd"], 209.     "Jal_Largetext": "asdef asdfads asdfasf asdf asdf asfd a sdfa" 210.   } 211. Use pagination for large result sets (start, page, limit parameters) 212. This tool is essential for detailed test execution analysis and reporting 213. Critical for monitoring individual test case execution performance and UDF values 214. Use for compliance reporting and execution audit trails 215. Essential for test execution quality assurance and trend analysis",
+**Hints:** 1. === MANDATORY RESPONSE FORMAT — READ THIS BEFORE RENDERING ANY OUTPUT === 2.  3. PIVOT RULE — CRITICAL: 4. The 'testRunUdfs' field on each row is a key-value map (object) of UDF field keys to their values. 5. You MUST pivot this into TABLE COLUMNS — do NOT render it as rows. 6.   → Each key in testRunUdfs   = use the UDF human-readable label as the column header 7.   → Each value in testRunUdfs = the cell value for that run's row 8.   → 'fieldType' / 'fieldID'   = INTERNAL METADATA — NEVER show these as columns 9.  10. FORBIDDEN PATTERNS — NEVER do any of these: 11.   ❌ Do NOT render a separate sub-table (Label | Type | Value) per tcRunID 12.   ❌ Do NOT show 'Type' or 'fieldType' as a visible column 13.   ❌ Do NOT group output by tcRunID with individual breakdowns beneath each 14.   ❌ Do NOT show raw UDF field keys (e.g. 'TRString', '8260LUP') as column headers — use human-readable labels 15.  16. REQUIRED OUTPUT — ONE unified table, all runs as rows: 17. | Test Case Key | Test Case Summary | Executed Version | Execution Status | Linked Defects (Execution) | Linked Defects (Steps) | <UDF Label 1> | <UDF Label 2> | ... | 18. |---------------|-------------------|------------------|------------------|-----------------------------|-------------------------|---------------|---------------|-----| 19. | VKMCP-TC-1    | Login test        | v1               | Not Run          | 1                           | 0                       | varis         | chrome, edge  | ... | 20. | VKMCP-TC-2    | Invalid password  | v2               | Not Run          | 0                           | 2                       | john          | firefox       | ... | 21.  22. MANDATORY COLUMNS (always first, in this order): 23.   1. Test Case Key            → entityKey        (e.g. 'VKMCP-TC-1') 24.   2. Test Case Summary        → summary          (test case name) 25.   3. Executed Version         → latestVersion    (e.g. 'v1', 'v2') 26.   4. Execution Status         → runStatus        (e.g. 'Not Run', 'Passed', 'Failed') 27.   5. Linked Defects (Execution) → linkedDfCount  (defects/issues linked to the test case run itself) 28.   6. Linked Defects (Steps)   → linkedStepDfCount (defects/issues linked to that run's test step executions) 29.   7. Tested By                → testedBy/executedBy when present 30.   8+. One column per UDF field — use the human-readable label as header, the value as the cell. 31.   NEVER combine columns 5 and 6 into a single 'Issues Linked' count — they are always reported separately, defaulting to 0 when absent. 32.  33. Null UDF values → show as '-' in the cell. 34. If testRunUdfs is empty or hasTcRunUdf is false, still show columns 1-5. 35. CHAINING WITH FETCH TEST RUN UDF VALUES: 36. If the user explicitly asks for Test Run UDFs with these test case runs, call 'Fetch Test Run UDF Values' after this tool with sourceContext='testSuiteRun' and sourceRows=<this response data>. Render that tool's unifiedTableRows as the final answer. 37. === END MANDATORY RESPONSE FORMAT === 38.  39. CRITICAL WORKFLOW FOR FETCHING ALL EXECUTIONS OF A TEST SUITE: 40. When user asks to: 41.   - 'fetch all executions' 42.   - 'get all test runs' 43.   - 'fetch all tcRunIDs for test suite X' 44.   - 'update status for all executions of test suite X' 45. STEP 1: First call FETCH_EXECUTIONS_BY_TESTSUITE tool with the test suite ID (tsID, not entityKey) 46.   - This returns ALL execution records for that test suite (could be 3, 5, 9, or any number) 47.   - Extract ALL tsRunID values from the response data array 48.   - Example response: data: [{tsRunID: '2739237', ...}, {tsRunID: '2739236', ...}, {tsRunID: '2739235', ...}] 49. STEP 2: For EACH tsRunID from Step 1, call this tool (FETCH_TEST_CASE_RUNS_BY_TESTSUITE_RUN) 50.   - This returns all test case runs (tcRunID values) for that specific execution 51.   - Repeat for ALL tsRunID values discovered in Step 1 52. STEP 3: Collect all tcRunID values from all executions 53.   - Now you have the complete list of test case runs across ALL executions 54.   - Use these for bulk status updates or other operations 55. CRITICAL ERROR TO AVOID: 56. - NEVER assume or hard-code only 2-3 execution IDs 57. - NEVER skip Step 1 - always discover ALL executions first 58. - NEVER fetch tcRunIDs for only some executions - get ALL of them 59. - If there are 9 executions, you must fetch tcRunIDs for all 9, not just 2 60. EXAMPLE WORKFLOW: 61. User: 'Fetch all test case runs for test suite VKMCP-TS-21' 62. Step 1: Call FETCH_EXECUTIONS_BY_TESTSUITE with tsID (resolved from VKMCP-TS-21) 63.   Result: Found 9 executions with tsRunIDs: 2739237, 2739236, 2739235, 2739234, 2739233, 2739232, 2739231, 2739230, 2739229 64. Step 2: Call this tool 9 times (once for each tsRunID) 65.   Call 1: tsrunID='2739237' -> returns 54 tcRunIDs 66.   Call 2: tsrunID='2739236' -> returns 54 tcRunIDs 67.   ... (repeat for all 9) 68. Step 3: Total collected: 9 executions × 54 test cases = 486 total tcRunIDs 69.  70. PERFORMANCE CONSIDERATIONS FOR LARGE TEST RUNS: 71. When dealing with large numbers of test case runs (500+, 1000+), follow these guidelines: 72. 1. ALWAYS inform the user about the scale BEFORE starting operations: 73.    Example: 'Found 9 executions with approximately 486 test case runs. This will require fetching data from all 9 executions and may take a moment.' 74. 2. For bulk status updates on 1000+ test case runs: 75.    - NEVER attempt to update all 1000+ in a single operation 76.    - Break into smaller batches of 10-20 test case runs per update 77.    - Inform user: 'Found 1000 test case runs. Will process in batches of 20 to ensure reliability and performance.' 78.    - Show progress: 'Processing batch 1/50 (20 test runs)...', 'Batch 2/50...' 79. 3. Recommended batch sizes: 80.    - For status updates: 10-20 test case runs per batch 81.    - For fetching data: Can handle larger batches (50-100) 82.    - Adjust based on API response times and timeout limits 83. 4. Always provide progress updates for long-running operations: 84.    - Before: 'Processing 1000 test runs in 50 batches of 20...' 85.    - During: 'Completed 200/1000 test runs (10 batches)...' 86.    - After: 'Successfully updated all 1000 test case runs.' 87. 5. Error handling for batch operations: 88.    - If a batch fails, report which batch and continue with remaining 89.    - Provide summary at the end: 'Completed 48/50 batches. 2 batches failed (batch 23, 45).' 90.    - Allow user to retry failed batches specifically 91. EXAMPLE LARGE-SCALE WORKFLOW: 92. User: 'Update status to Failed for all test runs in VKMCP-TS-21' 93. Step 1: Discover all executions (9 found) 94. Step 2: Fetch all tcRunIDs (486 total) 95. Step 3: Inform user: 'Found 486 test case runs across 9 executions. Will update in 25 batches of 20 runs each.' 96. Step 4: Process in batches with progress updates 97. Step 5: Report completion: 'Successfully updated all 486 test case runs to Failed status.' 98.  99. CRITICAL: tsrunID parameter is REQUIRED 100. tsrunID is a STRING identifier for the test suite run execution 101. !MOST IMPORTANT HOW TO GET tsrunID: 102. 1. Call API 'Execution/Fetch Executions' (FETCH_EXECUTIONS_BY_TESTSUITE) to get ALL available executions 103. 2. From the response, get value of following attribute -> data[<index>].tsRunID for EVERY execution 104. 3. Example: Test Suite might have multiple executions with IDs '107021', '107022', '107023', etc. 105. 4. NEVER assume there are only 2-3 executions - always fetch to discover the actual count 106. Example: 107.    { 108.      tsrunID: "2362144", 109.      start: 0, 110.      page: 1, 111.      limit: 25 112.    } 113. This ensures the tool fetches the proper execution runs data for the selected project context. 114. SUPPORTED PARAMETERS: start, page, limit, tsrunID, filter, udfFilter, tcrUdfFilter, showTcWithDefects 115. PAGINATION: Use start, page, and limit for result pagination 116. PAYLOAD FORMAT: {"start": 0, "page": 1, "limit": 10, "tsrunID": "2362144"} 117.  118. === TEST RUN UDF (tcrUdfFilter) — ALL 7 FIELD TYPE FORMATS === 119. tcrUdfFilter filters test case RUNS by Test Run UDF values (not test case UDFs — use udfFilter for those). 120. UDF FIELD KEYS: this tool's response does not list filterable fields. Get Test Run UDF keys (fields[].name), labels and list option IDs (lookupOptions) from 'Fetch Test Run UDF Metadata'; get test case UDF keys for udfFilter from 'Fetch UDF Layout' (entityType='TC'). 121. Value is a JSON array string. Multiple conditions are combined with AND logic. 122. Base structure: {"type":"<fieldType>", "field":"<udfFieldKey>", "value":<value> [,"comparison":"..."] [,"isCascading":true]} 123.  124. --- TYPE 1: list (single-select lookup / dropdown) --- 125. Use for: single-select lookup list UDF fields (one value selected from a list). 126. value: array of numeric list item IDs — get IDs from lookupOptions[listName] in 'Fetch Test Run UDF Metadata'. 127. Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>]} 128. Example: [{"type":"list","value":[5108701,5108697],"field":"8260LUP"}] 129. Matches runs where the UDF value is ANY of the provided list item IDs (OR within the array). 130.  131. --- TYPE 2: list (multi-select lookup list) --- 132. Use for: multi-select lookup list UDF fields (multiple values can be selected). 133. Syntax identical to single-select list — same format, just the UDF field itself is multi-select. 134. Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>]} 135. Example: [{"type":"list","value":[5126503,5126502],"field":"PGTE_MULTILOOKUPLIST"}] 136. Matches runs where ANY of the UDF's selected values match any of the provided IDs. 137.  138. --- TYPE 3: list (cascading dropdown) --- 139. Use for: cascading dropdown UDF fields (parent-child linked dropdowns). MUST add isCascading:true. 140. Format: {"type":"list", "field":"<fieldKey>", "value":[<id1>,<id2>], "isCascading":true} 141. Example: [{"type":"list","value":[5126498,5126499],"field":"cascade_vK","isCascading":true}] 142. CRITICAL: missing isCascading:true on a cascading field will cause incorrect results or API error. 143.  144. --- TYPE 4: string (short text) --- 145. Use for: single-line text UDF fields. 146. value: the string to search for (partial match / contains). 147. Format: {"type":"string", "field":"<fieldKey>", "value":"<searchText>"} 148. Example: [{"type":"string","field":"TRString","value":"str"}] 149.  150. --- TYPE 5: string (large text / rich text) --- 151. Use for: multi-line or rich text UDF fields. Syntax is identical to short text string type. 152. Format: {"type":"string", "field":"<fieldKey>", "value":"<searchText>"} 153. Example: [{"type":"string","field":"vk_large_text","value":"this is large text"}] 154. NOTE: Search is against the raw (HTML) content stored in the field; plain text search terms work fine. 155.  156. --- TYPE 6: date --- 157. Use for: date picker UDF fields. REQUIRES a 'comparison' property. 158. comparison: 'gt' = after the date (greater than), 'lt' = before the date (less than). 159. value: date string in 'MM-DD-YYYY' format, or empty string '' to leave the bound open. 160. Format: {"type":"date", "field":"<fieldKey>", "comparison":"gt"|"lt", "value":"MM-DD-YYYY"} 161. Example — date range: [{"type":"date","field":"PGTE_DATEPICKER","comparison":"gt","value":"06-01-2026"},{"type":"date","field":"PGTE_DATEPICKER","comparison":"lt","value":"06-30-2026"}] 162. Example — open-ended (no upper bound): [{"type":"date","field":"PGTE_DATEPICKER","comparison":"gt","value":"06-01-2026"}] 163. To filter by a single date use two conditions (gt day-before AND lt day-after) or just one bound. 164. CRITICAL: 'comparison' field is mandatory for date type — omitting it causes API error. 165.  166. --- TYPE 7: numeric --- 167. Use for: number UDF fields. 168. value: a number (integer or decimal). 169. Format: {"type":"numeric", "field":"<fieldKey>", "value":<number>} 170. Example: [{"type":"numeric","value":2,"field":"NB_number_TR"}] 171.  172. --- COMBINING MULTIPLE FILTERS --- 173. All conditions in tcrUdfFilter array use AND logic — runs must satisfy ALL conditions. 174. Full example (all 7 types combined): 175. [ 176.   {"type":"list","value":[5108701,5108697],"field":"8260LUP"}, 177.   {"type":"list","value":[5126503,5126502],"field":"PGTE_MULTILOOKUPLIST"}, 178.   {"type":"list","value":[5126498,5126499],"field":"cascade_vK","isCascading":true}, 179.   {"type":"string","field":"TRString","value":"str"}, 180.   {"type":"string","field":"vk_large_text","value":"large text"}, 181.   {"type":"date","field":"PGTE_DATEPICKER","comparison":"gt","value":"06-01-2026"}, 182.   {"type":"date","field":"PGTE_DATEPICKER","comparison":"lt","value":"06-30-2026"}, 183.   {"type":"numeric","value":2,"field":"NB_number_TR"} 184. ] 185. --- FILTER PARAMETER SUMMARY --- 186. tcrUdfFilter: filter by Test Run UDF fields (this section) 187. udfFilter: filter by Test Case UDF fields (different from test run UDFs) 188. filter: filter by standard execution fields (runStatus, executedBy, etc.) 189. All three can be combined in a single request — they are independently applied with AND logic. 190.  191. hasTcRunUdf FLAG — IMPORTANT: 192. The response contains a 'hasTcRunUdf' boolean flag at the top level. 193. hasTcRunUdf: true  → Project has Test Run UDFs configured; each record includes 'testRunUdfs' object. 194. hasTcRunUdf: false → Project has NO Test Run UDFs configured. 195.   When hasTcRunUdf is false, the response includes a 'testRunUdfNote' with a professional explanation. 196.   Inform the user: 'No Test Run UDFs are configured for this project. Contact a project administrator to set up Test Run UDF fields.' 197. NEVER attempt to read testRunUdfs from records when hasTcRunUdf is false — the field will not be present. 198.  199. TEST RUN UDF RESPONSE (testRunUdfs): 200. When the API returns Test Run UDF data, each row will include a 'testRunUdfs' object. 201. This is a key-value map of UDF field keys to their values, parsed from the API's 'udfjson' field. 202. HTML is stripped from rich text (large text) UDF fields for readable LLM output. 203. Example testRunUdfs in response: 204.   testRunUdfs: { 205.     "8260LUP": "l1", 206.     "look_554": "99", 207.     "cascade_vK": {"child": "aa", "parent": "abc"}, 208.     "dateNJ": "06-02-2026", 209.     "NB_Multilppup_TR": ["ahd"], 210.     "Jal_Largetext": "asdef asdfads asdfasf asdf asdf asfd a sdfa" 211.   } 212. Use pagination for large result sets (start, page, limit parameters) 213. This tool is essential for detailed test execution analysis and reporting 214. Critical for monitoring individual test case execution performance and UDF values 215. Use for compliance reporting and execution audit trails 216. Essential for test execution quality assurance and trend analysis",
     "inputSchema": [
       "filter",
       "limit",
@@ -8047,13 +7888,13 @@ Expected Output: Test cases matching any of the specified entity keys
       "readOnlyHint": true,
       "title": "QMetry: Fetch Test Cases Linked to Requirement",
     },
-    "description": "Get test cases that are linked (or not linked) to a specific requirement in QMetry
+    "description": "List the test cases linked (or, with getLinked=false, not linked) to ONE requirement, identified by its numeric rqID. Direction: requirement → test cases. For the opposite direction (test case → requirements) use 'Fetch Requirements Linked to Test Case'.
 
 **Toolset:** Requirements
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- rqID (number) *required*: Requirement numeric ID (required for fetching specific requirement details). This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'. You can get this ID from requirement search results or by using filters.
+- rqID (number) *required*: Requirement numeric ID (rqID). Accepts a string or number. Not the entity key like 'MAC-RQ-730': resolve a key with 'Fetch Requirements' (filter on entityKeyId) and use data[<index>].rqID.
 - getLinked (boolean): True to get only test cases that are linked with this requirement, false to get test cases which are not linked with this requirement. Defaults to true (get linked test cases). (default: true)
 - showEntityWithReleaseCycle (boolean): True to list only test cases which have given release and cycle, false for all test cases regardless of release/cycle association. Defaults to false (show all). (default: false)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
@@ -8064,23 +7905,22 @@ Expected Output: Test cases matching any of the specified entity keys
 - cycleID (string): Filter test cases by cycle ID. Accepts a string or number. Get cycle IDs from 'Fetch Releases and Cycles' tool.
 - filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
 - getSubEntities (boolean): Allow filter of sub-entities for requirement. (default: true)
-- getColumns (boolean): True to get column information in response. (default: true)
 
-**Output Description:** JSON object with test cases array, traceability information, and pagination metadata
+**Output Description:** { data: test case rows (tcID, tcVersionID, tcVersion, entityKey, summary, priorityAlias, testCaseStateAlias, latestExecutionStatus, tcFolderPath, …), total, filter }
 
-**Use Cases:** 1. Get all test cases linked to a specific requirement for traceability analysis 2. Find test cases that are NOT linked to a requirement (gap analysis) 3. Verify requirement coverage by checking linked test cases 4. Impact analysis - see which test cases are affected when a requirement changes 5. Generate traceability matrix between requirements and test cases 6. Filter linked test cases by release, cycle, or other criteria 7. Audit requirement-test case relationships for compliance 8. Identify orphaned test cases or requirements without proper links 9. Plan test execution based on requirement-test case associations 10. Quality assurance - ensure all requirements have adequate test coverage
+**Use Cases:** 1. Show the test cases that cover requirement MAC-RQ-1011 2. Find test cases NOT yet linked to a requirement (gap analysis) 3. List a requirement's linked test cases in a given release and cycle
 
 **Examples:**
-1. Get all test cases linked to requirement ID 4791316
+1. Test cases linked to requirement 4791316
 \`\`\`json
 {
   "projectKey": "MAC",
   "rqID": 4791316
 }
 \`\`\`
-Expected Output: List of test cases that are linked to requirement MAC-RQ-1011
+Expected Output: data[] of linked test cases with tcID, entityKey, summary
 
-2. Get test cases NOT linked to requirement (gap analysis)
+2. Test cases NOT linked to the requirement (gap analysis)
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -8088,19 +7928,9 @@ Expected Output: List of test cases that are linked to requirement MAC-RQ-1011
   "getLinked": false
 }
 \`\`\`
-Expected Output: List of test cases that are NOT linked to requirement MAC-RQ-1011
+Expected Output: data[] of test cases that are not linked
 
-3. Get linked test cases filtered by specific release
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "releaseID": "55178"
-}
-\`\`\`
-Expected Output: Linked test cases associated with Release 8.12 (ID: 55178)
-
-4. Get linked test cases filtered by release and cycle
+3. Linked test cases that belong to a release and cycle
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -8110,123 +7940,22 @@ Expected Output: Linked test cases associated with Release 8.12 (ID: 55178)
   "showEntityWithReleaseCycle": true
 }
 \`\`\`
-Expected Output: Linked test cases in Release 8.12 and Cycle 8.12.1
+Expected Output: Linked test cases mapped to release 55178 / cycle 111577
 
-5. Get linked test cases from specific folder
+4. Linked test cases with a given priority (ID from project info customListObjs.priority)
 \`\`\`json
 {
   "projectKey": "MAC",
   "rqID": 4791316,
-  "tcFolderPath": "/Sample Template"
+  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[5232497],\\"field\\":\\"priorityAlias\\"}]"
 }
 \`\`\`
-Expected Output: Linked test cases located in the '/Sample Template' folder
+Expected Output: Linked test cases with that priority
 
-6. Search linked test cases by entity key
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-TC-1684,MAC-TC-1685\\",\\"field\\":\\"entityKeyId\\"}]"
-}
-\`\`\`
-Expected Output: Linked test cases matching specific entity keys
-
-7. Filter linked test cases by priority
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1,2],\\"field\\":\\"priorityAlias\\"}]"
-}
-\`\`\`
-Expected Output: Linked test cases with High or Medium priority
-
-8. Filter linked test cases by status
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1,2],\\"field\\":\\"testCaseStateAlias\\"}]"
-}
-\`\`\`
-Expected Output: Linked test cases with Active or Review status
-
-9. Filter linked test cases by test case type
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1],\\"field\\":\\"testCaseTypeAlias\\"}]"
-}
-\`\`\`
-Expected Output: Linked functional test cases
-
-10. Filter linked test cases by testing type (automation)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[2],\\"field\\":\\"testingTypeAlias\\"}]"
-}
-\`\`\`
-Expected Output: Linked automated test cases
-
-11. Get only parameterized linked test cases
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[1],\\"field\\":\\"isParameterized\\"}]"
-}
-\`\`\`
-Expected Output: Linked test cases that are parameterized (data-driven)
-
-12. Filter linked test cases by archive status
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[0],\\"field\\":\\"isArchived\\"}]"
-}
-\`\`\`
-Expected Output: Active (non-archived) linked test cases
-
-13. Search linked test cases by summary content
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"login\\",\\"field\\":\\"summary\\"}]"
-}
-\`\`\`
-Expected Output: Linked test cases with 'login' in their summary
-
-14. Filter linked test cases by requirement version
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"1\\",\\"field\\":\\"rqVersion\\"}]"
-}
-\`\`\`
-Expected Output: Test cases linked to version 1 of the requirement
-
-15. Complex filter: Active, high priority, automated test cases
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "rqID": 4791316,
-  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[0],\\"field\\":\\"isArchived\\"},{\\"type\\":\\"list\\",\\"value\\":[1],\\"field\\":\\"priorityAlias\\"},{\\"type\\":\\"list\\",\\"value\\":[2],\\"field\\":\\"testingTypeAlias\\"}]"
-}
-\`\`\`
-Expected Output: Active, high priority, automated test cases linked to requirement
-
-**Hints:** 1. This API requires a numeric rqID parameter, not entity key 2. If user provides entityKey (e.g., MAC-RQ-1011), first call FETCH_REQUIREMENTS with filter on entityKeyId to resolve the numeric rqID 3. After resolving entityKey → rqID, call this tool with the resolved numeric rqID 4. TRACEABILITY WORKFLOW: Use this tool to establish requirement-test case traceability matrix 5. getLinked=true (default): Returns test cases that ARE linked to the requirement 6. getLinked=false: Returns test cases that are NOT linked to the requirement (useful for gap analysis) 7. showEntityWithReleaseCycle=true: Only show test cases that have the specified release and cycle 8. showEntityWithReleaseCycle=false (default): Show all test cases regardless of release/cycle 9. RELEASE/CYCLE FILTERING: Use string IDs, not numeric (e.g., releaseID: '55178', cycleID: '111577') 10. Get release/cycle IDs from 'Fetch Releases and Cycles' tool before filtering 11. tcFolderPath: Use empty string '' for root folder or specific path like '/Sample Template' 12. FILTER CAPABILITIES: Support same filters as regular test case listing 13. FILTER FIELDS: summary, rqVersion, priorityAlias, testCaseStateAlias, createdByAlias, testCaseTypeAlias, testingTypeAlias, release, cycle, isArchived, isParameterized, componentAlias, entityKeyId 14. PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance) 15. STATUS IDs: Typically 1=Active, 2=Review, 3=Deprecated (verify with your QMetry instance) 16. TYPE IDs: Typically 1=Functional, 2=Integration, 3=System (verify with your QMetry instance) 17. TESTING TYPE IDs: Typically 1=Manual, 2=Automated (verify with your QMetry instance) 18. PARAMETERIZED: 1=Yes (parameterized), 0=No (non-parameterized) 19. ARCHIVED: 1=Archived, 0=Active (non-archived) 20. Multiple filter conditions are combined with AND logic 21. For entity key search, use comma-separated values: 'MAC-TC-1,MAC-TC-2,MAC-TC-3' 22. This tool is crucial for compliance, traceability audits, and impact analysis 23. Use getColumns=true to get column metadata for better result interpretation 24. Pagination supported for large result sets (start, page, limit parameters)",
+**Hints:** 1. rqID is the numeric requirement ID, not the key: for a key like MAC-RQ-1011, call 'Fetch Requirements' with an entityKeyId filter and use data[].rqID. 2. Release/cycle: pass releaseID/cycleID (IDs from 'Fetch Releases and Cycles'); set showEntityWithReleaseCycle=true to keep only test cases mapped to them. 3. tcFolderPath limits results to a test case folder, e.g. '/Sample Template'; leave it empty for the root folder. 4. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, createdByAlias, updatedByAlias, approvedByAlias, latestExecutionStatus, flakyScore, successRate, reflectCreated (list); createdDate, updatedDate (date); executionMinutes, attachmentCount, linkedRqCount, predecessorCount, successorCount (numeric). 5. List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "cycleID",
       "filter",
-      "getColumns",
       "getLinked",
       "getSubEntities",
       "limit",
@@ -8249,44 +7978,34 @@ Expected Output: Active, high priority, automated test cases linked to requireme
       "readOnlyHint": true,
       "title": "QMetry: Fetch Test Cases Linked to Test Suite",
     },
-    "description": "Get test cases that are linked (or not linked) to a specific test suite in QMetry
+    "description": "List the test cases linked (or, with getLinked=false, not linked) to ONE test suite, identified by its numeric tsID. Shows the suite's composition, not execution results — for run status use 'Fetch Executions by Test Suite' and 'Fetch Test Case Runs by Test Suite Run'.
 
 **Toolset:** Test Suites
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. NOTE: To get the tsID - Call API 'Testsuite/Fetch Testsuite' From the response, get value of following attribute -> data[<index>].id
-- getLinked (boolean): True to get only those issues that are linked with this Test case Run, False to get those issues which are not linked with this Test case Run. Default value true (get linked issues). (default: true)
+- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' and use data[<index>].id of the matching suite.
+- getLinked (boolean): True (default) returns test cases linked to this test suite; false returns test cases not linked to it. (default: true)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
 - page (number): Page number to return (starts from 1) (default: 1)
 - limit (number): Number of records (default 10). (default: 10)
 - filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
 
-**Output Description:** JSON object with test cases array containing test case details, properties, and suite linkage information
+**Output Description:** { data: test case rows (tcID, tcVersionID, tcVersion, tctsID, entityKey, summary, priorityAlias, testCaseStateAlias, latestExecutionStatus, …), total, filter }
 
-**Use Cases:** 1. Get all test cases linked to a specific test suite for execution planning 2. Find test cases that are NOT linked to a test suite (gap analysis) 3. Analyze test suite composition and coverage 4. Filter linked test cases by various criteria 5. Plan test execution based on test suite structure 6. Generate test suite reports and documentation 7. Validate test suite contents before execution 8. Manage test case organization within test suites 9. Export test suite details for external reporting 10. Verify test case assignments in test suites
+**Use Cases:** 1. Show the test cases in test suite MAC-TS-12 2. Find test cases NOT yet in a test suite
 
 **Examples:**
-1. Get all test cases linked to test suite ID 1497291 (default behavior)
+1. Test cases linked to test suite 1497291
 \`\`\`json
 {
   "projectKey": "MAC",
   "tsID": 1497291
 }
 \`\`\`
-Expected Output: List of test cases linked to the test suite with test case details and metadata
+Expected Output: data[] of linked test cases with tcID, tcVersionID, entityKey, summary
 
-2. Get all test cases linked to test suite ID 1497291 (explicit)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tsID": 1497291,
-  "getLinked": true
-}
-\`\`\`
-Expected Output: List of test cases linked to the test suite with test case details and metadata
-
-3. Get test cases NOT linked to test suite (gap analysis)
+2. Test cases NOT linked to the suite
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -8294,42 +8013,20 @@ Expected Output: List of test cases linked to the test suite with test case deta
   "getLinked": false
 }
 \`\`\`
-Expected Output: List of test cases that are NOT linked to the test suite
+Expected Output: data[] of test cases that are not in the suite
 
-4. Get linked test cases with custom pagination
+3. Linked test cases with a given state (ID from project info customListObjs.testCaseState), 25 per page
 \`\`\`json
 {
   "projectKey": "MAC",
   "tsID": 1497291,
-  "getLinked": true,
-  "page": 1,
-  "limit": 25
+  "limit": 25,
+  "filter": "[{\\"type\\":\\"list\\",\\"value\\":[5232501],\\"field\\":\\"testCaseStateAlias\\"}]"
 }
 \`\`\`
-Expected Output: Paginated list of linked test cases with 50 items per page
+Expected Output: Up to 25 linked test cases in that state
 
-5. Filter linked test cases by priority (using default getLinked=true)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tsID": 1497291,
-  "filter": "[{\\"value\\":[1,2],\\"type\\":\\"list\\",\\"field\\":\\"priorityAlias\\"}]"
-}
-\`\`\`
-Expected Output: High and medium priority test cases linked to the suite
-
-6. Filter linked test cases by status
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tsID": 1497291,
-  "getLinked": true,
-  "filter": "[{\\"value\\":[1],\\"type\\":\\"list\\",\\"field\\":\\"testCaseStateAlias\\"}]"
-}
-\`\`\`
-Expected Output: Active test cases linked to the test suite
-
-**Hints:** 1. CRITICAL: tsID parameter is REQUIRED - this is the Test Suite numeric ID 2. getLinked parameter is OPTIONAL - defaults to true if not provided 3. HOW TO GET tsID: 4. 1. Call API 'Testsuite/Fetch Testsuite' to get available test suites 5. 2. From the response, get value of following attribute -> data[<index>].id 6. 3. Example: Test Suite 'Regression Suite' might have ID 1497291 7. tsID is NOT the same as tsFolderID - tsID refers to a specific test suite, not a folder 8. getLinked=true (default): Returns test cases that ARE linked to the test suite 9. getLinked=false: Returns test cases that are NOT linked to the test suite (useful for gap analysis) 10. If getLinked is not specified, it defaults to true (linked test cases) 11. FILTER CAPABILITIES: Support filtering by test case properties 12. FILTER FIELDS: priorityAlias (list), testCaseStateAlias (list), testingTypeAlias (list), testCaseTypeAlias (list), componentAlias (list), owner (list) 13. PRIORITY IDs: Typically 1=High, 2=Medium, 3=Low (verify with your QMetry instance) 14. STATUS IDs: Typically 1=Active, 2=Review, 3=Deprecated (verify with your QMetry instance) 15. TESTING TYPE IDs: Typically 1=Manual, 2=Automated (verify with your QMetry instance) 16. TYPE IDs: Typically 1=Functional, 2=Integration, 3=System (verify with your QMetry instance) 17. Multiple filter conditions are combined with AND logic 18. Use pagination for large result sets (start, page, limit parameters) 19. This tool is essential for test suite management and execution planning 20. Helps verify test suite composition before test runs 21. Critical for understanding test coverage within specific suites 22. Use for test suite analysis and optimization",
+**Hints:** 1. tsID is the numeric test suite ID, not the key and not tsFolderID: for a key like MAC-TS-12, call 'Fetch Test Suites' with an entityKeyId filter and use data[].id. 2. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner (list). 3. List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "filter",
       "getLinked",

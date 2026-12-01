@@ -20,7 +20,7 @@ import {
 } from "./integration-gate";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
 import { fetchUdfLayout } from "./udf";
-import { resolveDefaults } from "./utils";
+import { omitListUiMetadata, resolveDefaults } from "./utils";
 
 /**
  * Create a requirement.
@@ -289,7 +289,7 @@ export async function fetchRequirementsLinkedToTestCase(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.REQUIREMENT.GET_RQ_LINKED_TO_TC,
     token,
@@ -297,6 +297,7 @@ export async function fetchRequirementsLinkedToTestCase(
     baseUrl: resolvedBaseUrl,
     body,
   });
+  return omitListUiMetadata(result);
 }
 
 /**

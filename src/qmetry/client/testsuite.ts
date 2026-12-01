@@ -37,7 +37,7 @@ import {
   parseRawUdfs,
   stripHtml,
 } from "./udf";
-import { resolveDefaults } from "./utils";
+import { omitListUiMetadata, resolveDefaults } from "./utils";
 
 /**
  * Create test suites.
@@ -235,7 +235,7 @@ export async function fetchTestCasesByTestSuite(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.TESTSUITE.GET_TESTCASES_BY_TESTSUITE,
     token,
@@ -243,6 +243,7 @@ export async function fetchTestCasesByTestSuite(
     baseUrl: resolvedBaseUrl,
     body,
   });
+  return omitListUiMetadata(result);
 }
 
 /**
@@ -307,7 +308,7 @@ export async function fetchTestCaseRunsByTestSuiteRun(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<Record<string, unknown>>({
     method: "POST",
     path: QMETRY_PATHS.TESTSUITE.GET_TESTCASE_RUNS_BY_TESTSUITE_RUN,
     token,
@@ -315,6 +316,14 @@ export async function fetchTestCaseRunsByTestSuiteRun(
     baseUrl: resolvedBaseUrl,
     body,
   });
+
+  // Grid-only metadata (column layout and filter-menu definitions) — not result data.
+  const {
+    filterTemplate: _filterTemplate,
+    columns: _columns,
+    ...rest
+  } = result;
+  return rest;
 }
 
 /**
@@ -335,6 +344,8 @@ export async function fetchLinkedIssuesByTestCaseRun(
   const body: FetchLinkedIssuesByTestCaseRunPayload = {
     ...DEFAULT_FETCH_LINKED_ISSUES_BY_TESTCASE_RUN_PAYLOAD,
     ...payload,
+    // Internal flag that tells QMetry this is a test-case-run lookup; never caller-controlled.
+    istcrFlag: true,
   };
 
   if (typeof body.entityId !== "number") {
@@ -343,7 +354,7 @@ export async function fetchLinkedIssuesByTestCaseRun(
     );
   }
 
-  return qmetryRequest<unknown>({
+  const result = await qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.TESTSUITE.GET_LINKED_ISSUES_BY_TESTCASE_RUN,
     token,
@@ -351,6 +362,7 @@ export async function fetchLinkedIssuesByTestCaseRun(
     baseUrl: resolvedBaseUrl,
     body,
   });
+  return omitListUiMetadata(result);
 }
 
 /**

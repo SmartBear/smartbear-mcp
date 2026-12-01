@@ -247,8 +247,7 @@ export const CommonFields = {
     .describe(
       "Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. " +
         "Accepts a string or number. " +
-        "NOTE: To get the tsID - Call API 'Testsuite/Fetch Testsuite' " +
-        "From the response, get value of following attribute -> data[<index>].id",
+        "To get it: call 'Fetch Test Suites' and use data[<index>].id of the matching suite.",
     ),
   gridName: z
     .string()
@@ -267,12 +266,14 @@ export const CommonFields = {
     .describe("Show test case runs with linked defects")
     .default(false),
   entityId: z.coerce
-    .number()
+    .number({
+      error:
+        "entityId is required: pass the numeric Test Case Run ID (tcRunID).",
+    })
     .describe(
-      "Id of Test case run (required for fetching linked issues). CRITICAL: the parameter name is 'entityId' — do NOT use 'tcRunId', 'testCaseRunId', 'runId', or other variants. " +
+      "Test Case Run ID (tcRunID). CRITICAL: the parameter name is 'entityId' — do NOT use 'tcRunId', 'testCaseRunId', 'runId', or other variants. " +
         "Accepts a string or number. " +
-        "NOTE: To get the entityId - Call API 'Execution/Fetch Testcase Run ID' " +
-        "From the response, get value of following attribute -> data[<index>].tcRunID",
+        "To get it: use data[<index>].tcRunID from 'Fetch Test Case Runs by Test Suite Run' or 'Fetch Test Case Executions'.",
     ),
   getLinked: z
     .boolean()
@@ -282,11 +283,6 @@ export const CommonFields = {
         "False to get those issues which are not linked with this Test case Run. " +
         "Default value true (get linked issues).",
     )
-    .default(true),
-  istcrFlag: z
-    .boolean()
-    .optional()
-    .describe("Set True for test case run operations")
     .default(true),
   scope: z
     .string()
@@ -1316,7 +1312,9 @@ export const RequirementsLinkedToTestCaseArgsSchema = z.object({
   start: CommonFields.start,
   page: CommonFields.page,
   limit: CommonFields.limit,
-  rqFolderPath: CommonFields.rqFolderPath,
+  rqFolderPath: CommonFields.rqFolderPath.describe(
+    'Requirement folder path to search in, e.g. "/CodeSnippets". Defaults to "" (root folder); set it only when the user names a folder.',
+  ),
   filter: CommonFields.filter,
 });
 
@@ -1348,7 +1346,12 @@ export const LinkTestcaseToIssuesArgsSchema = z.object({
 export const TestCasesLinkedToRequirementArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  rqID: CommonFields.rqID,
+  rqID: z.coerce
+    .number()
+    .describe(
+      "Requirement numeric ID (rqID). Accepts a string or number. " +
+        "Not the entity key like 'MAC-RQ-730': resolve a key with 'Fetch Requirements' (filter on entityKeyId) and use data[<index>].rqID.",
+    ),
   getLinked: z
     .boolean()
     .optional()
@@ -1397,11 +1400,6 @@ export const TestCasesLinkedToRequirementArgsSchema = z.object({
     .boolean()
     .optional()
     .describe("Allow filter of sub-entities for requirement.")
-    .default(true),
-  getColumns: z
-    .boolean()
-    .optional()
-    .describe("True to get column information in response.")
     .default(true),
 });
 
@@ -1607,7 +1605,9 @@ export const IssuesLinkedToTestCaseArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
   tcID: CommonFields.tcID,
-  getLinked: CommonFields.getLinked.optional().default(true),
+  getLinked: CommonFields.getLinked.describe(
+    "True (default) returns issues linked to this test case; false returns issues not linked to it.",
+  ),
   start: CommonFields.start,
   page: CommonFields.page,
   limit: CommonFields.limit,
@@ -1618,7 +1618,9 @@ export const TestCasesByTestSuiteArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
   tsID: CommonFields.tsID,
-  getLinked: CommonFields.getLinked.optional().default(true),
+  getLinked: CommonFields.getLinked.describe(
+    "True (default) returns test cases linked to this test suite; false returns test cases not linked to it.",
+  ),
   start: CommonFields.start,
   page: CommonFields.page,
   limit: CommonFields.limit,
@@ -1654,9 +1656,10 @@ export const LinkedIssuesByTestCaseRunArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
   entityId: CommonFields.entityId, // API payload param - sent in request body (REQUIRED)
-  getLinked: CommonFields.getLinked,
-  getColumns: CommonFields.getColumns,
-  istcrFlag: CommonFields.istcrFlag,
+  getLinked: CommonFields.getLinked.describe(
+    "True (default) returns issues linked to this test case run; false returns issues not linked to it.",
+  ),
+  // getColumns and istcrFlag are fixed by the client (see DEFAULT_FETCH_LINKED_ISSUES_BY_TESTCASE_RUN_PAYLOAD).
   start: CommonFields.start,
   page: CommonFields.page,
   limit: CommonFields.limit,
