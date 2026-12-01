@@ -14,70 +14,28 @@ import {
   type UpdateRequirementPayload,
 } from "../types/requirements";
 import { qmetryRequest } from "./api/client-api";
-import { getProjectInfo } from "./project";
+import {
+  assertModuleNotIntegrated,
+  type QMetryCallContext,
+} from "./integration-gate";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
-import { fetchUdfLayout, type QMetryHandlerContext } from "./udf";
+import { fetchUdfLayout } from "./udf";
 import { resolveDefaults } from "./utils";
-
-// extTrackerType values used by QMetry's `integrationsystems` list.
-const EXT_TRACKER_TYPE_JIRA = 1;
-const EXT_TRACKER_TYPE_AZURE = 3;
-
-/**
- * Hard gate shared by create/update: if the project has an external tracker
- * configured (isExtTrackerConfigured) that is either Jira (extTrackerType=1)
- * or Azure (extTrackerType=3), and the Requirement module is configured to
- * sync with it (isRQConfigured), requirements must be managed in that external
- * system, not QMetry.
- * @throws If the gate blocks the operation.
- */
-async function assertRequirementNotExternallySynced(
-  token: string,
-  baseUrl: string,
-  project: string | undefined,
-  functionName: string,
-  action: "created" | "updated",
-) {
-  const projectInfo = (await getProjectInfo(token, baseUrl, project)) as {
-    isExtTrackerConfigured?: boolean;
-    extTrackerType?: number;
-    isRQConfigured?: boolean;
-  };
-
-  if (
-    projectInfo.isExtTrackerConfigured === true &&
-    projectInfo.isRQConfigured === true
-  ) {
-    const trackerType = projectInfo.extTrackerType;
-    if (trackerType === EXT_TRACKER_TYPE_JIRA) {
-      throw new ToolError(
-        `[${functionName}] Blocked: This project is Jira-integrated and the Requirement module is ` +
-          `configured to sync with Jira issue types. Requirements must be ${action} in Jira, not QMetry, ` +
-          "for this project.",
-      );
-    }
-    if (trackerType === EXT_TRACKER_TYPE_AZURE) {
-      throw new ToolError(
-        `[${functionName}] Blocked: This project is Azure-integrated and the Requirement module is ` +
-          `configured to sync with Azure. Requirements must be ${action} in Azure, not QMetry, ` +
-          "for this project.",
-      );
-    }
-  }
-}
 
 /**
  * Create a requirement.
+ * Internal (QMetry-native) requirements only.
  * @param context - optional; `udfLayout` is the RQ "ADD" layout client.ts already
- *   fetched for this call. When present it is reused instead of fetched again.
- * @throws If `name` is missing/invalid, or if the Jira-integration gate blocks creation.
+ *   fetched for this call (reused instead of fetched again); `projectInfo` is the
+ *   getinfo response reused by the integration gate.
+ * @throws If `name` is missing/invalid, or if the Requirement module is synced with Jira/Azure.
  */
 export async function createRequirement(
   token: string,
   baseUrl: string,
   project: string | undefined,
   payload: CreateRequirementPayload,
-  context?: QMetryHandlerContext,
+  context?: QMetryCallContext,
 ) {
   const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
     baseUrl,
@@ -85,10 +43,11 @@ export async function createRequirement(
   );
 
   const { udfFields, ...restPayload } = payload as any;
+  // Explicit top-level fields win over same-named udfFields keys (same order as the other domains).
   const body: CreateRequirementPayload = {
     ...DEFAULT_CREATE_REQUIREMENT_PAYLOAD,
-    ...restPayload,
     ...(udfFields ?? {}),
+    ...restPayload,
   };
 
   if (typeof body.name !== "string" || body.name.trim() === "") {
@@ -97,12 +56,14 @@ export async function createRequirement(
     );
   }
 
-  await assertRequirementNotExternallySynced(
+  await assertModuleNotIntegrated(
     token,
     resolvedBaseUrl,
     resolvedProject,
+    "RQ",
     "createRequirement",
     "created",
+    context,
   );
 
   // Pre-flight (best-effort): use the requirement UDF layout to (1) fill configured
@@ -164,13 +125,15 @@ export async function createRequirement(
 
 /**
  * Update a requirement.
- * @throws If `rqId` or `rqVersionId` are missing/invalid, or if the Jira-integration gate blocks the update.
+ * Internal (QMetry-native) requirements only.
+ * @throws If `rqId` or `rqVersionId` are missing/invalid, or if the Requirement module is synced with Jira/Azure.
  */
 export async function updateRequirement(
   token: string,
   baseUrl: string,
   project: string | undefined,
   payload: UpdateRequirementPayload,
+  context?: QMetryCallContext,
 ) {
   const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
     baseUrl,
@@ -178,10 +141,11 @@ export async function updateRequirement(
   );
 
   const { udfFields, ...restPayload } = payload as any;
+  // Explicit top-level fields win over same-named udfFields keys (same order as the other domains).
   const body: UpdateRequirementPayload = {
     ...DEFAULT_UPDATE_REQUIREMENT_PAYLOAD,
-    ...restPayload,
     ...(udfFields ?? {}),
+    ...restPayload,
   };
 
   if (typeof body.rqId !== "number") {
@@ -195,12 +159,14 @@ export async function updateRequirement(
     );
   }
 
-  await assertRequirementNotExternallySynced(
+  await assertModuleNotIntegrated(
     token,
     resolvedBaseUrl,
     resolvedProject,
+    "RQ",
     "updateRequirement",
     "updated",
+    context,
   );
 
   return qmetryRequest<unknown>({

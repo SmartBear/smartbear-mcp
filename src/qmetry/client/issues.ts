@@ -17,22 +17,28 @@ import {
   type UpdateIssuePayload,
 } from "../types/issues";
 import { qmetryRequest } from "./api/client-api";
+import {
+  assertModuleNotIntegrated,
+  type QMetryCallContext,
+} from "./integration-gate";
 import { getProjectInfo } from "./project";
-import { fetchUdfLayout, type QMetryHandlerContext } from "./udf";
+import { fetchUdfLayout } from "./udf";
 import { resolveDefaults } from "./utils";
 
 /**
- * Create Defect/Issue.
+ * Create Defect/Issue. Internal (QMetry-native) issues only.
  * @param context - optional; `udfLayout` is the IS "ADD" layout client.ts already
- *   fetched for this call. When present it is reused instead of fetched again.
- * @throws If `issueType` or `issuePriority` or `summary` are missing/invalid.
+ *   fetched for this call (reused instead of fetched again); `projectInfo` is the
+ *   getinfo response reused by the integration gate.
+ * @throws If `issueType` or `issuePriority` or `summary` are missing/invalid,
+ * or if the project's Issue module is integrated with Jira/Azure.
  */
 export async function createIssue(
   token: string,
   baseUrl: string,
   project: string | undefined,
   payload: CreateIssuePayload,
-  context?: QMetryHandlerContext,
+  context?: QMetryCallContext,
 ) {
   const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
     baseUrl,
@@ -61,6 +67,16 @@ export async function createIssue(
       "[createIssue] Missing or invalid required parameter: 'summary'.",
     );
   }
+
+  await assertModuleNotIntegrated(
+    token,
+    resolvedBaseUrl,
+    resolvedProject,
+    "IS",
+    "createIssue",
+    "created",
+    context,
+  );
 
   // Pre-flight: use the UDF layout to (1) auto-apply defaults and (2) validate mandatory fields.
   // Reuses the layout client.ts already fetched for this call; fetches only when none was passed.
@@ -133,14 +149,16 @@ export async function createIssue(
 }
 
 /**
- * Update Defect/Issue.
- * @throws If `DefectId` is missing/invalid.
+ * Update Defect/Issue. Internal (QMetry-native) issues only.
+ * @throws If `DefectId` is missing/invalid, or if the project's Issue module
+ * is integrated with Jira/Azure.
  */
 export async function updateIssue(
   token: string,
   baseUrl: string,
   project: string | undefined,
   payload: UpdateIssuePayload,
+  context?: QMetryCallContext,
 ) {
   const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
     baseUrl,
@@ -159,6 +177,16 @@ export async function updateIssue(
       "[updateIssue] Missing or invalid required parameter: 'DefectId'.",
     );
   }
+
+  await assertModuleNotIntegrated(
+    token,
+    resolvedBaseUrl,
+    resolvedProject,
+    "IS",
+    "updateIssue",
+    "updated",
+    context,
+  );
 
   return qmetryRequest<unknown>({
     method: "PUT",

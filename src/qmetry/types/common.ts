@@ -829,8 +829,13 @@ export const UpdateTestCaseArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
   tcID: CommonFields.tcID,
-  tcVersionID: CommonFields.tcVersionID,
-  tcVersion: z
+  tcVersionID: z.coerce
+    .number()
+    .describe(
+      "Numeric ID of the test case version to update (or to copy from when withVersion=true). " +
+        "Accepts a string or number. Not the version number — see tcVersion.",
+    ),
+  tcVersion: z.coerce
     .number()
     .optional()
     .describe(
@@ -876,21 +881,52 @@ export const UpdateTestCaseArgsSchema = z.object({
       "Set to true when steps are being added, updated, or removed. " +
         "Required when including 'steps' or 'removeSteps' arrays.",
     ),
-  steps: z.array(CreateTestCaseStepSchema).optional(),
-  removeSteps: z.array(UpdateTestCaseRemoveStepSchema).optional(),
-  name: z.string().optional(),
-  priority: z.number().optional(),
-  component: z.array(z.number()).optional(),
-  testcaseOwner: z.number().optional(),
-  testCaseState: z.number().optional(),
-  testCaseType: z.number().optional(),
+  steps: z
+    .array(CreateTestCaseStepSchema)
+    .optional()
+    .describe(
+      "Steps to keep/edit (WITH their tcStepID) or add (WITHOUT tcStepID). A step without tcStepID is always created as new.",
+    ),
+  removeSteps: z
+    .array(UpdateTestCaseRemoveStepSchema)
+    .optional()
+    .describe(
+      "Steps to delete, each as the full step object returned by 'Fetch Test Case Steps'.",
+    ),
+  name: z.string().optional().describe("New summary (name) of the test case."),
+  priority: z
+    .number()
+    .optional()
+    .describe("Priority ID (customListObjs.priority[].id)."),
+  component: z
+    .array(z.number())
+    .optional()
+    .describe("Component (label) IDs (customListObjs.component[].id)."),
+  testcaseOwner: z
+    .number()
+    .optional()
+    .describe("Owner user ID (customListObjs.owner[].id)."),
+  testCaseState: z
+    .number()
+    .optional()
+    .describe("State ID (customListObjs.testCaseState[].id)."),
+  testCaseType: z
+    .number()
+    .optional()
+    .describe("Type ID (customListObjs.testCaseType[].id)."),
   estimatedTime: z
     .number()
     .optional()
     .describe("Estimated execution time in seconds. Example: 7200 for 2 hours"),
-  executionMinutes: z.number().optional(),
-  testingType: z.number().optional(),
-  description: z.string().optional(),
+  executionMinutes: z
+    .number()
+    .optional()
+    .describe("Legacy execution time in minutes; prefer estimatedTime."),
+  testingType: z
+    .number()
+    .optional()
+    .describe("Testing type ID (customListObjs.testingType[].id)."),
+  description: z.string().optional().describe("Test case description."),
   updateOnlyMetadata: z
     .boolean()
     .optional()
@@ -1106,14 +1142,16 @@ export const CreateRequirementArgsSchema = z.object({
 
 export const UpdateRequirementArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
-  rqId: z
+  rqId: z.coerce
     .number()
     .describe(
-      "Requirement numeric ID (required). This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'.",
+      "Requirement numeric ID (required). Accepts a string or number. This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'.",
     ),
-  rqVersionId: z
+  rqVersionId: z.coerce
     .number()
-    .describe("Requirement version ID (required for update)."),
+    .describe(
+      "Requirement version ID (required for update). Accepts a string or number.",
+    ),
   updateWithVersion: z
     .boolean()
     .optional()
@@ -1438,7 +1476,11 @@ export const CreateTestSuiteArgsSchema = z.object({
 
 export const UpdateTestSuiteArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
-  id: z.number().describe("Id of Test Suite to be updated (required)"),
+  id: z.coerce
+    .number()
+    .describe(
+      "Numeric ID of the test suite to update (required). Accepts a string or number. Not the entityKey.",
+    ),
   TsFolderID: z
     .number()
     .optional()
@@ -1450,11 +1492,19 @@ export const UpdateTestSuiteArgsSchema = z.object({
     ),
   entityKey: z
     .string()
-    .describe("Entity Key of Test Suite to be updated (required)"),
+    .describe(
+      "Entity key of the test suite to update, e.g. 'MAC-TS-7' (required).",
+    ),
   name: z.string().optional().describe("Name of the Test Suite"),
   description: z.string().optional().describe("Description of the Test Suite"),
-  testsuiteOwner: z.number().optional().describe("Owner ID of the Test Suite"),
-  testSuiteState: z.number().optional().describe("State of the Test Suite"),
+  testsuiteOwner: z
+    .number()
+    .optional()
+    .describe("Owner user ID (customListObjs.owner[].id)."),
+  testSuiteState: z
+    .number()
+    .optional()
+    .describe("State ID (customListObjs.testSuiteState[].id)."),
   udfFields: UdfFieldsSchema,
   UDF: z
     .record(z.string(), UdfWrapperFieldSchema)
@@ -1701,7 +1751,7 @@ export const UpdateIssueArgsSchema = z.object({
   affectedRelease: z
     .number()
     .optional()
-    .describe("Release IDs affected by this issue"),
+    .describe("ID of the single release affected by this issue"),
   affectedCycles: z
     .array(z.number())
     .optional()

@@ -10,6 +10,13 @@ import {
   LinkIssuesToTestcaseRunArgsSchema,
   UpdateIssueArgsSchema,
 } from "../../types/common";
+import {
+  DATE_FIELD_HINTS,
+  internalOnlyHints,
+  namedFieldHints,
+  udfUpdateHints,
+  updateMandatoryFieldHints,
+} from "./shared-hints";
 import type { QMetryToolParams } from "./types";
 
 export const ISSUE_TOOLS: QMetryToolParams[] = [
@@ -17,7 +24,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     title: "Create Defect or Issue",
     toolset: "Issues",
     summary:
-      "Create a new defect/issue in QMetry: summary, type, priority, plus optional owner, labels, environment, affected release/cycles, UDF values and a link to a test case run. To change an existing issue, use 'Update Issue'.",
+      "Create a new INTERNAL defect/issue in QMetry: summary, type, priority, plus optional owner, labels, environment, affected release/cycles, UDF values and a link to a test case run. To change an existing issue, use 'Update Issue'. Refused when the project's Issue module is integrated with Jira/Azure (isExtTrackerConfigured=true).",
     handler: QMetryToolsHandlers.CREATE_ISSUE,
     inputSchema: CreateIssueArgsSchema,
     purpose:
@@ -83,6 +90,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
+      ...internalOnlyHints("IS"),
       "REQUIRED: summary, issueType, issuePriority. The title field is 'summary', not 'name'.",
       "DEFAULTS AND MANDATORY FIELDS ARE HANDLED BY THE SERVER: before creating, this tool fetches the issue layout (entityType='IS', pageName='ADD'), fills every configured default value (system fields and UDFs) for fields you left out, and checks all mandatory fields. Don't call 'Fetch UDF Layout' just to apply defaults.",
       "Call 'Fetch UDF Layout' (entityType='IS', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error.",
@@ -106,21 +114,18 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
   {
     title: "Update Issue",
     toolset: "Issues",
-    summary: "Update an existing QMetry issue by DefectId and/or entityKey.",
+    summary:
+      "Update an existing INTERNAL QMetry issue (defect) by DefectId: summary, type, priority, owner, description, affected release/cycles or custom fields. " +
+      "Refused when the project's Issue module is integrated with Jira/Azure. Use 'Create Defect or Issue' for a new issue.",
     handler: QMetryToolsHandlers.UPDATE_ISSUE,
     inputSchema: UpdateIssueArgsSchema,
     purpose:
-      "REQUIRED WORKFLOW: Before calling this tool, call 'Fetch UDF Layout' (entityType='IS', pageName='DETAIL') to discover mandatory fields, default values, and valid list option IDs. " +
-      "Skipping this causes missing or incorrect UDF values in updated records. " +
-      "Update an existing QMetry issue by DefectId and/or entityKey. " +
-      "Only fields provided will be updated. " +
-      "Refer to the Create Issue tool for field mapping and valid values.",
+      "Update an internal (QMetry-native) issue. Only fields provided are changed.",
     useCases: [
-      "Update issue summary (title)",
-      "Change issue priority, type, or owner",
-      "Update affected release or cycles",
-      "Update description or environment",
-      "Bulk update using DefectId and/or entityKey",
+      "Change an issue's summary or description",
+      "Change issue priority, type or owner",
+      "Set the affected release and cycles",
+      "Update custom field (UDF) values on an issue",
     ],
     examples: [
       {
@@ -134,18 +139,14 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
         expectedOutput: "Issue summary updated successfully.",
       },
       {
-        description: "Update issue priority",
+        description: "Update issue priority and type",
         parameters: {
           projectKey: "MAC",
           DefectId: 118150,
           issuePriority: 189340,
+          issueType: 189337,
         },
-        expectedOutput: "Issue priority updated successfully.",
-      },
-      {
-        description: "Update issue type",
-        parameters: { projectKey: "MAC", DefectId: 118150, issueType: 189337 },
-        expectedOutput: "Issue type updated successfully.",
+        expectedOutput: "Issue priority and type updated successfully.",
       },
       {
         description: "Update affected release and affected cycles",
@@ -160,47 +161,23 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "=== DEFAULT VALUES — APPLY FOR ANY UNSET FIELD ===",
-      "ALWAYS call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' before updating.",
-      "defaultValues (from Fetch UDF Layout, i.e. qmDefaultValue.IS): { fieldName: defaultValueId } — sweep ALL entries.",
-      "  defaultValues can contain BOTH system field defaults AND UDF field defaults — handle each differently:",
-      "  → SYSTEM field defaults (fields in qmSDF.IS, e.g. component/Labels, issueType, issuePriority): route to TOP-LEVEL params, NOT to udfFields.",
-      "     - MULTILOOKUPLIST system fields (e.g. component): default is a single ID — wrap in array: component: [5232632].",
-      "     - LOOKUPLIST system fields (e.g. issueType, issuePriority): default is a single ID — use directly.",
-      "  → UDF field defaults (fields in qmUDF.IS, e.g. str1, lookup19, age19): route to udfFields param.",
-      "  For EACH key in defaultValues: if user did not explicitly provide that field → include it in payload using default, routed correctly.",
-      "  This applies to non-mandatory fields too (e.g. component/Labels). Omitting them = data loss.",
-      "  IMPORTANT: QMetry's API sometimes returns 'defaultValues: {}' (empty) — if so, skip auto-apply and ask user for mandatory fields without defaults.",
-      "systemFields (from qmSDF.IS): isMandatory=true fields must retain a valid value after update.",
-      "  IMPORTANT: QMetry's API sometimes returns 'systemFields: []' (empty). If so, treat summary, issueType, issuePriority as always mandatory.",
-      "fields/UDF (from qmUDF.IS): isMandatory=true UDF fields must be included if being changed.",
-      "=== END DEFAULT VALUES ===",
-      "",
-      "=== DATE FIELDS ===",
-      "The server converts every DATETIMEPICKER UDF value (udfFields and step UDFs) to the project's date format before sending. Do NOT call 'Fetch QMetry Project Info' just to read the date format.",
-      "Send dates as ISO 'YYYY-MM-DD' (e.g. the user says '25 Dec 2024' -> send '2024-12-25'). ISO is never ambiguous; other forms such as '03/04/2024' are read using the project's day/month order.",
-      "=== END DATE FIELDS ===",
-      "",
-      "To get the DefectId, call the Issue/Fetch issue tool and use data[<index>].id from the response.",
-      "if you have pass issue key (VT-IS-5, MAC-IS-10 etc.) then first fetch issue by issue key to get issue id.",
-      "Along with DefectId, pass only those fields which are to be updated.",
-      "Refer to the Create Issue tool for valid field mappings and values.",
-      "You can update summary, priority, type, affectedRelease, affectedCycles, description, sync_with, issueOwner, component, environment, tcRunID, etc.",
-      "If you provide entityKey, it will be used for additional validation but DefectId is required.",
-      "",
-      "UDF (User Defined Fields) WORKFLOW FOR UPDATE:",
-      "1. Call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs.",
-      "   IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback. " +
-        "   If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs.",
-      "2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id.",
-      "3. For MULTILOOKUPLIST fields: pick array of IDs; also pass alias flat key (e.g., fieldNameAlias: 'Option Label').",
-      "4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }.",
-      "5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update.",
-      "   Example: udfFields: { is_field: 'value' }, UDF: { is_field: { fieldID: 3001, value: 'value' } }",
-      "6. Mandatory UDF fields (isMandatory=true) MUST be included.",
+      ...internalOnlyHints("IS"),
+      "DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key to get its id; entityKey is optional and only used for validation.",
+      "Send DefectId plus only the fields to change. IDs come from 'Fetch QMetry Project Info': issueType → customListObjs.issueType[].id, issuePriority → customListObjs.issuePriority[].id, issueOwner → customListObjs.users[].id.",
+      ...updateMandatoryFieldHints("IS", "Fetch Issue Details"),
+      "If 'Fetch UDF Layout' returns systemFields: [] (it sometimes does), treat summary, issueType and issuePriority as mandatory.",
+      ...namedFieldHints(
+        "IS",
+        "owner→issueOwner via customListObjs.users, priority→issuePriority via customListObjs.issuePriority, type→issueType via customListObjs.issueType",
+      ),
+      ...DATE_FIELD_HINTS,
+      ...udfUpdateHints("IS", "is_field", 3001),
     ],
-    outputDescription: "JSON object with update status and details.",
+    outputDescription:
+      "JSON object with update status and details. Refusals: INTEGRATION.MODULE_SYNCED (Issue module integrated with Jira/Azure) or " +
+      "{ success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.",
     readOnly: false,
+    destructive: false,
     idempotent: false,
   },
   {

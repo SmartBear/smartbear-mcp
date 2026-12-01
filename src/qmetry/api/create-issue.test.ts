@@ -21,6 +21,10 @@ const mockOk = (data: any) => ({
 
 const required = { issueType: 11, issuePriority: 22, summary: "Login Issue" };
 
+// Project info for an internal (not Jira/Azure-integrated) Issue module, passed
+// as context so the integration gate needs no getinfo request in these tests.
+const internal = { projectInfo: { isExtTrackerConfigured: false } };
+
 const layout = (overrides: Record<string, any> = {}) => ({
   systemFields: [],
   fields: [],
@@ -52,10 +56,16 @@ describe("createIssue", () => {
   });
 
   it("POSTs to the issue endpoint with udfFields flattened onto the body root", async () => {
-    await createIssue(token, baseUrl, projectKey, {
-      ...required,
-      udfFields: { str1: "hello", lookup19: 5 },
-    } as any);
+    await createIssue(
+      token,
+      baseUrl,
+      projectKey,
+      {
+        ...required,
+        udfFields: { str1: "hello", lookup19: 5 },
+      } as any,
+      internal,
+    );
 
     expect(fetchUdfLayout).toHaveBeenCalledWith(token, baseUrl, projectKey, {
       entityType: "IS",
@@ -92,11 +102,17 @@ describe("createIssue", () => {
       }),
     );
 
-    await createIssue(token, baseUrl, projectKey, {
-      ...required,
-      issueOwner: 15112,
-      udfFields: { lookup19: 7 },
-    } as any);
+    await createIssue(
+      token,
+      baseUrl,
+      projectKey,
+      {
+        ...required,
+        issueOwner: 15112,
+        udfFields: { lookup19: 7 },
+      } as any,
+      internal,
+    );
 
     expect(sentBody()).toEqual({
       ...required,
@@ -121,7 +137,7 @@ describe("createIssue", () => {
     );
 
     await expect(
-      createIssue(token, baseUrl, projectKey, required as any),
+      createIssue(token, baseUrl, projectKey, required as any, internal),
     ).rejects.toThrow(
       "[createIssue] Missing mandatory fields: Environment, Root Cause.",
     );
@@ -136,13 +152,14 @@ describe("createIssue", () => {
       }),
     );
 
-    await createIssue(token, baseUrl, projectKey, required as any);
+    await createIssue(token, baseUrl, projectKey, required as any, internal);
 
     expect(sentBody()).toEqual({ ...required, str1: "Unknown" });
   });
 
   it("uses a layout passed in the context instead of fetching it again", async () => {
     await createIssue(token, baseUrl, projectKey, required as any, {
+      ...internal,
       udfLayout: layout({ defaultValues: { str1: "From context" } }) as any,
     });
 
@@ -153,10 +170,16 @@ describe("createIssue", () => {
   it("still creates the issue when the layout fetch fails (best-effort preflight)", async () => {
     (fetchUdfLayout as any).mockRejectedValue(new Error("layout down"));
 
-    const result = await createIssue(token, baseUrl, projectKey, {
-      ...required,
-      tcRunID: 567890,
-    } as any);
+    const result = await createIssue(
+      token,
+      baseUrl,
+      projectKey,
+      {
+        ...required,
+        tcRunID: 567890,
+      } as any,
+      internal,
+    );
 
     expect(result).toEqual({ id: 1, dfid: 101 });
     expect(sentBody()).toEqual({ ...required, tcRunID: 567890 });

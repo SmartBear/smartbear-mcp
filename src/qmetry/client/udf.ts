@@ -396,6 +396,8 @@ export type UdfLayout = Awaited<ReturnType<typeof fetchUdfLayout>>;
 export interface QMetryHandlerContext {
   /** The entity's "ADD" UDF layout, fetched by the date-normalization preflight. */
   udfLayout?: UdfLayout;
+  /** getinfo response already fetched by this call (integration gate), reused to avoid a second request. */
+  projectInfo?: Record<string, unknown>;
 }
 
 /**

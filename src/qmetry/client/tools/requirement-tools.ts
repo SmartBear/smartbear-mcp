@@ -9,6 +9,13 @@ import {
   TestCasesLinkedToRequirementArgsSchema,
   UpdateRequirementArgsSchema,
 } from "../../types/common";
+import {
+  DATE_FIELD_HINTS,
+  internalOnlyHints,
+  namedFieldHints,
+  udfUpdateHints,
+  updateMandatoryFieldHints,
+} from "./shared-hints";
 import type { QMetryToolParams } from "./types";
 
 export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
@@ -16,7 +23,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
     title: "Create Requirement",
     toolset: "Requirements",
     summary:
-      "Create a new requirement in QMetry with name, metadata (priority, owner, state, labels), release/cycle mapping and UDF values. To change an existing requirement, use 'Update Requirement'.",
+      "Create a new INTERNAL requirement in QMetry with name, metadata (priority, owner, state, labels), release/cycle mapping and UDF values. To change an existing requirement, use 'Update Requirement'. Refused when the Requirement module is synced with Jira/Azure.",
     handler: QMetryToolsHandlers.CREATE_REQUIREMENT,
     inputSchema: CreateRequirementArgsSchema,
     purpose:
@@ -72,7 +79,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       "MISSING MANDATORY FIELDS: if the tool returns '[createRequirement] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added.",
       "NAMES TO IDS: priority, labels (component), owner (requirementOwner) and state (requirementState) IDs come from 'Fetch QMetry Project Info' customListObjs. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project.",
       "RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request.",
-      "HARD GATE (not configurable): if project info has isExtTrackerConfigured=true and isRQConfigured=true with a Jira (extTrackerType=1) or Azure (extTrackerType=3) tracker, the create is refused. Don't retry or work around it; tell the user requirements for this project must be created in Jira or Azure and then synced into QMetry.",
+      ...internalOnlyHints("RQ"),
       "UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number.",
       "If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs.",
       "DATES: send DATETIMEPICKER UDF values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format.",
@@ -85,15 +92,13 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
   {
     title: "Update Requirement",
     toolset: "Requirements",
-    summary: "Update an existing QMetry requirement by rqId and rqVersionId.",
+    summary:
+      "Update an existing INTERNAL QMetry requirement by rqId and rqVersionId: name, description, priority, owner, state, component, attachments or custom fields; can also save it as a new version. " +
+      "Refused when the Requirement module is synced with Jira/Azure. Use 'Create Requirement' for a new one.",
     handler: QMetryToolsHandlers.UPDATE_REQUIREMENT,
     inputSchema: UpdateRequirementArgsSchema,
     purpose:
-      "Update a QMetry requirement's priority, or custom field (UDF) values. Can also create new versions." +
-      "Requires rqId and rqVersionId, which can be auto-resolved from the requirement entityKey using the requirement list and version detail tools." +
-      "Only fields provided will be updated." +
-      "HARD GATE: if the project is Jira-integrated or Azure-integrated and the Requirement module is configured to sync with that external system, " +
-      "this tool refuses to update the requirement in QMetry — it must be updated in the external system instead.",
+      "Update an internal (QMetry-native) requirement. Only fields provided are changed.",
     useCases: [
       "Update the name, description, priority, owner, state, or component of a requirement",
       "Add or remove attachments on a requirement",
@@ -129,32 +134,24 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "If the user provides an entityKey (e.g., MAC-RQ-730), first call 'Fetch Requirements' with a filter on entityKeyId to resolve rqId and rqVersionId.",
-      "updateWithVersion: pass 'true' to create a new version of the requirement instead of updating the current version in place.",
-      "To get valid values for priority, requirementOwner, requirementState, and component, call the 'Admin/Get info Service' API (FETCH_PROJECT_INFO tool) and use the returned customListObjs IDs.",
-      "If the user provides a name instead of an ID for owner/state/priority, fetch project info, find the matching entry by name in the relevant customListObjs list, and use its ID. If not found, skip that field and tell the user it was omitted because the value wasn't available in the current project.",
-      "attachments (if used) requires both ADD and REMOVE arrays — pass empty arrays when there is nothing to add or remove.",
-      "Only fields explicitly listed in this tool's parameters are supported — releaseCycleMapping and associateRelCyc are create-only and not supported here. " +
-        "To add a release/cycle to an existing requirement, use 'Link Release Cycle with Requirement'.",
-      "HARD GATE: before updating, this tool checks project info for isExtTrackerConfigured, extTrackerType, and isRQConfigured. " +
-        "If the project has an external tracker configured (isExtTrackerConfigured=true) and isRQConfigured=true, and the tracker is Jira (extTrackerType=1) " +
-        "or Azure (extTrackerType=3), the update is refused with an error — do NOT retry or work around this. " +
-        "Tell the user requirements for this project must be updated directly in the external system (Jira or Azure), then synced into QMetry.",
-      "",
-      "UDF (User Defined Fields) WORKFLOW FOR UPDATE:",
-      "1. Call 'Fetch UDF Layout' with entityType='RQ', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs.",
-      "   IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback. " +
-        "   If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs.",
-      "2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id.",
-      "3. For MULTILOOKUPLIST fields: pick array of IDs; also pass alias flat key (e.g., fieldNameAlias: 'Option Label').",
-      "4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }.",
-      "5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update. " +
-        "Example: udfFields: { rq_field: 'value' }, UDF: { rq_field: { fieldID: 2001, value: 'value' } }",
-      "6. Mandatory UDF fields (isMandatory=true) MUST be included.",
+      ...internalOnlyHints("RQ"),
+      "For an entityKey (e.g. MAC-RQ-730), first call 'Fetch Requirements' with a filter on entityKeyId to get rqId and rqVersionId.",
+      "updateWithVersion: true saves the change as a new version instead of editing the current one in place.",
+      "releaseCycleMapping/associateRelCyc are create-only; to add a release/cycle to an existing requirement use 'Link Release Cycle with Requirement'.",
+      "attachments needs both ADD and REMOVE arrays — pass an empty array for the side with nothing to do.",
+      ...updateMandatoryFieldHints("RQ", "Fetch Requirement Details"),
+      ...namedFieldHints(
+        "RQ",
+        "priority→priority, owner→requirementOwner, state→requirementState, component→component (array)",
+      ),
+      ...DATE_FIELD_HINTS,
+      ...udfUpdateHints("RQ", "rq_field", 2001),
     ],
     outputDescription:
-      "JSON object containing the updated requirement ID, summary, and update metadata.",
+      "JSON object with the updated requirement ID, summary and update metadata. Refusals: INTEGRATION.MODULE_SYNCED (Requirement module synced with Jira/Azure) or " +
+      "{ success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.",
     readOnly: false,
+    destructive: false,
     idempotent: false,
   },
   {

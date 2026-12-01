@@ -5189,7 +5189,7 @@ Expected Output: Cycle 'Sprint 3 - Feature Testing' created with dates and proje
       "readOnlyHint": false,
       "title": "QMetry: Create Defect or Issue",
     },
-    "description": "Create a new defect/issue in QMetry: summary, type, priority, plus optional owner, labels, environment, affected release/cycles, UDF values and a link to a test case run. To change an existing issue, use 'Update Issue'.
+    "description": "Create a new INTERNAL defect/issue in QMetry: summary, type, priority, plus optional owner, labels, environment, affected release/cycles, UDF values and a link to a test case run. To change an existing issue, use 'Update Issue'. Refused when the project's Issue module is integrated with Jira/Azure (isExtTrackerConfigured=true).
 
 **Toolset:** Issues
 
@@ -5272,7 +5272,7 @@ Expected Output: Issue created with affected release and cycles
 \`\`\`
 Expected Output: Issue created with the given UDF values
 
-**Hints:** 1. REQUIRED: summary, issueType, issuePriority. The title field is 'summary', not 'name'. 2. DEFAULTS AND MANDATORY FIELDS ARE HANDLED BY THE SERVER: before creating, this tool fetches the issue layout (entityType='IS', pageName='ADD'), fills every configured default value (system fields and UDFs) for fields you left out, and checks all mandatory fields. Don't call 'Fetch UDF Layout' just to apply defaults. 3. Call 'Fetch UDF Layout' (entityType='IS', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error. 4. MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value. 5. MISSING MANDATORY FIELDS: if the tool returns '[createIssue] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added. 6. SYSTEM FIELD IDS come from 'Fetch QMetry Project Info' customListObjs: issueType → issueType[].id, issuePriority → issuePriority[].id, issueOwner → users[].id (match by name), component (labels) → component[].id passed as an array. 7. NAME NOT FOUND: if the user names an owner that isn't in the project, leave issueOwner out and tell the user the issue was created without it. issueType and issuePriority are required, so if the named type or priority isn't found, tell the user and ask which available value to use. 8. environment is free text (e.g. 'Chrome', 'Production'); no ID lookup needed. 9. tcRunID is the test case run ID from 'Fetch Test Case Runs by Test Suite Run'; it links the new issue to that execution. 10. RELEASE/CYCLE: resolve IDs with 'Fetch Releases and Cycles' (not project info). A release node's relID goes in affectedRelease: [relID]; a cycle under that release has cyclID for affectedCycles: [cyclID, ...]. Both are always arrays, even for one ID. If the release or cycle isn't found, omit both and say: 'Issue created without release/cycle association, as given release/cycle is not available in the current project.' 11. UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number. 12. If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs. 13. DATES: send DATETIMEPICKER UDF values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format, so don't call 'Fetch QMetry Project Info' just for the date format. 14. All IDs must belong to the project given by 'projectKey'.",
+**Hints:** 1. INTERNAL ISSUES ONLY: if the project's Issue module is integrated with Jira or Azure (isExtTrackerConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. REQUIRED: summary, issueType, issuePriority. The title field is 'summary', not 'name'. 3. DEFAULTS AND MANDATORY FIELDS ARE HANDLED BY THE SERVER: before creating, this tool fetches the issue layout (entityType='IS', pageName='ADD'), fills every configured default value (system fields and UDFs) for fields you left out, and checks all mandatory fields. Don't call 'Fetch UDF Layout' just to apply defaults. 4. Call 'Fetch UDF Layout' (entityType='IS', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error. 5. MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value. 6. MISSING MANDATORY FIELDS: if the tool returns '[createIssue] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added. 7. SYSTEM FIELD IDS come from 'Fetch QMetry Project Info' customListObjs: issueType → issueType[].id, issuePriority → issuePriority[].id, issueOwner → users[].id (match by name), component (labels) → component[].id passed as an array. 8. NAME NOT FOUND: if the user names an owner that isn't in the project, leave issueOwner out and tell the user the issue was created without it. issueType and issuePriority are required, so if the named type or priority isn't found, tell the user and ask which available value to use. 9. environment is free text (e.g. 'Chrome', 'Production'); no ID lookup needed. 10. tcRunID is the test case run ID from 'Fetch Test Case Runs by Test Suite Run'; it links the new issue to that execution. 11. RELEASE/CYCLE: resolve IDs with 'Fetch Releases and Cycles' (not project info). A release node's relID goes in affectedRelease: [relID]; a cycle under that release has cyclID for affectedCycles: [cyclID, ...]. Both are always arrays, even for one ID. If the release or cycle isn't found, omit both and say: 'Issue created without release/cycle association, as given release/cycle is not available in the current project.' 12. UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number. 13. If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs. 14. DATES: send DATETIMEPICKER UDF values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format, so don't call 'Fetch QMetry Project Info' just for the date format. 15. All IDs must belong to the project given by 'projectKey'.",
     "inputSchema": [
       "affectedCycles",
       "affectedRelease",
@@ -5391,7 +5391,7 @@ Expected Output: Release 'Summer 2024 Release' created with dates and 'Beta Test
       "readOnlyHint": false,
       "title": "QMetry: Create Requirement",
     },
-    "description": "Create a new requirement in QMetry with name, metadata (priority, owner, state, labels), release/cycle mapping and UDF values. To change an existing requirement, use 'Update Requirement'.
+    "description": "Create a new INTERNAL requirement in QMetry with name, metadata (priority, owner, state, labels), release/cycle mapping and UDF values. To change an existing requirement, use 'Update Requirement'. Refused when the Requirement module is synced with Jira/Azure.
 
 **Toolset:** Requirements
 
@@ -5450,7 +5450,7 @@ Expected Output: Requirement created in the root requirement folder with ID and 
 \`\`\`
 Expected Output: Requirement created with metadata. Example uses: priority=688864, component=[689030], requirementOwner=8, requirementState=688912 — resolve these IDs from project info's customListObjs before use.
 
-**Hints:** 1. 'name' is the only required field. Every other field is optional. 2. UDF DEFAULTS AND MANDATORY UDFS ARE HANDLED BY THE SERVER: before creating, this tool fetches the requirement layout (entityType='RQ', pageName='ADD'), fills configured UDF defaults for UDFs you left out, and checks mandatory UDFs. Don't call 'Fetch UDF Layout' just to apply UDF defaults. System-field defaults (priority, owner, state, labels) are not filled by this tool. 3. Call 'Fetch UDF Layout' (entityType='RQ', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error. 4. MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value. 5. MISSING MANDATORY FIELDS: if the tool returns '[createRequirement] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added. 6. NAMES TO IDS: priority, labels (component), owner (requirementOwner) and state (requirementState) IDs come from 'Fetch QMetry Project Info' customListObjs. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project. 7. RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request. 8. HARD GATE (not configurable): if project info has isExtTrackerConfigured=true and isRQConfigured=true with a Jira (extTrackerType=1) or Azure (extTrackerType=3) tracker, the create is refused. Don't retry or work around it; tell the user requirements for this project must be created in Jira or Azure and then synced into QMetry. 9. UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number. 10. If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs. 11. DATES: send DATETIMEPICKER UDF values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format.",
+**Hints:** 1. 'name' is the only required field. Every other field is optional. 2. UDF DEFAULTS AND MANDATORY UDFS ARE HANDLED BY THE SERVER: before creating, this tool fetches the requirement layout (entityType='RQ', pageName='ADD'), fills configured UDF defaults for UDFs you left out, and checks mandatory UDFs. Don't call 'Fetch UDF Layout' just to apply UDF defaults. System-field defaults (priority, owner, state, labels) are not filled by this tool. 3. Call 'Fetch UDF Layout' (entityType='RQ', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error. 4. MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value. 5. MISSING MANDATORY FIELDS: if the tool returns '[createRequirement] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added. 6. NAMES TO IDS: priority, labels (component), owner (requirementOwner) and state (requirementState) IDs come from 'Fetch QMetry Project Info' customListObjs. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project. 7. RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request. 8. INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and isRQConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 9. UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number. 10. If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs. 11. DATES: send DATETIMEPICKER UDF values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'). The server converts them to the project's date format.",
     "inputSchema": [
       "associateRelCyc",
       "component",
@@ -9575,7 +9575,7 @@ Expected Output: Cycle updated with new name and dates successfully
       "readOnlyHint": false,
       "title": "QMetry: Update Issue",
     },
-    "description": "Update an existing QMetry issue by DefectId and/or entityKey.
+    "description": "Update an existing INTERNAL QMetry issue (defect) by DefectId: summary, type, priority, owner, description, affected release/cycles or custom fields. Refused when the project's Issue module is integrated with Jira/Azure. Use 'Create Defect or Issue' for a new issue.
 
 **Toolset:** Issues
 
@@ -9588,14 +9588,14 @@ Expected Output: Cycle updated with new name and dates successfully
 - summary (string): Summary or title of the defect/issue
 - description (string): Detailed description of the defect/issue
 - issueOwner (number): Owner/user ID for the issue
-- affectedRelease (number): Release IDs affected by this issue
+- affectedRelease (number): ID of the single release affected by this issue
 - affectedCycles (array): Cycle IDs affected by this issue
 - udfFields (record<string, union>): Flat UDF field values. Keys = UDF field names from 'Fetch UDF Layout'. Values depend on fieldTypeName: STRING/LARGETEXT: string, NUMBER: number, DATETIMEPICKER: ISO date 'YYYY-MM-DD' (e.g. '2026-08-14'; the server converts it to the project's date format), LOOKUPLIST: numeric ID, MULTILOOKUPLIST: array of IDs [101, 102], CASCADINGLIST: { parent: 101, child: 102 }. Call 'Fetch UDF Layout' with entityType + pageName='ADD' to discover available fields and list option IDs.
 - UDF (record<string, object>): UDF wrapper required for update. Keys = UDF field names. Each value must include fieldID (from 'Fetch UDF Layout' with pageName='DETAIL') and value.
 
-**Output Description:** JSON object with update status and details.
+**Output Description:** JSON object with update status and details. Refusals: INTEGRATION.MODULE_SYNCED (Issue module integrated with Jira/Azure) or { success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.
 
-**Use Cases:** 1. Update issue summary (title) 2. Change issue priority, type, or owner 3. Update affected release or cycles 4. Update description or environment 5. Bulk update using DefectId and/or entityKey
+**Use Cases:** 1. Change an issue's summary or description 2. Change issue priority, type or owner 3. Set the affected release and cycles 4. Update custom field (UDF) values on an issue
 
 **Examples:**
 1. Update issue summary
@@ -9608,27 +9608,18 @@ Expected Output: Cycle updated with new name and dates successfully
 \`\`\`
 Expected Output: Issue summary updated successfully.
 
-2. Update issue priority
+2. Update issue priority and type
 \`\`\`json
 {
   "projectKey": "MAC",
   "DefectId": 118150,
-  "issuePriority": 189340
-}
-\`\`\`
-Expected Output: Issue priority updated successfully.
-
-3. Update issue type
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "DefectId": 118150,
+  "issuePriority": 189340,
   "issueType": 189337
 }
 \`\`\`
-Expected Output: Issue type updated successfully.
+Expected Output: Issue priority and type updated successfully.
 
-4. Update affected release and affected cycles
+3. Update affected release and affected cycles
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -9641,7 +9632,7 @@ Expected Output: Issue type updated successfully.
 \`\`\`
 Expected Output: Affected release and affected cycles updated successfully.
 
-**Hints:** 1. === DEFAULT VALUES — APPLY FOR ANY UNSET FIELD === 2. ALWAYS call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' before updating. 3. defaultValues (from Fetch UDF Layout, i.e. qmDefaultValue.IS): { fieldName: defaultValueId } — sweep ALL entries. 4.   defaultValues can contain BOTH system field defaults AND UDF field defaults — handle each differently: 5.   → SYSTEM field defaults (fields in qmSDF.IS, e.g. component/Labels, issueType, issuePriority): route to TOP-LEVEL params, NOT to udfFields. 6.      - MULTILOOKUPLIST system fields (e.g. component): default is a single ID — wrap in array: component: [5232632]. 7.      - LOOKUPLIST system fields (e.g. issueType, issuePriority): default is a single ID — use directly. 8.   → UDF field defaults (fields in qmUDF.IS, e.g. str1, lookup19, age19): route to udfFields param. 9.   For EACH key in defaultValues: if user did not explicitly provide that field → include it in payload using default, routed correctly. 10.   This applies to non-mandatory fields too (e.g. component/Labels). Omitting them = data loss. 11.   IMPORTANT: QMetry's API sometimes returns 'defaultValues: {}' (empty) — if so, skip auto-apply and ask user for mandatory fields without defaults. 12. systemFields (from qmSDF.IS): isMandatory=true fields must retain a valid value after update. 13.   IMPORTANT: QMetry's API sometimes returns 'systemFields: []' (empty). If so, treat summary, issueType, issuePriority as always mandatory. 14. fields/UDF (from qmUDF.IS): isMandatory=true UDF fields must be included if being changed. 15. === END DEFAULT VALUES === 16.  17. === DATE FIELDS === 18. The server converts every DATETIMEPICKER UDF value (udfFields and step UDFs) to the project's date format before sending. Do NOT call 'Fetch QMetry Project Info' just to read the date format. 19. Send dates as ISO 'YYYY-MM-DD' (e.g. the user says '25 Dec 2024' -> send '2024-12-25'). ISO is never ambiguous; other forms such as '03/04/2024' are read using the project's day/month order. 20. === END DATE FIELDS === 21.  22. To get the DefectId, call the Issue/Fetch issue tool and use data[<index>].id from the response. 23. if you have pass issue key (VT-IS-5, MAC-IS-10 etc.) then first fetch issue by issue key to get issue id. 24. Along with DefectId, pass only those fields which are to be updated. 25. Refer to the Create Issue tool for valid field mappings and values. 26. You can update summary, priority, type, affectedRelease, affectedCycles, description, sync_with, issueOwner, component, environment, tcRunID, etc. 27. If you provide entityKey, it will be used for additional validation but DefectId is required. 28.  29. UDF (User Defined Fields) WORKFLOW FOR UPDATE: 30. 1. Call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs. 31.    IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback.    If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs. 32. 2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id. 33. 3. For MULTILOOKUPLIST fields: pick array of IDs; also pass alias flat key (e.g., fieldNameAlias: 'Option Label'). 34. 4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }. 35. 5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update. 36.    Example: udfFields: { is_field: 'value' }, UDF: { is_field: { fieldID: 3001, value: 'value' } } 37. 6. Mandatory UDF fields (isMandatory=true) MUST be included.",
+**Hints:** 1. INTERNAL ISSUES ONLY: if the project's Issue module is integrated with Jira or Azure (isExtTrackerConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key to get its id; entityKey is optional and only used for validation. 3. Send DefectId plus only the fields to change. IDs come from 'Fetch QMetry Project Info': issueType → customListObjs.issueType[].id, issuePriority → customListObjs.issuePriority[].id, issueOwner → customListObjs.users[].id. 4. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 5. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='IS') has no value on the issue (check with 'Fetch Issue Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the issue cannot be updated without it. 6. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 7. If 'Fetch UDF Layout' returns systemFields: [] (it sometimes does), treat summary, issueType and issuePriority as mandatory. 8. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch QMetry Project Info' and use the matching customListObjs.<list>[].id (owner→issueOwner via customListObjs.users, priority→issuePriority via customListObjs.issuePriority, type→issueType via customListObjs.issueType). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole issue update. 9. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 10. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 11. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 12. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 13. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { is_field: 'value' }, UDF: { is_field: { fieldID: 3001, value: 'value' } }.",
     "inputSchema": [
       "DefectId",
       "UDF",
@@ -9738,14 +9729,14 @@ Expected Output: Release 1631 updated with new name, description and dates
       "readOnlyHint": false,
       "title": "QMetry: Update Requirement",
     },
-    "description": "Update an existing QMetry requirement by rqId and rqVersionId.
+    "description": "Update an existing INTERNAL QMetry requirement by rqId and rqVersionId: name, description, priority, owner, state, component, attachments or custom fields; can also save it as a new version. Refused when the Requirement module is synced with Jira/Azure. Use 'Create Requirement' for a new one.
 
 **Toolset:** Requirements
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- rqId (number) *required*: Requirement numeric ID (required). This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'.
-- rqVersionId (number) *required*: Requirement version ID (required for update).
+- rqId (number) *required*: Requirement numeric ID (required). Accepts a string or number. This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'.
+- rqVersionId (number) *required*: Requirement version ID (required for update). Accepts a string or number.
 - updateWithVersion (boolean): Pass 'true' to create a new version of the requirement instead of updating the existing version in place.
 - name (string): Name of the requirement.
 - description (string): Description of the requirement.
@@ -9757,7 +9748,7 @@ Expected Output: Release 1631 updated with new name, description and dates
 - udfFields (record<string, union>): Flat UDF field values. Keys = UDF field names from 'Fetch UDF Layout'. Values depend on fieldTypeName: STRING/LARGETEXT: string, NUMBER: number, DATETIMEPICKER: ISO date 'YYYY-MM-DD' (e.g. '2026-08-14'; the server converts it to the project's date format), LOOKUPLIST: numeric ID, MULTILOOKUPLIST: array of IDs [101, 102], CASCADINGLIST: { parent: 101, child: 102 }. Call 'Fetch UDF Layout' with entityType + pageName='ADD' to discover available fields and list option IDs.
 - UDF (record<string, object>): UDF wrapper required for update operations. Keys = UDF field names. Each value must include fieldID and value. Also set matching flat key in udfFields for the LOOKUPLIST Alias display. Example: { custom_text: { fieldID: 1001, value: 'new value' } }
 
-**Output Description:** JSON object containing the updated requirement ID, summary, and update metadata.
+**Output Description:** JSON object with the updated requirement ID, summary and update metadata. Refusals: INTEGRATION.MODULE_SYNCED (Requirement module synced with Jira/Azure) or { success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.
 
 **Use Cases:** 1. Update the name, description, priority, owner, state, or component of a requirement 2. Add or remove attachments on a requirement 3. Update custom field (UDF) values on a requirement 4. Create a new version of a requirement while updating it (updateWithVersion)
 
@@ -9791,7 +9782,7 @@ Expected Output: Requirement priority updated successfully.
 \`\`\`
 Expected Output: Requirement updated with new name, description, owner, state, and component.
 
-**Hints:** 1. If the user provides an entityKey (e.g., MAC-RQ-730), first call 'Fetch Requirements' with a filter on entityKeyId to resolve rqId and rqVersionId. 2. updateWithVersion: pass 'true' to create a new version of the requirement instead of updating the current version in place. 3. To get valid values for priority, requirementOwner, requirementState, and component, call the 'Admin/Get info Service' API (FETCH_PROJECT_INFO tool) and use the returned customListObjs IDs. 4. If the user provides a name instead of an ID for owner/state/priority, fetch project info, find the matching entry by name in the relevant customListObjs list, and use its ID. If not found, skip that field and tell the user it was omitted because the value wasn't available in the current project. 5. attachments (if used) requires both ADD and REMOVE arrays — pass empty arrays when there is nothing to add or remove. 6. Only fields explicitly listed in this tool's parameters are supported — releaseCycleMapping and associateRelCyc are create-only and not supported here. To add a release/cycle to an existing requirement, use 'Link Release Cycle with Requirement'. 7. HARD GATE: before updating, this tool checks project info for isExtTrackerConfigured, extTrackerType, and isRQConfigured. If the project has an external tracker configured (isExtTrackerConfigured=true) and isRQConfigured=true, and the tracker is Jira (extTrackerType=1) or Azure (extTrackerType=3), the update is refused with an error — do NOT retry or work around this. Tell the user requirements for this project must be updated directly in the external system (Jira or Azure), then synced into QMetry. 8.  9. UDF (User Defined Fields) WORKFLOW FOR UPDATE: 10. 1. Call 'Fetch UDF Layout' with entityType='RQ', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs. 11.    IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback.    If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs. 12. 2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id. 13. 3. For MULTILOOKUPLIST fields: pick array of IDs; also pass alias flat key (e.g., fieldNameAlias: 'Option Label'). 14. 4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }. 15. 5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update. Example: udfFields: { rq_field: 'value' }, UDF: { rq_field: { fieldID: 2001, value: 'value' } } 16. 6. Mandatory UDF fields (isMandatory=true) MUST be included.",
+**Hints:** 1. INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and isRQConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. For an entityKey (e.g. MAC-RQ-730), first call 'Fetch Requirements' with a filter on entityKeyId to get rqId and rqVersionId. 3. updateWithVersion: true saves the change as a new version instead of editing the current one in place. 4. releaseCycleMapping/associateRelCyc are create-only; to add a release/cycle to an existing requirement use 'Link Release Cycle with Requirement'. 5. attachments needs both ADD and REMOVE arrays — pass an empty array for the side with nothing to do. 6. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 7. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='RQ') has no value on the requirement (check with 'Fetch Requirement Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the requirement cannot be updated without it. 8. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 9. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch QMetry Project Info' and use the matching customListObjs.<list>[].id (priority→priority, owner→requirementOwner, state→requirementState, component→component (array)). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole requirement update. 10. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 11. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='RQ', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 12. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 13. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 14. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { rq_field: 'value' }, UDF: { rq_field: { fieldID: 2001, value: 'value' } }.",
     "inputSchema": [
       "UDF",
       "attachments",
@@ -9812,20 +9803,20 @@ Expected Output: Requirement updated with new name, description, owner, state, a
   },
   "qmetry_update_test_case": {
     "annotations": {
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
       "title": "QMetry: Update Test Case",
     },
-    "description": "Update an existing QMetry test case OR create a new version by tcID and tcVersionID, with auto-resolution from entityKey.
+    "description": "Update an existing QMetry test case version in place, or create a NEW version of it (withVersion=true), by tcID and tcVersionID. Edits metadata, custom fields and steps (update, add, remove). Use 'Create Test Case' for a brand-new test case.
 
 **Toolset:** Test Cases
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
 - tcID (number) *required*: Test Case numeric ID. CRITICAL: the parameter name is 'tcID' — do NOT use 'testCaseId', 'testCaseID', 'tcId', or other variants. Accepts a string or number. This is the internal numeric identifier, not the entity key like 'MAC-TC-1684'. You can get this ID from test case search results or by using filters.
-- tcVersionID (number) *required*: Test Case version number. This is the internal numeric identifier for the version.
+- tcVersionID (number) *required*: Numeric ID of the test case version to update (or to copy from when withVersion=true). Accepts a string or number. Not the version number — see tcVersion.
 - tcVersion (number): Test Case version number (required when withVersion=true for creating new version). This is the current version number from which a new version will be created.
 - withVersion (boolean): Pass 'true' if you want to create a new version of the test case with incremented version number. When true, a new version is created (e.g., if current version is 2, new version 3 is created). When false or omitted, updates the existing version specified by tcVersionID. IMPORTANT: Always send proper tcVersionID to identify which version the request is for.
 - versionComment (string): Comment or description for the new version (used only when withVersion=true). Helps track what changed in this new version. Example: 'Updated test steps for new requirements'
@@ -9834,28 +9825,28 @@ Expected Output: Requirement updated with new name, description, owner, state, a
 - folderPath (string): Folder path for test suites - SYSTEM AUTOMATICALLY SETS TO ROOT. Leave empty unless you want specific folder. System will automatically use empty string "" (root directory). Only specify if user wants specific folder like "Automation/Regression". (default: "")
 - scope (string): Scope of the operation - defines the context for data retrieval. Common values: 'project' (default), 'folder', 'release', 'cycle'. Applies to any entity type being fetched or operated upon. (default: "project")
 - isStepUpdated (boolean): Set to true when steps are being added, updated, or removed. Required when including 'steps' or 'removeSteps' arrays.
-- steps (array)
-- removeSteps (array)
-- name (string)
-- priority (number)
-- component (array)
-- testcaseOwner (number)
-- testCaseState (number)
-- testCaseType (number)
+- steps (array): Steps to keep/edit (WITH their tcStepID) or add (WITHOUT tcStepID). A step without tcStepID is always created as new.
+- removeSteps (array): Steps to delete, each as the full step object returned by 'Fetch Test Case Steps'.
+- name (string): New summary (name) of the test case.
+- priority (number): Priority ID (customListObjs.priority[].id).
+- component (array): Component (label) IDs (customListObjs.component[].id).
+- testcaseOwner (number): Owner user ID (customListObjs.owner[].id).
+- testCaseState (number): State ID (customListObjs.testCaseState[].id).
+- testCaseType (number): Type ID (customListObjs.testCaseType[].id).
 - estimatedTime (number): Estimated execution time in seconds. Example: 7200 for 2 hours
-- executionMinutes (number)
-- testingType (number)
-- description (string)
+- executionMinutes (number): Legacy execution time in minutes; prefer estimatedTime.
+- testingType (number): Testing type ID (customListObjs.testingType[].id).
+- description (string): Test case description.
 - updateOnlyMetadata (boolean): Set to true to update only metadata fields without touching test steps. When true, steps and removeSteps are ignored.
 - udfFields (record<string, union>): Flat UDF field values. Keys = UDF field names from 'Fetch UDF Layout'. Values depend on fieldTypeName: STRING/LARGETEXT: string, NUMBER: number, DATETIMEPICKER: ISO date 'YYYY-MM-DD' (e.g. '2026-08-14'; the server converts it to the project's date format), LOOKUPLIST: numeric ID, MULTILOOKUPLIST: array of IDs [101, 102], CASCADINGLIST: { parent: 101, child: 102 }. Call 'Fetch UDF Layout' with entityType + pageName='ADD' to discover available fields and list option IDs.
 - UDF (record<string, object>): UDF wrapper required for update operations. Keys = UDF field names. Each value must include fieldID (from 'Fetch UDF Layout' with pageName='DETAIL') and value. Also set matching flat key in udfFields for the LOOKUPLIST Alias display. Example: { custom_text: { fieldID: 1001, value: 'new value' } }
 
-**Output Description:** JSON object containing the test case ID, version ID, summary, update/creation metadata. When withVersion=true (version creation), response includes new version number and version ID. When withVersion=false/omitted (existing version update), response includes updated fields confirmation.
+**Output Description:** JSON object with the test case ID, version ID and summary. With withVersion=true it includes the new version number and new tcVersionID; otherwise it confirms the updated fields. On a mandatory-field refusal: { success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.
 
-**Use Cases:** 1. Update test case summary (name) 2. Change priority, owner, or state of a test case 3. Edit, add, or remove test steps 4. Update only metadata (no steps) 5. Create a new version of a test case (withVersion=true) 6. Update a specific version of a test case (without withVersion flag) 7. Bulk update using entityKey auto-resolution 8. Modify test case description or estimated time 9. Change test case type or component 10. Update testing type or custom fields 11. Update, add and remove test case steps 12. Version control for test case evolution tracking
+**Use Cases:** 1. Change summary, priority, owner, state, type, component, description or estimated time 2. Edit, add or remove test steps 3. Update only metadata without touching steps (updateOnlyMetadata=true) 4. Create a new version of a test case (withVersion=true) 5. Update custom field (UDF) values
 
 **Examples:**
-1. Update test case summary (existing version update)
+1. Update the summary of the existing version
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -9864,9 +9855,21 @@ Expected Output: Requirement updated with new name, description, owner, state, a
   "name": "MAC Test11"
 }
 \`\`\`
-Expected Output: Test case summary updated. tcID and tcVersionID auto-resolved from entityKey. Only 'name' field changed. Version remains the same.
+Expected Output: Summary updated on the same version; no new version created.
 
-2. Create NEW VERSION with updated summary and description
+2. Update priority and owner of the existing version
+\`\`\`json
+{
+  "projectKey": "MAC",
+  "tcID": 4519260,
+  "tcVersionID": 5448492,
+  "priority": 505015,
+  "testcaseOwner": 6963
+}
+\`\`\`
+Expected Output: Priority and owner updated on the same version.
+
+3. Create a NEW VERSION (v1 → v2) with updated summary and description
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -9881,57 +9884,9 @@ Expected Output: Test case summary updated. tcID and tcVersionID auto-resolved f
   "notrunall": true
 }
 \`\`\`
-Expected Output: New version created (version 2). Test case now has incremental version with updated summary and description. Original version 1 remains unchanged.
+Expected Output: Version 2 created with the new summary and description; version 1 unchanged. Response carries the new tcVersionID.
 
-3. Create NEW VERSION with all metadata fields (release, cycle, priority, owner, etc.)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4572654,
-  "tcVersionID": 5514384,
-  "tcVersion": 1,
-  "name": "Facebook Login Validation Failed update from MCP V2",
-  "description": "Existing description V2",
-  "priority": 2355751,
-  "testcaseOwner": 6963,
-  "testCaseState": 2355753,
-  "testCaseType": 2355762,
-  "estimatedTime": 7200,
-  "withVersion": true,
-  "versionComment": "Created version 2 with updated metadata",
-  "notruncurrent": true,
-  "notrunall": true,
-  "folderPath": 602290,
-  "scope": "project"
-}
-\`\`\`
-Expected Output: New test case version 2 created with updated summary, description, priority (High), owner (umang.savaliya), state, type, and estimated time (2 hours). Version comment added for tracking.
-
-4. Update EXISTING VERSION 2 (not creating new version)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4572654,
-  "tcVersionID": 5514385,
-  "name": "Updated version 2 name",
-  "priority": 2355752
-}
-\`\`\`
-Expected Output: Version 2 updated with new name and priority. No new version created because withVersion flag is not set. This is a normal update of existing version.
-
-5. Update priority to High and owner to john.doe (existing version)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4519260,
-  "tcVersionID": 5448492,
-  "priority": 505015,
-  "testcaseOwner": 6963
-}
-\`\`\`
-Expected Output: Priority and owner updated. Field IDs auto-resolved from project info. tcID/tcVersionID resolved from entityKey. Existing version modified.
-
-6. Update steps (edit, add, remove) - existing version
+4. Edit step 2 (keeps its tcStepID), add one new step, and remove step 1 (existing version)
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -9954,57 +9909,24 @@ Expected Output: Priority and owner updated. Field IDs auto-resolved from projec
   ],
   "removeSteps": [
     {
+      "tcID": 4519260,
+      "projectID": 2355,
       "tcStepID": 3014031,
-      "description": "Step 1",
-      "orderId": 1
-    }
-  ],
-  "isStepUpdated": true
-}
-\`\`\`
-Expected Output: Steps updated: Step 22 edited (tcStepID preserved), Step3 added (no tcStepID), Step 1 removed. tcID/tcVersionID auto-resolved. Existing version modified.
-
-7. Create NEW VERSION with updated steps
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "tcID": 4572654,
-  "tcVersionID": 5514384,
-  "tcVersion": 1,
-  "name": "Add two numbers 2 v2",
-  "steps": [
-    {
+      "tcVersionID": 5448492,
+      "tcVersion": 1,
+      "tcsAttCount": 0,
       "orderId": 1,
-      "description": "I and u have a calculator",
-      "inputData": "",
-      "expectedOutcome": "",
-      "tcStepID": 38001791
-    },
-    {
-      "orderId": 2,
-      "description": "I add 41 and 31",
-      "inputData": "",
-      "expectedOutcome": "",
-      "tcStepID": 38001793
-    },
-    {
-      "orderId": 3,
-      "description": "the result should be 72",
-      "inputData": "",
-      "expectedOutcome": "",
-      "tcStepID": 38001792
+      "description": "Step 1",
+      "tcsIsShared": false,
+      "tcsIsParameterized": false
     }
   ],
-  "withVersion": true,
-  "versionComment": "version 2 with preserved steps",
-  "notruncurrent": true,
-  "notrunall": true,
   "isStepUpdated": true
 }
 \`\`\`
-Expected Output: New version 2 created with all steps from version 1 preserved. Steps carry forward with their tcStepID values. Version comment added for tracking.
+Expected Output: Step with tcStepID 3014032 edited in place, 'Step3' added, step 3014031 removed. 2 steps remain.
 
-8. Update only metadata (no steps) - existing version
+5. Update only metadata, leaving steps untouched
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -10014,9 +9936,9 @@ Expected Output: New version 2 created with all steps from version 1 preserved. 
   "name": "New Name"
 }
 \`\`\`
-Expected Output: Metadata updated only. Steps unchanged. tcID/tcVersionID auto-resolved. Existing version modified.
+Expected Output: Name updated; steps unchanged.
 
-9. Create NEW VERSION from existing version 2 with updated steps (working payload for linked test cases)
+6. Create version 3 from version 2, keeping two steps and adding one (TC.VERSION_NOT_SYNCED retry shape)
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -10028,7 +9950,7 @@ Expected Output: Metadata updated only. Steps unchanged. tcID/tcVersionID auto-r
     {
       "orderId": 1,
       "description": "Open browser and navigate to e-commerce website",
-      "expectedOutcome": "Homepage loads successfully with product catalog",
+      "expectedOutcome": "Homepage loads successfully",
       "inputData": "URL: https://example-shop.com",
       "tcStepID": 38129471
     },
@@ -10041,48 +9963,21 @@ Expected Output: Metadata updated only. Steps unchanged. tcID/tcVersionID auto-r
     },
     {
       "orderId": 3,
-      "description": "Select product and add to cart",
-      "expectedOutcome": "Product added to cart, cart counter increments",
-      "inputData": "Click 'Add to Cart' button",
-      "tcStepID": 38129472
-    },
-    {
-      "orderId": 4,
-      "description": "Proceed to checkout",
-      "expectedOutcome": "Checkout page displays with cart summary",
-      "inputData": "Click cart icon and 'Proceed to Checkout'",
-      "tcStepID": 38129473
-    },
-    {
-      "orderId": 5,
-      "description": "Complete payment",
-      "expectedOutcome": "Order confirmation page displayed",
-      "inputData": "Fill payment details and submit",
-      "tcStepID": 38129474
-    },
-    {
-      "orderId": 6,
       "description": "Verify order confirmation email received",
-      "expectedOutcome": "Email with order details received in inbox",
-      "inputData": "Check email account for confirmation"
-    },
-    {
-      "orderId": 7,
-      "description": "Check order status in account dashboard",
-      "expectedOutcome": "Order status shows as 'Processing' with tracking information",
-      "inputData": "Navigate to My Orders section"
+      "expectedOutcome": "Email with order details received",
+      "inputData": "Check email account"
     }
   ],
   "withVersion": true,
-  "versionComment": "Created version 3: Added 2 new verification steps (email and order status check)",
+  "versionComment": "Auto-created version due to test suite association",
   "notrunall": false,
   "notruncurrent": false,
   "scope": "project"
 }
 \`\`\`
-Expected Output: New version 3 created successfully from version 2. Test case now has 7 steps (5 preserved + 2 new). Key: tcVersion=2 was used because version 2 already existed in system. notrunall and notruncurrent both false (not true). Result shows tcVersion: 3 in response with new tcVersionID.
+Expected Output: Version 3 created with 3 steps (2 kept by tcStepID, 1 new). Response shows tcVersion 3 and a new tcVersionID.
 
-**Hints:** 1. This tool cannot change a test case's releases/cycles. To add a release/cycle to an existing test case, use 'Link Release Cycle with Test Case'. 2. === DEFAULT VALUES — APPLY FOR ANY UNSET FIELD === 3. Call 'Fetch UDF Layout' with entityType='TC', pageName='DETAIL' before updating. 4. defaultValues (from Fetch UDF Layout): { fieldName: defaultValueId } — sweep ALL entries. 5.   For EACH key in defaultValues: if user did not explicitly provide that field → include it in payload with the default value. 6.   This applies to non-mandatory fields too (e.g. priority, estimatedTime). Omitting them = data loss. 7. === END DEFAULT VALUES === 8.  9. === DATE FIELDS === 10. The server converts every DATETIMEPICKER UDF value (udfFields and step UDFs) to the project's date format before sending. Do NOT call 'Fetch QMetry Project Info' just to read the date format. 11. Send dates as ISO 'YYYY-MM-DD' (e.g. the user says '25 Dec 2024' -> send '2024-12-25'). ISO is never ambiguous; other forms such as '03/04/2024' are read using the project's day/month order. 12. === END DATE FIELDS === 13.  14. CRITICAL - VERSION CREATION vs UPDATE DISTINCTION: 15. This tool supports TWO MODES using the SAME API endpoint: 16.  17. MODE 1: CREATE NEW VERSION (withVersion=true) 18. - Purpose: Create an incremental version of the test case (e.g., v1 → v2, v2 → v3) 19. - When to use: User explicitly asks to 'create new version', 'create version 2', 'increment version' 20. - Required fields: tcID, tcVersionID (of source version), tcVersion (current version number), withVersion=true 21. - Optional but recommended: versionComment (track what changed), notruncurrent, notrunall 22. - Behavior: Creates a NEW test case version with incremented version number. Source version remains unchanged. 23. - Example: If current version is 1, setting withVersion=true creates version 2 24. - Use cases: Updating test case for new requirements, creating variants for different scenarios, version control 25.  26. MODE 2: UPDATE EXISTING VERSION (withVersion=false or omitted) 27. - Purpose: Modify fields of an EXISTING version without creating a new version 28. - When to use: User asks to 'update test case', 'modify version X', 'change summary' (without mentioning new version) 29. - Required fields: tcID, tcVersionID (of version to update) 30. - Do NOT include: withVersion flag, versionComment, tcVersion 31. - Behavior: Updates the specified version in-place. No new version is created. 32. - Example: Updating version 2's summary - only version 2 is modified, no version 3 is created 33. - Use cases: Fixing typos, updating metadata, modifying steps in existing version 34.  35. CRITICAL FIELD UNDERSTANDING: 36. - tcVersionID: The VERSION ID (numeric identifier) of the version you're working with 37. - tcVersion: The VERSION NUMBER (1, 2, 3, etc.) - only needed when withVersion=true 38. - tcID: The TEST CASE ID (remains same across all versions) 39. - Example: Test case VKMCP-TC-10 (tcID: 4572654) has version 1 (tcVersionID: 5514384, tcVersion: 1) 40. - When creating version 2 from version 1: Send tcVersionID=5514384 (source), tcVersion=1 (current), withVersion=true 41.  42. HOW TO DETERMINE WHICH MODE: 43.   'create new version' / 'create version 2' / 'update with new version' → MODE 1 (withVersion=true) 44.   'update test case' / 'change priority' / 'modify version X' (no mention of new version) → MODE 2 45.   Ambiguous → ask: 'Do you want to create a new version or update the existing version?' 46.  47. VERSION CREATION WORKFLOW: fetch tcID + latest tcVersionID + tcVersion → build payload → call API. 48.   New version inherits all source fields; only explicitly passed fields are overridden. 49.   Recommended: include versionComment. Steps: use tcStepID to preserve, omit to add, use removeSteps to delete. 50.   Set isStepUpdated:true if steps are added, modified, or removed. 51.  52. FIELD IDs for version creation — all from project info customListObjs.<field>[].id: 53.   priority | testcaseOwner (→owner list) | testCaseState | testCaseType | testingType | component (array of IDs) 54.   estimatedTime in seconds | scope:'project' | folderPath: string path or numeric ID 55.  56. If user provides entityKey (e.g., MAC-TC-1684), first call FETCH_TEST_CASES with a filter on entityKeyId to resolve the tcID and tcVersionID. 57. To get valid values for priority, owner, component, etc., call the project info tool and use the returned customListObjs IDs. 58. NAMED FIELD RESOLUTION (priority, component, owner, testCaseState, testCaseType, testingType): 59.   If user provides a name instead of an ID: look up ID from project info customListObjs.<field>[].name. 60.   Field→key map: priority→priority | component→component | owner→testcaseOwner | state→testCaseState | type→testCaseType | testingType→testingType. 61.   If not found after a fresh project info fetch: skip the field (it is not required) and show: 62.   'Test case updated without <field>, as given <field> is not available in the current project.' 63.  64. CRITICAL: To update test case steps without **Duplication**, use the following rules: 65. - ANTI-DUPLICATION RULE: The tcStepID field is THE KEY to prevent duplication: 66.   * WITH tcStepID = UPDATE existing step (QMetry modifies the existing step in place) 67.   * WITHOUT tcStepID = CREATE new step (QMetry adds a brand new step) 68. - For steps to be UPDATED: ALWAYS fetch existing steps first using FETCH_TEST_CASE_STEPS, then include the tcStepID in the step object. 69. - For steps to be ADDED: omit tcStepID completely in the step object. 70. - For steps to be REMOVED: add a full removeSteps object for each step to be deleted, matching the removeTestCaseStep interface. 71. - CRITICAL WARNING - DO NOT ADD UNSOLICITED STEPS: 72.   * ONLY add, edit, or remove steps that the user EXPLICITLY requested 73.   * DO NOT invent, create, or add extra steps based on assumptions or best practices 74.   * DO NOT add 'helpful' steps that the user did not ask for 75.   * When user says 'remove step 1', the result should have (N-1) steps, not N steps with extras 76.   * When user says 'add 1 step', ONLY add that 1 step, nothing more 77.   * When user says 'update step 2', ONLY update step 2, do not add or modify other steps 78.   * If unsure what user wants, ASK first rather than adding steps autonomously 79. - WORKFLOW TO AVOID DUPLICATION: 80.   1. Call FETCH_TEST_CASE_STEPS to get all existing steps with their tcStepID values 81.   2. For steps you want to KEEP/UPDATE: Include them in steps[] WITH their original tcStepID 82.   3. For steps you want to ADD: Include them in steps[] WITHOUT tcStepID (ONLY if user requested) 83.   4. For steps you want to REMOVE: Include them in removeSteps[] with full details 84.   5. Always set isStepUpdated: true if steps are added, updated, or removed 85.   6. VERIFY your steps array matches user's explicit request (count and content) 86. - Example: If user says 'Edit step 1 to say ...', FIRST fetch steps to get tcStepID for step 1, THEN include it in the steps array with updated fields and the ORIGINAL tcStepID. 87. - Example: If user says 'Add a new step after step 2', add EXACTLY ONE new object to steps array with no tcStepID (not multiple steps). 88. - Example: If user says 'Remove step 3', add the full step object to removeSteps array, including tcStepID and all required fields. Do NOT add replacement steps. 89. - Example: If test case has 3 steps and user says 'remove step 1', result should have 2 steps (step 2 and step 3 with updated orderIds), NOT 3 steps with extras. 90. - Example: If user says 'add one mock step', add EXACTLY ONE step (not 2 or 3 steps even if they seem related). 91. - COMPLETE PAYLOAD EXAMPLE: { tcID: 123, tcVersionID: 456, steps: [{tcStepID: 1001, orderId: 1, description: 'Updated'}, {orderId: 2, description: 'New'}], removeSteps: [{tcStepID: 1002, orderId: 3, ...}], isStepUpdated: true } 92. - If only metadata is updated (no steps), set updateOnlyMetadata: true and do not include steps/removeSteps. 93. - Always preserve orderId sequence for proper step ordering. 94. - If user prompt is ambiguous, ask for clarification or show a user-friendly error. 95. - WARNING: Omitting tcStepID for existing steps will cause DUPLICATION - the API will create duplicates instead of updating! 96. - FINAL VERIFICATION BEFORE SENDING REQUEST: 97.   * Count steps in your payload vs what user requested 98.   * If user said 'add 1 step', steps array should have (existing_count + 1) items total 99.   * If user said 'remove 1 step', steps array should have (existing_count - 1) items total, removeSteps should have 1 item 100.   * If user said 'update step X', steps array should have same count as before, with step X's tcStepID preserved 101.   * NEVER include steps the user did not explicitly mention or request 102. Steps are optional but recommended for manual test cases. 103. If the user provides a prompt like 'update test case with steps as step 1 - Go to login page, step 2 - give credential, step 3 - go to test case page, step 4 - create test case', LLM should parse each step and convert it into the steps payload array, mapping each step to an object with orderId, description, and optionally inputData and expectedOutcome. 104. Example mapping: 'step 1 - Go to login page' → { orderId: 1, description: 'Go to login page' }. 105. LLM should increment orderId for each step, use the step text as description, and optionally infer inputData/expectedOutcome if provided in the prompt. 106. Demo steps payload: steps: [ { orderId: 1, description: 'First Step', inputData: 'First Data', expectedOutcome: 'First Outcome', UDF: { customField1: 'Custom Field Data A', customField2: 'Custom Field Data B' } }, ... ] 107. UDF fields in steps must match your QMetry custom field configuration. 108. All IDs (priority, owner, etc.) must be valid for your QMetry instance. 109. If a custom field is mandatory, include it in the UDF object. 110.  111. VERSION CREATION NOTES: 112. - notruncurrent + notrunall: default true for regular version creation; use false only in TC.VERSION_NOT_SYNCED retry. 113. - folderPath: string path or numeric ID; inherited from source version if omitted. 114. - attachments: use ADD/REMOVE arrays to manage attachments on create or update. 115.  116. PITFALL: tcVersionID (numeric version identifier, stays same across creation) ≠ tcVersion (version number 1/2/3, only used when withVersion=true). 117.  118. TC.VERSION_NOT_SYNCED — AUTO-RETRY (transparent, no user confirmation needed): 119. TRIGGER: Test case linked to test suites or has existing executions — direct step updates are blocked. 120. ERROR CODE: TC.VERSION_NOT_SYNCED | MESSAGE: 'This Test Case has been associated. Create a new version to save modifications.' 121.  122. RETRY FLOW: 123.   1. First attempt — normal update (no withVersion). If TC.VERSION_NOT_SYNCED → go to step 2. Different error → report and stop. 124.   2. Fetch test case details to get LATEST tcVersion number. 125.      CRITICAL: use the highest existing version (e.g. v2 exists → tcVersion=2, not 1). Wrong value triggers the error again. 126.   3. Retry with SAME tcID, tcVersionID, steps[] PLUS these additional fields: 127.      withVersion: true | tcVersion: <latest> | notrunall: false | notruncurrent: false | scope: 'project' 128.      versionComment: 'Auto-created version due to test suite association' 129.      NOTE: omit isStepUpdated when withVersion=true. 130.   4. Verify new tcVersionID in response (different from source) and report new version details to user. 131.  132. tcVersion RULE: always equals the LATEST version in the system. 133.   Only v1 exists → tcVersion:1 (creates v2) | v1+v2 exist → tcVersion:2 (creates v3) | etc. 134.  135. VERIFIED PAYLOAD SHAPE (retry attempt): 136.   { tcID, tcVersionID, tcVersion:<latest>, withVersion:true, notrunall:false, notruncurrent:false, 137.     scope:'project', versionComment:'...', steps:[...same as first attempt...] } 138.  139. executionMinutes time is in minutes (legacy field). 140. estimatedTime is in seconds (preferred for version creation). 141. Description and testingType are optional but recommended for clarity. 142.  143. UDF (User Defined Fields) WORKFLOW FOR UPDATE: 144. 1. Call 'Fetch UDF Layout' with entityType='TC', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs. 145.    IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback.    If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs. 146. 2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id. 147. 3. For MULTILOOKUPLIST fields: pick an array of IDs; also pass the alias flat key (e.g., fieldNameAlias: 'Option Label'). 148. 4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }. 149. 5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update. 150.    Example: udfFields: { custom_text: 'new value' }, UDF: { custom_text: { fieldID: 1001, value: 'new value' } } 151. 6. Mandatory UDF fields (isMandatory=true) MUST be included. 152. STEP UDFs for update: Use same step UDF field names from 'Fetch UDF Layout' stepFields. Pass in each step's 'UDF' object. 153. For MULTILOOKUPLIST step UDFs in update: use { ADD: [id1, id2], REMOVE: [id3] } format.",
+**Hints:** 1. IDs: tcID = test case ID (same for every version); tcVersionID = numeric ID of the version you edit or copy from; tcVersion = version NUMBER (1, 2, 3) and is sent only with withVersion=true. Never mix up tcVersionID and tcVersion. 2. For an entityKey (e.g. MAC-TC-1684), first call 'Fetch Test Cases' with a filter on entityKeyId to get tcID and tcVersionID. 3. MODE — UPDATE EXISTING VERSION (default): user says 'update', 'change', 'modify version X' without asking for a new version. Send tcID + tcVersionID of that version; do NOT send withVersion, tcVersion or versionComment. 4. MODE — CREATE NEW VERSION: user asks for a 'new version' / 'version 2'. Send tcID, tcVersionID of the source version, tcVersion = the LATEST existing version number (only v1 → 1 creates v2; v1+v2 → 2 creates v3), withVersion=true, and preferably versionComment. notruncurrent/notrunall default to true; use false only in the TC.VERSION_NOT_SYNCED retry. The new version inherits every field you do not send. 5. If the mode is ambiguous, ask: 'Do you want to create a new version or update the existing version?' 6. This tool cannot change a test case's releases/cycles — use 'Link Release Cycle with Test Case'. 7. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 8. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='TC') has no value on the test case (check with 'Fetch Test Case Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the test case cannot be updated without it. 9. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 10. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch QMetry Project Info' and use the matching customListObjs.<list>[].id (priority→priority, component→component (array), owner→testcaseOwner via customListObjs.owner, state→testCaseState, type→testCaseType, testingType→testingType). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole test case update. 11. STEPS — tcStepID decides everything: a step WITH tcStepID updates that existing step in place; a step WITHOUT tcStepID is ADDED as a new step. Omitting tcStepID on an existing step DUPLICATES it. 12. STEPS WORKFLOW: (1) call 'Fetch Test Case Steps' to get every step's tcStepID; (2) put steps to keep or edit in steps[] WITH their tcStepID; (3) put new steps in steps[] WITHOUT tcStepID; (4) put each step to delete in removeSteps[] as the FULL step object from 'Fetch Test Case Steps' (tcID, projectID, tcStepID, tcVersionID, tcVersion, tcsAttCount, orderId, description, tcsIsShared, tcsIsParameterized); (5) set isStepUpdated: true; (6) keep orderId sequential. 13. Touch ONLY the steps the user asked about — never invent extra or 'helpful' steps. 'Add 1 step' → exactly one new step; 'remove step 3' → that step in removeSteps and no replacement; 'update step 2' → same step count with step 2's tcStepID kept. Before sending, check the step count matches the request; if unsure, ask. 14. When the user lists steps in prose ('step 1 - Go to login page, step 2 - …'), map each to { orderId, description, inputData?, expectedOutcome? } with orderId incrementing from 1. 15. Metadata-only changes: set updateOnlyMetadata: true and send no steps/removeSteps. 16. STEP UDFs: use the stepFields names from 'Fetch UDF Layout' in each step's 'UDF' object; for MULTILOOKUPLIST step UDFs use { ADD: [id1, id2], REMOVE: [id3] }. 17. TC.VERSION_NOT_SYNCED ('This Test Case has been associated. Create a new version to save modifications.'): the test case is linked to test suites or has executions, so in-place step edits are blocked. Retry automatically without asking the user: call 'Fetch Test Case Details' to get the LATEST tcVersion, then resend the SAME tcID, tcVersionID and steps[] plus withVersion: true, tcVersion: <latest>, notrunall: false, notruncurrent: false, scope: 'project', versionComment: 'Auto-created version due to test suite association', and WITHOUT isStepUpdated. Report the new tcVersionID to the user. Any other error: report it and stop. 18. estimatedTime is in seconds (preferred); executionMinutes is a legacy field in minutes. folderPath is a string path and is inherited from the source version on version creation. 19. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 20. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='TC', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 21. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 22. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 23. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { custom_text: 'value' }, UDF: { custom_text: { fieldID: 1001, value: 'value' } }.",
     "inputSchema": [
       "UDF",
       "component",
@@ -10122,65 +10017,63 @@ Expected Output: New version 3 created successfully from version 2. Test case no
       "readOnlyHint": false,
       "title": "QMetry: Update Test Suite",
     },
-    "description": "Update an existing QMetry test suite by id(testsuite numeric id), with auto-resolution from entityKey.
+    "description": "Update an existing QMetry test suite's name, description, owner, state or custom fields by its numeric id and entityKey. TsFolderID is filled in automatically. Use 'Create Test Suite' for a new suite.
 
 **Toolset:** Test Suites
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- id (number) *required*: Id of Test Suite to be updated (required)
+- id (number) *required*: Numeric ID of the test suite to update (required). Accepts a string or number. Not the entityKey.
 - TsFolderID (number): Folder ID where Test Suite resides - SYSTEM AUTOMATICALLY RESOLVES THIS. Leave empty unless you have a specific folder ID. System will fetch project info using the projectKey and extract rootFolders.TS.id automatically. Manual folder ID only needed if you want to override the automatic resolution.
-- entityKey (string) *required*: Entity Key of Test Suite to be updated (required)
+- entityKey (string) *required*: Entity key of the test suite to update, e.g. 'MAC-TS-7' (required).
 - name (string): Name of the Test Suite
 - description (string): Description of the Test Suite
-- testsuiteOwner (number): Owner ID of the Test Suite
-- testSuiteState (number): State of the Test Suite
+- testsuiteOwner (number): Owner user ID (customListObjs.owner[].id).
+- testSuiteState (number): State ID (customListObjs.testSuiteState[].id).
 - udfFields (record<string, union>): Flat UDF field values. Keys = UDF field names from 'Fetch UDF Layout'. Values depend on fieldTypeName: STRING/LARGETEXT: string, NUMBER: number, DATETIMEPICKER: ISO date 'YYYY-MM-DD' (e.g. '2026-08-14'; the server converts it to the project's date format), LOOKUPLIST: numeric ID, MULTILOOKUPLIST: array of IDs [101, 102], CASCADINGLIST: { parent: 101, child: 102 }. Call 'Fetch UDF Layout' with entityType + pageName='ADD' to discover available fields and list option IDs.
 - UDF (record<string, object>): UDF wrapper required for update. Keys = UDF field names. Each value must include fieldID (from 'Fetch UDF Layout' with pageName='DETAIL') and value.
 
-**Output Description:** JSON object containing the new test suite ID, summary, and creation metadata.
+**Output Description:** JSON object confirming the updated test suite and its changed fields. On a mandatory-field refusal: { success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.
 
-**Use Cases:** 1. Update test suite summary (name) 2. Change owner, or state of a test suite 3. Bulk update using entityKey auto-resolution 4. Modify test suite description
+**Use Cases:** 1. Rename a test suite or change its description 2. Change the owner or state of a test suite 3. Update custom field (UDF) values on a test suite
 
 **Examples:**
-1. Update test suite summary (updated name)
+1. Rename a test suite
 \`\`\`json
 {
   "projectKey": "MAC",
   "id": 1505898,
-  "entityKey": "VT-TS-7",
-  "TsFolderID": 1644087,
+  "entityKey": "MAC-TS-7",
   "name": "MAC Test11"
 }
 \`\`\`
-Expected Output: Test suite summary updated. Only 'name' field changed. Field IDs auto-resolved from project info. id(test suite numeric id) resolved from entityKey. TsFolderID auto-resolved. from the project info. info on rootFolders.TS.id.
+Expected Output: Test suite renamed; TsFolderID filled in from project info (rootFolders.TS.id).
 
-2. Update state to Open and owner of the test suite
+2. Change state to Open and owner
 \`\`\`json
 {
   "projectKey": "MAC",
   "id": 1505898,
-  "entityKey": "VT-TS-7",
-  "TsFolderID": 1644087,
+  "entityKey": "MAC-TS-7",
   "testSuiteState": 505036,
   "testsuiteOwner": 6963
 }
 \`\`\`
-Expected Output: State and owner updated. Example uses: testSuiteState=505036 (Open from customListObjs.testSuiteState[index].id), testsuiteOwner=6963 (umang.savaliya from customListObjs.owner[index].id). Field IDs auto-resolved from project info. id(test suite numeric id) resolved from entityKey. TsFolderID auto-resolved from the project info rootFolders.TS.id.
+Expected Output: State and owner updated (IDs from customListObjs.testSuiteState and customListObjs.owner).
 
-3. Update only description of the test suite
+3. Update only the description, with an explicit folder ID
 \`\`\`json
 {
   "projectKey": "MAC",
   "id": 1505898,
-  "entityKey": "VT-TS-7",
+  "entityKey": "MAC-TS-7",
   "TsFolderID": 1644087,
   "description": "Updated description for the test suite."
 }
 \`\`\`
-Expected Output: description updated only. Field IDs auto-resolved from project info. id(test suite numeric id) resolved from entityKey. TsFolderID auto-resolved. from the project info. info on rootFolders.TS.id.
+Expected Output: Description updated; nothing else changed.
 
-**Hints:** 1. === DEFAULT VALUES — APPLY FOR ANY UNSET FIELD === 2. ALWAYS call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' before updating. 3. defaultValues (from Fetch UDF Layout): { fieldName: defaultValueId } — sweep ALL entries. 4.   For EACH key in defaultValues: if user did not explicitly provide that field → include it in payload with the default value. 5.   This applies to non-mandatory fields too (e.g. testSuiteState). Omitting them = data loss. 6. systemFields (from qmSDF.TS): isMandatory=true fields must retain a valid value after update. 7. fields/UDF (from qmUDF.TS): isMandatory=true UDF fields must be included if being changed. 8. === END DEFAULT VALUES === 9.  10. === DATE FIELDS === 11. The server converts every DATETIMEPICKER UDF value (udfFields and step UDFs) to the project's date format before sending. Do NOT call 'Fetch QMetry Project Info' just to read the date format. 12. Send dates as ISO 'YYYY-MM-DD' (e.g. the user says '25 Dec 2024' -> send '2024-12-25'). ISO is never ambiguous; other forms such as '03/04/2024' are read using the project's day/month order. 13. === END DATE FIELDS === 14.  15. If user provides entityKey (e.g., MAC-TS-7), first call Fetch Test Suites with a filter on entityKeyId to resolve the id (test suite numeric id) and TsFolderID from rootFolders.TS.id. 16. To get valid values for owner, state, etc., call the 'Admin/Get info Service' API (FETCH_PROJECT_INFO tool) and use the returned customListObjs IDs. 17. CRITICAL: For testsuiteOwner mapping - Call API 'Admin/Get info Service', from the response get value from customListObjs.owner[<index>].id. Match the user by customListObjs.owner[<index>].name. 18. If the user provides an owner name, fetch project info, find the matching user in customListObjs.owner[index].name, and use its ID in the payload as testsuiteOwner. If the name is not found, skip the testsuiteOwner field (it is not required) and show a user-friendly message: 'Test suite updated without owner, as given owner is not available in the current project.' 19. CRITICAL: For testSuiteState mapping - Call API 'Admin/Get info Service', from the response get value from customListObjs.testSuiteState[<index>].id. Match the state by customListObjs.testSuiteState[<index>].name. 20. If the user provides a test suite state name, fetch project info, find the matching state in customListObjs.testSuiteState[index].name, and use its ID in the payload as testSuiteState. If the name is not found, skip the testSuiteState field (it is not required) and show a user-friendly message: 'Test suite updated without test suite state, as given state is not available in the current project.' 21. If either owner or state is not found in project info, the update for that field will be skipped and a user-friendly message will be shown to the user. 22. UDF fields in steps must match your QMetry custom field configuration. 23. All IDs (testSuiteState from customListObjs.testSuiteState[index].id, testsuiteOwner from customListObjs.owner[index].id) must be valid for your QMetry instance. 24. If a custom field is mandatory, include it in the UDF object. 25.  26. UDF (User Defined Fields) WORKFLOW FOR UPDATE: 27. 1. Call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs. 28.    IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback.    If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs. 29. 2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id. 30. 3. For MULTILOOKUPLIST fields: pick array of IDs; also pass alias flat key (e.g., fieldNameAlias: 'Option Label'). 31. 4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }. 32. 5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update. 33.    Example: udfFields: { ts_field: 'value' }, UDF: { ts_field: { fieldID: 2001, value: 'value' } } 34. 6. Mandatory UDF fields (isMandatory=true) MUST be included.",
+**Hints:** 1. Both id (numeric test suite ID) and entityKey (e.g. MAC-TS-7) are required. If the user gives only the entityKey, call 'Fetch Test Suites' with a filter on entityKeyId to get the id. 2. Leave TsFolderID out unless the user names a folder — the server fills it from project info (rootFolders.TS.id). 3. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 4. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='TS') has no value on the test suite (check with 'Fetch Test Suite Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the test suite cannot be updated without it. 5. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 6. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch QMetry Project Info' and use the matching customListObjs.<list>[].id (owner→testsuiteOwner via customListObjs.owner, state→testSuiteState via customListObjs.testSuiteState). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole test suite update. 7. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 8. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 9. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 10. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 11. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { ts_field: 'value' }, UDF: { ts_field: { fieldID: 2001, value: 'value' } }.",
     "inputSchema": [
       "TsFolderID",
       "UDF",

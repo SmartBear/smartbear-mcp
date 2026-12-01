@@ -221,6 +221,7 @@ describe("QmetryClient tools", () => {
           name: "New login requirement",
           rqFolderId: "633",
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("MAC-RQ-730");
@@ -245,6 +246,7 @@ describe("QmetryClient tools", () => {
         "https://qmetry.example",
         TEST_PROJECT_KEY,
         expect.objectContaining({ rqFolderId: "633" }),
+        expect.objectContaining({}),
       );
     });
 
@@ -265,6 +267,7 @@ describe("QmetryClient tools", () => {
         "https://qmetry.example",
         TEST_PROJECT_KEY,
         expect.objectContaining({ rqFolderId: "999" }),
+        expect.objectContaining({}),
       );
     });
 
@@ -293,6 +296,7 @@ describe("QmetryClient tools", () => {
           requirementOwner: 8,
           udfFields: { custom_text: "value" },
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("MAC-RQ-731");
@@ -325,6 +329,7 @@ describe("QmetryClient tools", () => {
           updateWithVersion: false,
           priority: 688865,
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("688865");
@@ -361,6 +366,7 @@ describe("QmetryClient tools", () => {
           requirementOwner: 8,
           requirementState: 688912,
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("Updated login requirement");
@@ -390,6 +396,7 @@ describe("QmetryClient tools", () => {
           udfFields: { custom_text: "value" },
           UDF: { custom_text: { fieldID: 2001, value: "value" } },
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("MAC-RQ-730");
@@ -1937,7 +1944,8 @@ describe("QmetryClient tools", () => {
         "https://qmetry.example",
         TEST_PROJECT_KEY,
         expect.objectContaining(args),
-        { udfLayout: layout },
+        // The integration gate's getinfo response rides along in the same context.
+        { udfLayout: layout, projectInfo: {} },
       );
     });
 
@@ -1952,7 +1960,10 @@ describe("QmetryClient tools", () => {
         issuePriority: 2,
       });
 
-      expect((issues.createIssue as any).mock.calls[0]).toHaveLength(4);
+      // Only the integration gate's project info is passed — no layout.
+      expect((issues.createIssue as any).mock.calls[0][4]).toEqual({
+        projectInfo: {},
+      });
     });
 
     it("does not pass the layout to other handlers that share the date preflight", async () => {
@@ -1962,7 +1973,10 @@ describe("QmetryClient tools", () => {
 
       await getHandler("Update Issue")({ DefectId: 5, summary: "y" });
 
-      expect((issues.updateIssue as any).mock.calls[0]).toHaveLength(4);
+      // Update Issue gets the gate's project info, but never the layout.
+      expect((issues.updateIssue as any).mock.calls[0][4]).toEqual({
+        projectInfo: {},
+      });
     });
   });
 
@@ -2781,6 +2795,7 @@ describe("QmetryClient tools", () => {
           issueType: 2231983,
           issuePriority: 2231988,
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("IS-001");
@@ -2816,6 +2831,7 @@ describe("QmetryClient tools", () => {
           affectedRelease: [111840],
           tcRunID: 567890,
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("IS-002");
@@ -2843,6 +2859,7 @@ describe("QmetryClient tools", () => {
           DefectId: 118150,
           summary: "Updated summary",
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("Updated summary");
@@ -2871,6 +2888,7 @@ describe("QmetryClient tools", () => {
           issuePriority: 189340,
           issueType: 189337,
         }),
+        expect.objectContaining({}),
       );
 
       expect(result.content[0].text).toContain("189340");
@@ -3116,6 +3134,181 @@ describe("QmetryClient tools", () => {
       ).rejects.toThrow("Test case not found");
 
       consoleSpy.mockRestore();
+    });
+  });
+
+  describe("Integration gate (internal issues and requirements only)", () => {
+    const jiraIntegrated = { isExtTrackerConfigured: true, extTrackerType: 1 };
+
+    it.each([
+      ["Update Issue", { DefectId: 118150, summary: "x" }],
+      [
+        "Create Defect or Issue",
+        { issueType: 1, issuePriority: 2, summary: "Login Issue" },
+      ],
+    ])("'%s' is refused for an integrated Issue module with one getinfo call and no write", async (title, args) => {
+      (project.getProjectInfo as any).mockResolvedValueOnce(jiraIntegrated);
+
+      await expect(getHandler(title)(args)).rejects.toThrow(
+        "INTEGRATION.MODULE_SYNCED",
+      );
+
+      expect(project.getProjectInfo).toHaveBeenCalledTimes(1);
+      expect(udf.fetchUdfLayout).not.toHaveBeenCalled();
+      expect(issues.updateIssue).not.toHaveBeenCalled();
+      expect(issues.createIssue).not.toHaveBeenCalled();
+    });
+
+    it("refuses Update Requirement when the Requirement module is synced", async () => {
+      (project.getProjectInfo as any).mockResolvedValueOnce({
+        ...jiraIntegrated,
+        isRQConfigured: true,
+      });
+
+      await expect(
+        getHandler("Update Requirement")({ rqId: 1, rqVersionId: 2 }),
+      ).rejects.toThrow("Requirements must be updated in Jira");
+      expect(requirement.updateRequirement).not.toHaveBeenCalled();
+    });
+
+    it("allows Update Requirement when only issues are integrated, fetching getinfo once and passing it on", async () => {
+      const info = { ...jiraIntegrated, isRQConfigured: false };
+      (project.getProjectInfo as any).mockResolvedValueOnce(info);
+      (udf.fetchUdfLayout as any).mockResolvedValueOnce({
+        fields: [],
+        systemFields: [],
+      });
+      (requirement.updateRequirement as any).mockResolvedValueOnce({ id: 1 });
+
+      await getHandler("Update Requirement")({
+        rqId: 1,
+        rqVersionId: 2,
+        name: "Renamed",
+      });
+
+      expect(project.getProjectInfo).toHaveBeenCalledTimes(1);
+      expect(requirement.updateRequirement).toHaveBeenCalledWith(
+        "fake-token",
+        "https://qmetry.example",
+        TEST_PROJECT_KEY,
+        expect.objectContaining({ rqId: 1, name: "Renamed" }),
+        { projectInfo: info },
+      );
+    });
+
+    it("leaves the check to the domain client when the early getinfo fails", async () => {
+      (project.getProjectInfo as any).mockRejectedValue(new Error("down"));
+      (issues.updateIssue as any).mockResolvedValueOnce({ success: true });
+
+      await getHandler("Update Issue")({ DefectId: 5, summary: "x" });
+
+      expect(issues.updateIssue).toHaveBeenCalledWith(
+        "fake-token",
+        "https://qmetry.example",
+        TEST_PROJECT_KEY,
+        expect.objectContaining({ DefectId: 5 }),
+        { projectInfo: undefined },
+      );
+      (project.getProjectInfo as any).mockReset();
+    });
+  });
+
+  describe("Update tools: mandatory fields", () => {
+    const layout = {
+      systemFields: [
+        {
+          name: "priority",
+          label: "Priority",
+          fieldTypeName: "LOOKUPLIST",
+          isMandatory: true,
+        },
+      ],
+      fields: [
+        {
+          name: "severity",
+          label: "Severity",
+          fieldTypeName: "LOOKUPLIST",
+          isMandatory: true,
+        },
+        {
+          name: "notes",
+          label: "Notes",
+          fieldTypeName: "STRING",
+          isMandatory: false,
+        },
+      ],
+      defaultValues: { notes: "default note", priority: 10 },
+    };
+
+    beforeEach(() => {
+      (project.getProjectInfo as any).mockResolvedValue({});
+    });
+
+    it.each([
+      [
+        "Update Test Case",
+        { tcID: 1, tcVersionID: 2, udfFields: { severity: "" } },
+        testcase.updateTestCase,
+      ],
+      [
+        "Update Test Suite",
+        {
+          id: 1,
+          entityKey: "MAC-TS-1",
+          TsFolderID: 9,
+          UDF: { severity: { fieldID: 3, value: null } },
+        },
+        testsuite.updateTestSuite,
+      ],
+      ["Update Issue", { DefectId: 1, priority: null }, issues.updateIssue],
+      [
+        "Update Requirement",
+        { rqId: 1, rqVersionId: 2, udfFields: { severity: [] } },
+        requirement.updateRequirement,
+      ],
+    ])("'%s' refuses to send a mandatory field empty and asks for it", async (title, args, api) => {
+      (udf.fetchUdfLayout as any).mockResolvedValueOnce(layout);
+
+      const result = await getHandler(title)(args);
+
+      expect(result.isError).toBe(true);
+      const body = JSON.parse(result.content[0].text);
+      expect(body.code).toBe("PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE");
+      expect(body.message).toContain("mandatory");
+      expect(body.message).toContain("cannot be updated without it");
+      expect(api).not.toHaveBeenCalled();
+    });
+
+    it("sends only the requested fields: no defaults, mandatory fields left out keep their value", async () => {
+      (udf.fetchUdfLayout as any).mockResolvedValueOnce(layout);
+      (testcase.updateTestCase as any).mockResolvedValueOnce({ id: 1 });
+
+      const result = await getHandler("Update Test Case")({
+        tcID: 1,
+        tcVersionID: 2,
+        name: "Renamed",
+      });
+
+      expect(result.isError).toBeUndefined();
+      const sent = (testcase.updateTestCase as any).mock.calls[0][3];
+      expect(sent).toMatchObject({ tcID: 1, tcVersionID: 2, name: "Renamed" });
+      expect(sent).not.toHaveProperty("priority");
+      expect(sent).not.toHaveProperty("notes");
+      expect(sent.udfFields ?? {}).not.toHaveProperty("notes");
+    });
+
+    it("still sends the update when the layout fetch fails", async () => {
+      (udf.fetchUdfLayout as any).mockRejectedValueOnce(new Error("down"));
+      (testsuite.updateTestSuite as any).mockResolvedValueOnce({ id: 1 });
+
+      await getHandler("Update Test Suite")({
+        id: 1,
+        entityKey: "MAC-TS-1",
+        TsFolderID: 9,
+        name: "x",
+      });
+
+      expect(testsuite.updateTestSuite).toHaveBeenCalled();
     });
   });
 });

@@ -13,6 +13,12 @@ import {
   TestSuitesForTestCaseArgsSchema,
   UpdateTestSuiteArgsSchema,
 } from "../../types/common";
+import {
+  DATE_FIELD_HINTS,
+  namedFieldHints,
+  udfUpdateHints,
+  updateMandatoryFieldHints,
+} from "./shared-hints";
 import type { QMetryToolParams } from "./types";
 
 export const TESTSUITE_TOOLS: QMetryToolParams[] = [
@@ -98,100 +104,69 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     title: "Update Test Suite",
     toolset: "Test Suites",
     summary:
-      "Update an existing QMetry test suite by id(testsuite numeric id), with auto-resolution from entityKey.",
+      "Update an existing QMetry test suite's name, description, owner, state or custom fields by its numeric id and entityKey. " +
+      "TsFolderID is filled in automatically. Use 'Create Test Suite' for a new suite.",
     handler: QMetryToolsHandlers.UPDATE_TEST_SUITE,
     inputSchema: UpdateTestSuiteArgsSchema,
     purpose:
-      "REQUIRED WORKFLOW: Before calling this tool, call 'Fetch UDF Layout' (entityType='TS', pageName='DETAIL') to discover mandatory fields, default values, and valid list option IDs. " +
-      "Skipping this causes missing or incorrect UDF values in updated records. " +
-      "Update a QMetry test suite's metadata, description, or other fields. " +
-      "Requires id(testsuite numeric id),  which can be auto-resolved from the test suite entityKey using the test suite list tools. " +
-      "Supports updating name, description, owner, state, and more. Only fields provided will be updated.",
+      "Update a QMetry test suite's metadata or custom fields. Only fields provided are changed.",
     useCases: [
-      "Update test suite summary (name)",
-      "Change owner, or state of a test suite",
-      "Bulk update using entityKey auto-resolution",
-      "Modify test suite description",
+      "Rename a test suite or change its description",
+      "Change the owner or state of a test suite",
+      "Update custom field (UDF) values on a test suite",
     ],
     examples: [
       {
-        description: "Update test suite summary (updated name)",
+        description: "Rename a test suite",
         parameters: {
           projectKey: "MAC",
           id: 1505898,
-          entityKey: "VT-TS-7",
-          TsFolderID: 1644087,
+          entityKey: "MAC-TS-7",
           name: "MAC Test11",
         },
         expectedOutput:
-          "Test suite summary updated. Only 'name' field changed. Field IDs auto-resolved from project info. id(test suite numeric id) resolved from entityKey. TsFolderID auto-resolved. from the project info. info on rootFolders.TS.id.",
+          "Test suite renamed; TsFolderID filled in from project info (rootFolders.TS.id).",
       },
       {
-        description: "Update state to Open and owner of the test suite",
+        description: "Change state to Open and owner",
         parameters: {
           projectKey: "MAC",
           id: 1505898,
-          entityKey: "VT-TS-7",
-          TsFolderID: 1644087,
+          entityKey: "MAC-TS-7",
           testSuiteState: 505036,
           testsuiteOwner: 6963,
         },
         expectedOutput:
-          "State and owner updated. Example uses: testSuiteState=505036 (Open from customListObjs.testSuiteState[index].id), testsuiteOwner=6963 (umang.savaliya from customListObjs.owner[index].id). Field IDs auto-resolved from project info. id(test suite numeric id) resolved from entityKey. TsFolderID auto-resolved from the project info rootFolders.TS.id.",
+          "State and owner updated (IDs from customListObjs.testSuiteState and customListObjs.owner).",
       },
       {
-        description: "Update only description of the test suite",
+        description: "Update only the description, with an explicit folder ID",
         parameters: {
           projectKey: "MAC",
           id: 1505898,
-          entityKey: "VT-TS-7",
+          entityKey: "MAC-TS-7",
           TsFolderID: 1644087,
           description: "Updated description for the test suite.",
         },
-        expectedOutput:
-          "description updated only. Field IDs auto-resolved from project info. id(test suite numeric id) resolved from entityKey. TsFolderID auto-resolved. from the project info. info on rootFolders.TS.id.",
+        expectedOutput: "Description updated; nothing else changed.",
       },
     ],
     hints: [
-      "=== DEFAULT VALUES — APPLY FOR ANY UNSET FIELD ===",
-      "ALWAYS call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' before updating.",
-      "defaultValues (from Fetch UDF Layout): { fieldName: defaultValueId } — sweep ALL entries.",
-      "  For EACH key in defaultValues: if user did not explicitly provide that field → include it in payload with the default value.",
-      "  This applies to non-mandatory fields too (e.g. testSuiteState). Omitting them = data loss.",
-      "systemFields (from qmSDF.TS): isMandatory=true fields must retain a valid value after update.",
-      "fields/UDF (from qmUDF.TS): isMandatory=true UDF fields must be included if being changed.",
-      "=== END DEFAULT VALUES ===",
-      "",
-      "=== DATE FIELDS ===",
-      "The server converts every DATETIMEPICKER UDF value (udfFields and step UDFs) to the project's date format before sending. Do NOT call 'Fetch QMetry Project Info' just to read the date format.",
-      "Send dates as ISO 'YYYY-MM-DD' (e.g. the user says '25 Dec 2024' -> send '2024-12-25'). ISO is never ambiguous; other forms such as '03/04/2024' are read using the project's day/month order.",
-      "=== END DATE FIELDS ===",
-      "",
-      "If user provides entityKey (e.g., MAC-TS-7), first call Fetch Test Suites with a filter on entityKeyId to resolve the id (test suite numeric id) and TsFolderID from rootFolders.TS.id.",
-      "To get valid values for owner, state, etc., call the 'Admin/Get info Service' API (FETCH_PROJECT_INFO tool) and use the returned customListObjs IDs.",
-      "CRITICAL: For testsuiteOwner mapping - Call API 'Admin/Get info Service', from the response get value from customListObjs.owner[<index>].id. Match the user by customListObjs.owner[<index>].name.",
-      "If the user provides an owner name, fetch project info, find the matching user in customListObjs.owner[index].name, and use its ID in the payload as testsuiteOwner. If the name is not found, skip the testsuiteOwner field (it is not required) and show a user-friendly message: 'Test suite updated without owner, as given owner is not available in the current project.'",
-      "CRITICAL: For testSuiteState mapping - Call API 'Admin/Get info Service', from the response get value from customListObjs.testSuiteState[<index>].id. Match the state by customListObjs.testSuiteState[<index>].name.",
-      "If the user provides a test suite state name, fetch project info, find the matching state in customListObjs.testSuiteState[index].name, and use its ID in the payload as testSuiteState. If the name is not found, skip the testSuiteState field (it is not required) and show a user-friendly message: 'Test suite updated without test suite state, as given state is not available in the current project.'",
-      "If either owner or state is not found in project info, the update for that field will be skipped and a user-friendly message will be shown to the user.",
-      "UDF fields in steps must match your QMetry custom field configuration.",
-      "All IDs (testSuiteState from customListObjs.testSuiteState[index].id, testsuiteOwner from customListObjs.owner[index].id) must be valid for your QMetry instance.",
-      "If a custom field is mandatory, include it in the UDF object.",
-      "",
-      "UDF (User Defined Fields) WORKFLOW FOR UPDATE:",
-      "1. Call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' to get field names, fieldIDs (projectUserFieldID), and list option IDs.",
-      "   IF listOptions[field.listName] is empty after Fetch UDF Layout, the tool already tried a metadata fallback. " +
-        "   If STILL empty, ask the user to provide the option ID from the QMetry UI — do NOT guess numeric IDs.",
-      "2. For LOOKUPLIST fields: pick one ID from listOptions[field.listName][].id.",
-      "3. For MULTILOOKUPLIST fields: pick array of IDs; also pass alias flat key (e.g., fieldNameAlias: 'Option Label').",
-      "4. For CASCADINGLIST fields: pick parent ID + fetch child with 'Fetch Cascade Child Values'. Pass { parent: parentId, child: childId }.",
-      "5. Pass BOTH 'udfFields' (flat root values) AND 'UDF' wrapper (with fieldID) — both required for update.",
-      "   Example: udfFields: { ts_field: 'value' }, UDF: { ts_field: { fieldID: 2001, value: 'value' } }",
-      "6. Mandatory UDF fields (isMandatory=true) MUST be included.",
+      "Both id (numeric test suite ID) and entityKey (e.g. MAC-TS-7) are required. If the user gives only the entityKey, call 'Fetch Test Suites' with a filter on entityKeyId to get the id.",
+      "Leave TsFolderID out unless the user names a folder — the server fills it from project info (rootFolders.TS.id).",
+      ...updateMandatoryFieldHints("TS", "Fetch Test Suite Details"),
+      ...namedFieldHints(
+        "TS",
+        "owner→testsuiteOwner via customListObjs.owner, state→testSuiteState via customListObjs.testSuiteState",
+      ),
+      ...DATE_FIELD_HINTS,
+      ...udfUpdateHints("TS", "ts_field", 2001),
     ],
     outputDescription:
-      "JSON object containing the new test suite ID, summary, and creation metadata.",
+      "JSON object confirming the updated test suite and its changed fields. " +
+      "On a mandatory-field refusal: { success: false, code: 'PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE', missingFields }.",
     readOnly: false,
+    destructive: false,
     idempotent: false,
   },
   {

@@ -23,6 +23,10 @@ import {
 } from "./client/date-utils";
 import { QMETRY_HANDLER_MAP } from "./client/handlers";
 import {
+  assertModuleNotIntegratedSync,
+  INTEGRATION_GATED_HANDLERS,
+} from "./client/integration-gate";
+import {
   applyFirstActiveState,
   applyLayoutDefaults,
 } from "./client/layout-defaults";
@@ -33,7 +37,16 @@ import {
   suggestProjects,
 } from "./client/project";
 import { TOOLS } from "./client/tools/index";
-import { fetchUdfLayout, type UdfLayout } from "./client/udf";
+import {
+  fetchUdfLayout,
+  type QMetryHandlerContext,
+  type UdfLayout,
+} from "./client/udf";
+import {
+  findMandatoryFieldsEmptiedByUpdate,
+  mandatoryFieldsEmptyResult,
+  UPDATE_MANDATORY_GUARD_ENTITIES,
+} from "./client/update-preflight";
 import { QMETRY_DEFAULTS, QMetryToolsHandlers } from "./config/constants";
 
 /**
@@ -358,6 +371,29 @@ export class QmetryClient implements Client {
             });
           };
 
+          // Integration gate for Issue/Requirement create and update: these
+          // tools work on internal (QMetry-native) entities only. Runs first,
+          // so a blocked call costs one getinfo request and nothing else. If
+          // getinfo fails here, the domain client fetches it again and fails
+          // closed, so a write is never sent without the check.
+          const integrationGate = INTEGRATION_GATED_HANDLERS[tool.handler];
+          let gateProjectInfo: Record<string, any> | undefined;
+          if (integrationGate) {
+            try {
+              gateProjectInfo = await loadProjectInfo();
+            } catch {
+              gateProjectInfo = undefined;
+            }
+            if (gateProjectInfo) {
+              assertModuleNotIntegratedSync(
+                gateProjectInfo,
+                integrationGate.module,
+                integrationGate.functionName,
+                integrationGate.action,
+              );
+            }
+          }
+
           // Root folder ID auto-resolution (tcFolderID, rqFolderId, tsFolderID, ...)
           const autoResolveConfig = findAutoResolveConfig(tool.handler);
           if (autoResolveConfig && !a[autoResolveConfig.folderIdField]) {
@@ -660,6 +696,29 @@ export class QmetryClient implements Client {
                 },
               );
               preflightLayout = dateLayout;
+
+              // Update tools: an update only changes the fields it sends, so
+              // defaults are never filled in. But a mandatory field must not
+              // be sent empty — refuse and ask the user for its value.
+              const guard = UPDATE_MANDATORY_GUARD_ENTITIES[tool.handler];
+              if (guard) {
+                const emptied = findMandatoryFieldsEmptiedByUpdate(
+                  a,
+                  dateLayout,
+                );
+                if (emptied.length > 0) {
+                  return textResult(
+                    JSON.stringify(
+                      mandatoryFieldsEmptyResult(guard.label, emptied),
+                      null,
+                      2,
+                    ),
+                    true,
+                    reportedProject(),
+                  );
+                }
+              }
+
               const targetDateFormat =
                 resolveProjectDateFormat(dateProjectInfo);
               const datetimePickers =
@@ -710,14 +769,23 @@ export class QmetryClient implements Client {
 
           let result: unknown;
           try {
+            // One optional 5th argument carries what this call already
+            // fetched: the ADD layout for handlers that reuse it, and the
+            // getinfo response for the integration-gated handlers.
+            const handlerContext: QMetryHandlerContext = {
+              ...(preflightLayout && LAYOUT_REUSING_HANDLERS.has(tool.handler)
+                ? { udfLayout: preflightLayout }
+                : {}),
+              ...(integrationGate ? { projectInfo: gateProjectInfo } : {}),
+            };
             result =
-              preflightLayout && LAYOUT_REUSING_HANDLERS.has(tool.handler)
+              Object.keys(handlerContext).length > 0
                 ? await handlerFn(
                     this.getToken(),
                     baseUrl,
                     effectiveKey(),
                     cleanArgs,
-                    { udfLayout: preflightLayout },
+                    handlerContext,
                   )
                 : await handlerFn(
                     this.getToken(),
