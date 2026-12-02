@@ -29,20 +29,17 @@ Or add manually — create or edit `.vscode/mcp.json` in your workspace:
 }
 ```
 
-### Cursor
+### Cursor / Grok Build
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=swagger&config=eyJ1cmwiOiJodHRwczovL3N3YWdnZXIubWNwLnNtYXJ0YmVhci5-jb20vbWNwIn0%3D)
+[![Add to Cursor / Grok Build](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=swagger&config=eyJ1cmwiOiJodHRwczovL3N3YWdnZXIubWNwLnNtYXJ0YmVhci5jb20vbWNwIn0%3D)
 
 Or add manually to your `mcp.json` configuration:
 
 ```json
 {
   "mcpServers": {
-    "swagger-mcp": {
-      "transport": {
-        "type": "http",
-        "url": "https://swagger.mcp.smartbear.com/mcp"
-      }
+    "swagger": {
+      "url": "https://swagger.mcp.smartbear.com/mcp"
     }
   }
 }
@@ -52,20 +49,6 @@ Or add manually to your `mcp.json` configuration:
 
 [Add to Claude →](https://claude.ai/customize/connectors/id/ant.dir.gh.smartbear.smartbear-mcp?modal=add-custom-connector&connectorName=Swagger&connectorUrl=https%3A%2F%2Fswagger.mcp.smartbear.com%2Fmcp&q=smartbear)
 
-Or add manually to your `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "smartbear-swagger": {
-      "transport": {
-        "type": "http",
-        "url": "https://swagger.mcp.smartbear.com/mcp"
-      }
-    }
-  }
-}
-```
 
 ### Claude Code
 
