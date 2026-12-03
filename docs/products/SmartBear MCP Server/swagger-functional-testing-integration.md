@@ -111,6 +111,16 @@ All tools listed below are only available through the Local MCP Server. They are
 
 ---
 
+## Environments
+
+### `swagger_list_environments`
+
+- **Purpose:** Lists the environment profiles (for example `Staging` or `Production`) in your Swagger Functional Testing workspace. Use this tool to discover which environments exist, or to find an environment's `id` by its name. Do not use this tool to list tests, Suites, or the variables of an environment. Only available for Swagger Functional Testing (API Hub) accounts.
+- **Returns:** An object with an `environments` array. Each environment includes its `id` and `name`. Deleted environments are not returned. When no environments exist, the `environments` array is empty (`{ "environments": [] }`).
+- **Use case:** Discover the environment profiles of your workspace.
+
+---
+
 ## Additional Notes
 
 - The `SWAGGER_FUNCTIONAL_TESTING_API_TOKEN` environment variable is required to authenticate with the Swagger Functional Testing API.

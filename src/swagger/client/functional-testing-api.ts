@@ -10,6 +10,7 @@ import type {
   GetFunctionalTestHistoryParams,
   GetFunctionalTestingExecutionTestParams,
   GetFunctionalTestingSuiteExecutionParams,
+  ListEnvironmentsResponse,
   ListFunctionalTestingSuiteExecutionsParams,
   ListSuiteExecutionsResponse,
   ListSuitesApiResponse,
@@ -287,6 +288,31 @@ export class FunctionalTestingAPI {
         slug: suiteId,
         created,
       })),
+    };
+  }
+
+  async listEnvironments(): Promise<ListEnvironmentsResponse> {
+    const response = await this.ftFetch(
+      `environments`,
+      {
+        method: "GET",
+        headers: this.getFtHeaders(),
+      },
+      handleStatus(
+        new Map([
+          [
+            400,
+            "Environment profiles are only available for Swagger Functional Testing (API Hub) accounts. " +
+              "The account linked to this API token does not belong to an API Hub organization.",
+          ],
+        ]),
+        errorMessageFor("list Functional Testing environment profiles"),
+      ),
+    );
+
+    const data: ListEnvironmentsResponse = await response.json();
+    return {
+      environments: data.environments.map(({ id, name }) => ({ id, name })),
     };
   }
 
