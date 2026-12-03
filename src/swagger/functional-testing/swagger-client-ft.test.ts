@@ -123,6 +123,7 @@ describe("SwaggerClient — Functional Testing integration", () => {
       );
       expect(registeredTitles).not.toContain("List Tests");
       expect(registeredTitles).not.toContain("List Suites");
+      expect(registeredTitles).not.toContain("List Environments");
     });
 
     it("should register FT tools when FT token is configured", async () => {
@@ -140,6 +141,7 @@ describe("SwaggerClient — Functional Testing integration", () => {
       expect(registeredTitles).toContain("Create Test");
       expect(registeredTitles).toContain("List Tests");
       expect(registeredTitles).toContain("List Suites");
+      expect(registeredTitles).toContain("List Environments");
     });
 
     it("should not affect existing Swagger tools when FT token is absent", async () => {
@@ -346,6 +348,39 @@ describe("SwaggerClient — Functional Testing integration", () => {
       await client.configure({} as any, { api_key: "swagger-key" });
 
       await expect(client.listFunctionalTestingSuites()).rejects.toThrow(
+        "Functional Testing API not configured",
+      );
+    });
+  });
+
+  describe("listFunctionalTestingEnvironments", () => {
+    it("should call api.reflect.run and return results", async () => {
+      const environmentsMock = { environments: [{ id: 12, name: "Staging" }] };
+      fetchMock.mockResponseOnce(JSON.stringify(environmentsMock));
+
+      await client.configure({} as any, {
+        api_key: "swagger-key",
+        functional_testing_api_token: "ft-token",
+      });
+
+      const result = await requestContextStorage.run({ headers: {} }, () =>
+        client.listFunctionalTestingEnvironments(),
+      );
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.reflect.run/v1/environments",
+        expect.objectContaining({
+          method: "GET",
+          headers: expect.objectContaining({ "X-API-KEY": "ft-token" }),
+        }),
+      );
+      expect(result).toEqual(environmentsMock);
+    });
+
+    it("should throw when FT API is not configured", async () => {
+      await client.configure({} as any, { api_key: "swagger-key" });
+
+      await expect(client.listFunctionalTestingEnvironments()).rejects.toThrow(
         "Functional Testing API not configured",
       );
     });
