@@ -4,7 +4,7 @@ import type {
   ToolAnnotations,
 } from "@modelcontextprotocol/server";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
-import { ZodObject, z } from "zod";
+import { z } from "zod";
 import Bugsnag, { type BugsnagEvent } from "../common/bugsnag";
 import {
   type AnalyticsSession,
@@ -43,12 +43,6 @@ import {
 } from "./request-context";
 import { ToolError } from "./tools";
 import type { Client, ClientInfo, ToolParams } from "./types";
-import {
-  getDefaultValue,
-  getReadableTypeName,
-  getTypeDescription,
-  isOptionalType,
-} from "./zod-utils";
 
 /**
  * Cache hints for the cacheable modern-era (2026-07-28) result envelopes.
@@ -612,40 +606,13 @@ export class SmartBearMcpServer extends McpServer {
   }
 
   private getDescription(params: ToolParams): string {
-    const {
-      summary,
-      toolset,
-      useCases,
-      examples,
-      inputSchema,
-      hints,
-      outputDescription,
-    } = params;
+    const { summary, toolset, useCases, examples, hints, outputDescription } =
+      params;
 
     let description = summary;
 
     if (toolset) {
       description += `\n\n**Toolset:** ${toolset}`;
-    }
-
-    if (inputSchema && inputSchema instanceof ZodObject) {
-      let parameters = Object.keys(inputSchema.shape)
-        .map((key) => {
-          const field = inputSchema.shape[key];
-          const description = getTypeDescription(field);
-          const defaultValue = getDefaultValue(field);
-          return (
-            `- ${key} (${getReadableTypeName(field)})` +
-            `${isOptionalType(field) ? "" : " *required*"}` +
-            `${description ? `: ${description}` : ""}` +
-            `${defaultValue !== null ? ` (default: ${JSON.stringify(defaultValue)})` : ""}`
-          );
-        })
-        .join("\n");
-      if (parameters.length === 0) {
-        parameters = "None";
-      }
-      description += `\n\n**Parameters:**\n${parameters}`;
     }
 
     if (outputDescription) {
