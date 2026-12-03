@@ -271,11 +271,7 @@ describe("SmartBearMcpServer", () => {
       const registerToolParams = superRegisterToolMock.mock.calls[0];
       expect(registerToolParams[0]).toBe("test_product_test_tool");
       expect(registerToolParams[1].title).toBe("Test Product: Test Tool");
-      expect(registerToolParams[1].description).toBe(
-        "A test tool\n\n" +
-          "**Parameters:**\n" +
-          "- p1 (string) *required*: The input for the tool",
-      );
+      expect(registerToolParams[1].description).toBe("A test tool");
       expect(registerToolParams[1].inputSchema.shape.p1.toString()).toBe(
         z.string().describe("The input for the tool").toString(),
       );
@@ -383,16 +379,6 @@ describe("SmartBearMcpServer", () => {
       expect(registerToolParams[1].title).toBe("Test Product: Test Tool");
       expect(registerToolParams[1].description).toBe(
         "A test tool\n\n" +
-          "**Parameters:**\n" +
-          "- p1 (string) *required*: The input for the tool\n" +
-          "- p2 (number): The optional numeric input for the tool\n" +
-          "- p3 (boolean) *required*\n" +
-          "- p4 (array) *required*\n" +
-          "- p5 (object) *required*\n" +
-          "- p6 (enum) *required*\n" +
-          "- p7 (literal) *required*\n" +
-          "- p8 (union) *required*\n" +
-          "- p9 (any) *required*\n\n" +
           "**Output Description:** The output description\n\n" +
           "**Use Cases:** 1. Testing 2. Development\n\n" +
           "**Examples:**\n" +
@@ -675,14 +661,9 @@ describe("SmartBearMcpServer", () => {
       expect(registerToolParams[0]).toBe("test_product_search_values");
       expect(registerToolParams[1].title).toBe("Test Product: Search values");
 
-      // Description should list parameters derived from inputSchema
+      // Description is the summary only; parameter details stay on inputSchema
       expect(registerToolParams[1].description).toBe(
-        "Tool using input and output schemas\n\n" +
-          "**Parameters:**\n" +
-          "- p1 (string) *required*: param-required-string\n" +
-          "- p2 (number): param-optional-number\n" +
-          "- p3 (number): param-defaulted-number (default: 1)\n" +
-          "- p4 (boolean): param-defaulted-bool-described-after (default: false)",
+        "Tool using input and output schemas",
       );
 
       expect(Object.keys(registerToolParams[1].inputSchema.shape).length).toBe(
