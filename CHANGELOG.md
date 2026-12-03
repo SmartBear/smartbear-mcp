@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [Swagger] Fixed the "Add to Cursor" install link in the Swagger Remote MCP Server docs. The encoded configuration had a corrupted character, so newer Cursor versions rejected it with "Invalid server configuration provided: Not valid JSON". The manual Cursor configuration now starts with `url` instead of a nested `transport` object, which Cursor does not recognise.
 - [Common] Docker release image now upgrades all Alpine packages and no longer includes the npm CLI, resolving CVE-2026-4738 (zlib) and the CVEs in npm's bundled dependencies.
 
 ## [0.45.0] - 2026-11-24
