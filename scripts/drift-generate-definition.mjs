@@ -4,7 +4,8 @@
  *  - src/pactflow/drift/pactflow.mcp.yaml: the MCP definition (SmartBear Studio format) of
  *    the PactFlow tools and prompt, the contract the Drift MCP plugin verifies
  *    the server against;
- *  - src/pactflow/drift/pactflow.tools.testcases.yaml: one tool call per tool, with
+ *  - src/pactflow/drift/tools/<toolset>.testcases.yaml: one file per toolset (domain)
+ *    with one tool call per tool, with
  *    arguments built from its input schema, for every tool that the
  *    hand-written src/pactflow/drift/pactflow.testcases.yaml does not already call.
  *
@@ -13,7 +14,13 @@
  *   npm run build && npm run drift:generate
  */
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { startMock } from "../src/pactflow/drift/mock-pactflow.mjs";
@@ -25,12 +32,18 @@ const output = fileURLToPath(
 const curatedFile = fileURLToPath(
   new URL("../src/pactflow/drift/pactflow.testcases.yaml", import.meta.url),
 );
-const generatedFile = fileURLToPath(
-  new URL(
-    "../src/pactflow/drift/pactflow.tools.testcases.yaml",
-    import.meta.url,
-  ),
+const generatedDir = fileURLToPath(
+  new URL("../src/pactflow/drift/tools/", import.meta.url),
 );
+
+/** The toolset a tool belongs to, from the "**Toolset:** X" line in its description. */
+const toolsetOf = (tool) =>
+  /\*\*Toolset:\*\*\s*(.+)/.exec(tool.description ?? "")?.[1].trim() ?? "Other";
+const slug = (name) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 const fixturesFile = fileURLToPath(
   new URL(
@@ -346,7 +359,7 @@ try {
       .filter((target) => target.startsWith("pactflow:tool/"))
       .map((target) => target.slice("pactflow:tool/".length)),
   );
-  const operations = {};
+  const operationsByToolset = {};
   const skipped = [];
   for (const tool of tools.filter((t) => !covered.has(t.name))) {
     const args = sample(tool.inputSchema);
@@ -379,30 +392,42 @@ try {
         skipped.push(`${tool.name} (${key ?? "no request"})`);
       }
     }
-    operations[`${tool.name.replace(/^contract-testing_/, "")}_Success`] = {
+    const toolset = toolsetOf(tool);
+    operationsByToolset[toolset] ??= {};
+    operationsByToolset[toolset][
+      `${tool.name.replace(/^contract-testing_/, "")}_Success`
+    ] = {
       target: `pactflow:tool/${tool.name}`,
       parameters: { arguments: args },
       expected,
     };
   }
   writeFileSync(fixturesFile, `${JSON.stringify(fixtures, null, 2)}\n`);
-  writeFileSync(
-    generatedFile,
-    HEADER +
-      TESTCASE_SCHEMA +
-      yaml.dump(
-        {
-          "drift-testcase-file": "v1",
-          title: "PactFlow MCP tools (generated calls)",
-          sources: [{ name: "pactflow", path: "./pactflow.mcp.yaml" }],
-          plugins: [{ name: "mcp" }, { name: "json" }],
-          operations,
-        },
-        { lineWidth: -1, noRefs: true },
-      ),
-  );
+  mkdirSync(generatedDir, { recursive: true });
+  for (const file of readdirSync(generatedDir)) {
+    if (file.endsWith(".testcases.yaml")) rmSync(generatedDir + file);
+  }
+  let count = 0;
+  for (const [toolset, operations] of Object.entries(operationsByToolset)) {
+    count += Object.keys(operations).length;
+    writeFileSync(
+      `${generatedDir}${slug(toolset)}.testcases.yaml`,
+      HEADER +
+        TESTCASE_SCHEMA +
+        yaml.dump(
+          {
+            "drift-testcase-file": "v1",
+            title: `PactFlow MCP tools: ${toolset} (generated calls)`,
+            sources: [{ name: "pactflow", path: "../pactflow.mcp.yaml" }],
+            plugins: [{ name: "mcp" }, { name: "json" }],
+            operations,
+          },
+          { lineWidth: -1, noRefs: true },
+        ),
+    );
+  }
   console.log(
-    `Wrote ${Object.keys(operations).length} generated tool calls to ${generatedFile}`,
+    `Wrote ${count} generated tool calls in ${Object.keys(operationsByToolset).length} files to ${generatedDir}`,
   );
   console.log(
     `Wrote ${Object.keys(fixtures).length} mock fixtures to ${fixturesFile}`,

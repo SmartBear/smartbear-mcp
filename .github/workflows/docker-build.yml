@@ -51,6 +51,49 @@ jobs:
         run: |
           docker run --rm mcp/smartbear:builder-${{ matrix.arch }} npm run test:run
 
+      # No cache-to here: caching the release stage would let the publish build reuse a stale
+      # `apk upgrade` layer and miss newer Alpine security fixes.
+      - name: Build Docker image to release stage for ${{ matrix.arch }}
+        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f # v7.1.0
+        with:
+          context: .
+          target: release
+          push: false
+          platforms: ${{ matrix.platform }}
+          tags: mcp/smartbear:release-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          load: true
+
+      - name: Smoke test release image on ${{ matrix.arch }}
+        timeout-minutes: 5
+        env:
+          IMAGE: mcp/smartbear:release-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+
+          # npm and npx must not be in the release image
+          docker run --rm --entrypoint sh "$IMAGE" -c '! command -v npm && ! command -v npx'
+
+          # The server must start and answer MCP requests over stdio. The dummy token enables
+          # one client; --network none keeps the check offline.
+          REQUESTS='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"0"}}}
+          {"jsonrpc":"2.0","method":"notifications/initialized"}
+          {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+          OUT="$RUNNER_TEMP/smoke-responses.jsonl"
+          : > "$OUT"
+          # shellcheck disable=SC2094 # the loop reads $OUT on purpose while docker writes it
+          {
+            printf '%s\n' "$REQUESTS"
+            # Keep stdin open until the tools/list reply arrives (at most 60s), then close it so the server exits.
+            for _ in $(seq 60); do
+              jq -es 'any(.[]; .id == 2)' "$OUT" > /dev/null 2>&1 && break
+              sleep 1
+            done
+          } | timeout --kill-after=10 90 docker run --rm -i --network none -e REFLECT_API_TOKEN=dummy "$IMAGE" > "$OUT"
+          jq -es 'any(.[]; .id == 1 and .result.serverInfo.name != null)' "$OUT" > /dev/null
+          jq -es 'any(.[]; .id == 2 and (.result.tools | length) > 0)' "$OUT" > /dev/null
+          echo "Release image smoke test passed"
+
   dockerfile-lint:
     runs-on: ubuntu-latest
 

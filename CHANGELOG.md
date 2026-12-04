@@ -12,9 +12,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [BugSnag] Fixed direct SSRF through the `nextUrl` pagination argument and API `Link` headers: they now only contribute their path and query to the configured API base URL, keeping each pagination request initially on the configured origin. Redirects can still change origin, subject to the endpoint checks below.
 - [BugSnag] Mitigated SSRF through a caller-supplied `endpoint` (the `Bugsnag-Endpoint` header or query parameter) over HTTP: loopback, link-local/cloud metadata, `*.localhost` and Kubernetes-internal host names are refused, including on redirects. The check only looks at the URL as written, so private network addresses and host names that resolve to internal addresses are still allowed. `MCP_ALLOWED_ENDPOINTS` currently does not enforce an allowlist for BugSnag's endpoint configuration or redirect destinations, and does not validate resolved IP addresses; do not rely on it for complete SSRF protection. The operator's own `BUGSNAG_ENDPOINT` and stdio setups are exempt from these endpoint checks.
 
+## [0.46.0] - 2026-12-03
+
+### Added
+
+- [BugSnag] Added `bugsnag_list_project_collaborators` tool to list the people with access to a project. Each collaborator includes `id`, `name`, `email`, `project_role` (their role on this project), `is_admin` (organization admin), `pending_invitation` and `last_request_at`. The optional `collaboratorNameEmailOrId` parameter filters by exact ID or by part of a name or email address, ignoring case. Account security fields (two-factor status, recovery codes, password change dates) are never returned. [#696](https://github.com/SmartBear/smartbear-mcp/pull/696)
+
 ### Changed
 
 - [Swagger] `validate_api` tool description now lists A2A Agent Cards as supported and says that MCP, GraphQL and gRPC definitions are not validated yet, so LLM clients call the tool for A2A.
+- [PactFlow] Split the generated Drift tool test cases into one file per toolset under `src/pactflow/drift/tools/` instead of a single large file. `npm run drift:generate` writes them and `npm run test:drift` runs them all. [#802](https://github.com/SmartBear/smartbear-mcp/pull/802)
+
+### Fixed
+
+- [Swagger] Fixed the "Add to Cursor" install link in the Swagger Remote MCP Server docs. The encoded configuration had a corrupted character, so newer Cursor versions rejected it with "Invalid server configuration provided: Not valid JSON". The manual Cursor configuration now starts with `url` instead of a nested `transport` object, which Cursor does not recognise.
+- [Common] Docker release image now upgrades all Alpine packages and no longer includes the npm CLI, resolving CVE-2026-4738 (zlib) and the CVEs in npm's bundled dependencies.
 
 ## [0.45.0] - 2026-11-24
 
