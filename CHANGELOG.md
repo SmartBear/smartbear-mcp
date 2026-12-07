@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Swagger] `validate_api` tool description now lists A2A Agent Cards as supported and says that MCP, GraphQL and gRPC definitions are not validated yet, so LLM clients call the tool for A2A.
 - [PactFlow] Split the generated Drift tool test cases into one file per toolset under `src/pactflow/drift/tools/` instead of a single large file. `npm run drift:generate` writes them and `npm run test:drift` runs them all. [#802](https://github.com/SmartBear/smartbear-mcp/pull/802)
+- [Common] Tool descriptions no longer append a generated "**Parameters:**" list. Parameter names, types, required flags, descriptions and defaults already come through each tool's inputSchema.
 
 ### Fixed
 
