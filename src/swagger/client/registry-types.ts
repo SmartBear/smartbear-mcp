@@ -166,11 +166,11 @@ export const CreateApiFromPromptParamsSchema = z.object({
       "openapi30x",
       "openapi31x",
       "asyncapi2xx",
-      "asyncapi30x",
+      "asyncapi3xx",
     ])
     .default("openapi30x")
     .describe(
-      "Specification type for the generated API definition. Use: 'openapi20' for OpenAPI 2.0, 'openapi30x' for OpenAPI 3.0.x (default), 'openapi31x' for OpenAPI 3.1.x, 'asyncapi2xx' for AsyncAPI 2.x, 'asyncapi30x' for AsyncAPI 3.0.x",
+      "Specification type for the generated API definition. Use: 'openapi20' for OpenAPI 2.0, 'openapi30x' for OpenAPI 3.0.x (default), 'openapi31x' for OpenAPI 3.1.x, 'asyncapi2xx' for AsyncAPI 2.x, 'asyncapi3xx' for AsyncAPI 3.x",
     ),
   version: nullableString()
     .optional()
