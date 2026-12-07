@@ -232,6 +232,15 @@ export interface ListSuitesApiResponse {
   };
 }
 
+export interface EnvironmentProfile {
+  id: number;
+  name: string;
+}
+
+export interface ListEnvironmentsResponse {
+  environments: EnvironmentProfile[];
+}
+
 export const GetFunctionalTestHistoryParamsSchema = z.object({
   testId: z
     .string()

@@ -23,6 +23,7 @@ import type {
   GetFunctionalTestHistoryParams,
   GetFunctionalTestingExecutionTestParams,
   GetFunctionalTestingSuiteExecutionParams,
+  ListEnvironmentsResponse,
   ListFunctionalTestingSuiteExecutionsParams,
   RunFunctionalTestingSuiteParams,
   RunFunctionalTestingTestParams,
@@ -447,6 +448,10 @@ export class SwaggerClient implements Client {
 
   async listFunctionalTestingSuites(): Promise<unknown> {
     return this.withFunctionalTesting((ftApi) => ftApi.listSuites());
+  }
+
+  async listFunctionalTestingEnvironments(): Promise<ListEnvironmentsResponse> {
+    return this.withFunctionalTesting((ftApi) => ftApi.listEnvironments());
   }
 
   async createFunctionalTestingSuite(

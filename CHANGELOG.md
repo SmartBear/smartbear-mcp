@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Swagger] Added `swagger_list_environments` tool to list the environment profiles of a Swagger Functional Testing workspace. Each environment includes its `id` and `name`. Deleted environments are not returned.
 - [BugSnag] Added `bugsnag_list_project_collaborators` tool to list the people with access to a project. Each collaborator includes `id`, `name`, `email`, `project_role` (their role on this project), `is_admin` (organization admin), `pending_invitation` and `last_request_at`. The optional `collaboratorNameEmailOrId` parameter filters by exact ID or by part of a name or email address, ignoring case. Account security fields (two-factor status, recovery codes, password change dates) are never returned. [#696](https://github.com/SmartBear/smartbear-mcp/pull/696)
 
 ### Changed
