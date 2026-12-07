@@ -165,11 +165,11 @@ export async function fetchWithValidatedRedirects(
       );
     }
 
-    // Match fetch's method rewriting: 303 always becomes GET, and 301/302
-    // turn a POST into a GET; 307/308 preserve method and body.
+    // Match fetch's method rewriting: 303 changes methods other than GET/HEAD
+    // to GET, and 301/302 turn POST into GET; 307/308 preserve method and body.
     const method = (currentInit.method ?? "GET").toUpperCase();
     const toGet =
-      response.status === 303 ||
+      (response.status === 303 && method !== "GET" && method !== "HEAD") ||
       ((response.status === 301 || response.status === 302) &&
         method === "POST");
     currentInit = toGet
