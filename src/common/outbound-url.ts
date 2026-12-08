@@ -27,7 +27,10 @@ export class OutboundUrlError extends Error {
 }
 
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"]);
-const MAX_REDIRECTS = 5;
+// Same limit and redirect statuses as the Fetch standard, so the guard follows
+// exactly the chains native fetch would.
+const MAX_REDIRECTS = 20;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const blockedAddresses = new BlockList();
 // IPv4 — "this" network, private, CGNAT, loopback, link-local (incl. cloud
@@ -314,15 +317,21 @@ export function installOutboundFetchGuard(): void {
     );
     let body = init?.body;
 
-    for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
+    for (let hops = 0; ; hops++) {
       const location = response.headers.get("location");
-      if (response.status < 300 || response.status >= 400 || !location) {
+      if (!REDIRECT_STATUSES.has(response.status) || !location) {
         return response;
+      }
+      if (hops >= MAX_REDIRECTS) {
+        throw new OutboundUrlError(
+          `Too many redirects (more than ${MAX_REDIRECTS})`,
+        );
       }
       const next = new URL(location, url);
       await assertSafeOutboundUrl(next, { resolveDns: true });
 
-      if (new URL(url).origin !== next.origin) {
+      const crossOrigin = new URL(url).origin !== next.origin;
+      if (crossOrigin) {
         for (const name of SENSITIVE_HEADERS) headers.delete(name);
       }
       if (
@@ -344,6 +353,14 @@ export function installOutboundFetchGuard(): void {
         // Cannot replay a streamed / Request body; return the redirect as-is.
         return response;
       }
+      // 307/308 keep the method and body. Request bodies can carry
+      // credentials (e.g. Collaborator's login ticket), so never resend one
+      // to another origin.
+      if (crossOrigin && body !== undefined && body !== null) {
+        throw new OutboundUrlError(
+          "Cross-origin redirects that would resend the request body are not allowed",
+        );
+      }
 
       await response.body?.cancel().catch(() => {});
       url = next.href;
@@ -356,9 +373,6 @@ export function installOutboundFetchGuard(): void {
         redirect: "manual",
       });
     }
-    throw new OutboundUrlError(
-      `Too many redirects (more than ${MAX_REDIRECTS})`,
-    );
   };
 
   Object.defineProperty(guardedFetch, GUARD_MARKER, { value: true });

@@ -128,6 +128,12 @@ export interface Client {
     [key: string]: ZodType;
   }>;
   /**
+   * Additional environment variables, outside the schema-derived names, that
+   * the client reads a base URL from. Their hosts are trusted by the HTTP-mode
+   * SSRF guard like other operator-configured URLs.
+   */
+  operatorUrlEnvVars?: string[];
+  /**
    * Configure the client with the given server and configuration
    */
   configure: (server: SmartBearMcpServer, config: any) => Promise<void>;

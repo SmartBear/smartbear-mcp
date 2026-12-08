@@ -142,6 +142,8 @@ class ClientRegistry {
    *
    * Trusted sources:
    *  - URL config options set via environment variables (e.g. COLLABORATOR_BASE_URL)
+   *  - extra base-URL variables a client declares in `operatorUrlEnvVars`
+   *    (e.g. ZEPHYR_CUSTOM_BASE_URL)
    *  - exact (non-regex) entries in MCP_ALLOWED_ENDPOINTS
    *
    * Regex entries are not trusted: they cannot be reduced to a host, and an
@@ -157,6 +159,12 @@ class ClientRegistry {
       for (const [configKey, zodType] of Object.entries(entry.config.shape)) {
         const value = env[getEnvVarName(entry.configPrefix, configKey)];
         if (value && isUrlConfigType(zodType as ZodType)) {
+          urls.push(value);
+        }
+      }
+      for (const envVar of entry.operatorUrlEnvVars ?? []) {
+        const value = env[envVar];
+        if (value) {
           urls.push(value);
         }
       }

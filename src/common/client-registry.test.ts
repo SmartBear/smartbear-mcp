@@ -760,6 +760,21 @@ describe("ClientRegistry", () => {
       expect(trusted.sort()).toEqual(["10.1.2.3", "broker.internal"]);
     });
 
+    it("trusts extra base-URL env vars a client declares (e.g. ZEPHYR_CUSTOM_BASE_URL)", () => {
+      clientRegistry.register({
+        ...createMockClient(
+          "Zephyr",
+          z.object({ base_url: z.url().optional() }),
+        ),
+        operatorUrlEnvVars: ["ZEPHYR_CUSTOM_BASE_URL"],
+      });
+      expect(
+        clientRegistry.trustOperatorConfiguredEndpoints({
+          ZEPHYR_CUSTOM_BASE_URL: "http://zephyr.corp.local/v2",
+        }),
+      ).toEqual(["zephyr.corp.local"]);
+    });
+
     it("configures a client whose env var base URL is on a private network", async () => {
       mockClient = createMockClient("Onprem", z.object({ base_url: z.url() }));
       clientRegistry.register(mockClient);

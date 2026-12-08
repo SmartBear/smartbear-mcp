@@ -264,6 +264,89 @@ describe("installOutboundFetchGuard", () => {
     );
   });
 
+  it("rejects cross-origin 307/308 redirects that would resend the body", async () => {
+    for (const status of [307, 308]) {
+      innerFetch.mockReset();
+      innerFetch.mockResolvedValue(
+        new Response(null, {
+          status,
+          headers: { location: "https://other.example/login" },
+        }),
+      );
+      await expect(
+        fetch("https://collab.example/services/json/v1", {
+          method: "POST",
+          body: JSON.stringify({ login: "u", ticket: "secret" }),
+        }),
+      ).rejects.toThrow(/resend the request body/);
+      expect(innerFetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("follows same-origin 307 redirects with the body", async () => {
+    innerFetch
+      .mockResolvedValueOnce(
+        new Response(null, { status: 307, headers: { location: "/v2" } }),
+      )
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    const res = await fetch("https://collab.example/v1", {
+      method: "POST",
+      body: "payload",
+    });
+    expect(res.status).toBe(200);
+    const secondInit = innerFetch.mock.calls[1][1] as RequestInit;
+    expect(secondInit.method).toBe("POST");
+    expect(secondInit.body).toBe("payload");
+  });
+
+  it("follows a cross-origin 302 after a POST as a GET without the body", async () => {
+    innerFetch
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://other.example/done" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    const res = await fetch("https://api.example.com/submit", {
+      method: "POST",
+      body: "payload",
+    });
+    expect(res.status).toBe(200);
+    const secondInit = innerFetch.mock.calls[1][1] as RequestInit;
+    expect(secondInit.method).toBe("GET");
+    expect(secondInit.body).toBeUndefined();
+  });
+
+  it.each([
+    300, 304,
+  ])("does not follow a %i response with a Location header", async (status) => {
+    innerFetch.mockResolvedValue(
+      new Response(null, {
+        status,
+        headers: { location: "https://api.example.com/elsewhere" },
+      }),
+    );
+    const res = await fetch("https://api.example.com/");
+    expect(res.status).toBe(status);
+    expect(innerFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a chain of exactly 20 redirects (the Fetch limit)", async () => {
+    for (let i = 0; i < 20; i++) {
+      innerFetch.mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: `https://api.example.com/hop${i + 1}` },
+        }),
+      );
+    }
+    innerFetch.mockResolvedValueOnce(new Response("final", { status: 200 }));
+    const res = await fetch("https://api.example.com/hop0");
+    expect(await res.text()).toBe("final");
+    expect(innerFetch).toHaveBeenCalledTimes(21);
+  });
+
   it("respects an explicit redirect: 'manual' from the caller", async () => {
     innerFetch.mockResolvedValue(
       new Response(null, {
