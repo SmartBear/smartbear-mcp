@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ToolError } from "../../common/tools";
 import {
   BaseAPI,
   ensureFullUrl,
@@ -277,6 +278,12 @@ describe("base.ts", () => {
           "http://10.0.0.5:49000/api/v1",
         ),
       ).toBe("http://10.0.0.5:49000/api/v1/projects/p1/errors?offset=30");
+    });
+
+    it("should reject malformed protocol-relative URLs with a ToolError", () => {
+      expect(() => ensureFullUrl("//[bad", "https://api.bugsnag.com")).toThrow(
+        ToolError,
+      );
     });
 
     it("should reject URLs that cannot be parsed", () => {

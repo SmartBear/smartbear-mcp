@@ -58,15 +58,15 @@ function getTotalCountFromHeader(headers: Headers): number | null {
 // or when configured by IP address).
 export function ensureFullUrl(url: string, basePath: string) {
   let fullUrl: string;
-  if (url.startsWith("//")) {
-    fullUrl = new URL(url, basePath).href; // protocol-relative
-  } else if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
-    fullUrl = url; // absolute
-  } else {
-    fullUrl = `${basePath}${url}`;
-  }
   let parsed: URL;
   try {
+    if (url.startsWith("//")) {
+      fullUrl = new URL(url, basePath).href; // protocol-relative
+    } else if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+      fullUrl = url; // absolute
+    } else {
+      fullUrl = `${basePath}${url}`;
+    }
     parsed = new URL(fullUrl);
   } catch {
     throw new ToolError(

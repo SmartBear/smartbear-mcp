@@ -30,6 +30,7 @@ import {
   buildIntegrationsReport,
   LIST_INTEGRATIONS_TOOL_NAME,
 } from "./list-integrations";
+import { runWithOutboundClientScope } from "./outbound-url";
 import {
   executeElicitationOrPolyfill,
   InputRequiredSignal,
@@ -349,8 +350,10 @@ export class SmartBearMcpServer extends McpServer {
               // Elicitation state (era, MRTR answers) is per invocation, but
               // the getInput callback handed to clients is per registration —
               // the scope bridges the two.
-              const result = await runWithElicitationScope(ctx, () =>
-                cb(args, ctx),
+              // Outbound requests run on behalf of this product, so they may
+              // reach only its own operator-configured private origins.
+              const result = await runWithOutboundClientScope(client.name, () =>
+                runWithElicitationScope(ctx, () => cb(args, ctx)),
               );
               if (result) {
                 this.validateCallbackResult(result, params);
@@ -440,7 +443,9 @@ export class SmartBearMcpServer extends McpServer {
           },
           async (url: any, variables: any, ctx: any) => {
             try {
-              return await cb(url, variables, ctx);
+              return await runWithOutboundClientScope(client.name, () =>
+                cb(url, variables, ctx),
+              );
             } catch (e) {
               Bugsnag.notify(e as unknown as Error, (event: BugsnagEvent) => {
                 event.addMetadata("app", {
@@ -468,7 +473,9 @@ export class SmartBearMcpServer extends McpServer {
           },
           async (args: any, ctx: any) => {
             try {
-              return await cb(args, ctx);
+              return await runWithOutboundClientScope(client.name, () =>
+                cb(args, ctx),
+              );
             } catch (e) {
               Bugsnag.notify(e as unknown as Error, (event: BugsnagEvent) => {
                 event.addMetadata("app", {

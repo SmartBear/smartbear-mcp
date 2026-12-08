@@ -13,6 +13,7 @@ import {
   isBlockedAddress,
   isOutboundGuardEnabled,
   OutboundUrlError,
+  runWithOutboundClientScope,
   trustOutboundOrigin,
 } from "./outbound-url";
 
@@ -34,6 +35,16 @@ describe("isBlockedAddress", () => {
     "::ffff:169.254.169.254",
     "::ffff:a9fe:a9fe",
     "[::1]",
+    // every spelling of IPv6 forms that embed 169.254.169.254 / 127.0.0.1
+    "0:0:0:0:0:ffff:a9fe:a9fe",
+    "0000:0000:0000:0000:0000:ffff:a9fe:a9fe",
+    "0:0:0:0:0:ffff:169.254.169.254",
+    "::ffff:0:a9fe:a9fe",
+    "0:0:0:0:ffff:0:a9fe:a9fe",
+    "::ffff:0:169.254.169.254",
+    "0:0:0:0:0:0:a9fe:a9fe",
+    "::a9fe:a9fe",
+    "0:0:0:0:0:ffff:7f00:1",
   ])("blocks %s", (ip) => {
     expect(isBlockedAddress(ip)).toBe(true);
   });
@@ -42,6 +53,10 @@ describe("isBlockedAddress", () => {
     "8.8.8.8",
     "52.1.2.3",
     "2606:4700:4700::1111",
+    // embeds a public IPv4 address
+    "::ffff:808:808",
+    "0:0:0:0:0:ffff:8.8.8.8",
+    "::ffff:0:808:808",
   ])("allows %s", (ip) => {
     expect(isBlockedAddress(ip)).toBe(false);
   });
@@ -59,6 +74,8 @@ describe("assertSafeOutboundUrl", () => {
     "http://[::1]/",
     "http://[fd00:ec2::254]/",
     "http://2852039166/", // 169.254.169.254 as a decimal integer
+    "http://[::ffff:0:a9fe:a9fe]/", // IPv4-translated 169.254.169.254
+    "http://[0:0:0:0:0:ffff:a9fe:a9fe]/", // expanded IPv4-mapped
     "http://0xa9fea9fe/", // 169.254.169.254 in hex
     "http://foo.localhost/",
   ])("rejects private destination %s", async (url) => {
@@ -471,5 +488,185 @@ describe("trusted (operator-configured) origins", () => {
   it("ignores values that are not http(s) URLs", () => {
     expect(trustOutboundOrigin("not a url")).toBeNull();
     expect(trustOutboundOrigin("file:///etc/passwd")).toBeNull();
+  });
+
+  it("does not echo the raw value when a URL cannot be parsed", async () => {
+    const error = await assertSafeOutboundUrl("http://user:secret@[bad").catch(
+      (e: Error) => e,
+    );
+    expect(error).toBeInstanceOf(OutboundUrlError);
+    expect((error as Error).message).toBe("Invalid URL");
+    const baseError = await assertSafeBaseUrl("http://user:secret@[bad").catch(
+      (e: Error) => e,
+    );
+    expect((baseError as Error).message).not.toContain("secret");
+  });
+
+  it("never trusts invalid base URLs", async () => {
+    expect(trustOutboundOrigin("http://10.0.0.5/api?tenant=1")).toBeNull();
+    expect(trustOutboundOrigin("http://10.0.0.5/api#x")).toBeNull();
+    expect(trustOutboundOrigin("http://user:pw@10.0.0.5/")).toBeNull();
+    await expect(assertSafeOutboundUrl("http://10.0.0.5/api")).rejects.toThrow(
+      OutboundUrlError,
+    );
+  });
+});
+
+describe("per-product trust", () => {
+  const originalFetch = globalThis.fetch;
+  let innerFetch: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    mockLookup.mockReset();
+    mockLookup.mockResolvedValue([{ address: "52.1.2.3", family: 4 }]);
+    trustOutboundOrigin("http://10.0.0.5:8080/", "Collaborator");
+    trustOutboundOrigin("http://10.0.0.9/"); // exact allowlist entry
+    innerFetch = vi.fn();
+    globalThis.fetch = innerFetch as unknown as typeof fetch;
+    installOutboundFetchGuard();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    clearTrustedOutboundOrigins();
+  });
+
+  it("trusts a product's own origin only inside that product's scope", async () => {
+    await expect(
+      runWithOutboundClientScope("Collaborator", () =>
+        assertSafeOutboundUrl("http://10.0.0.5:8080/api"),
+      ),
+    ).resolves.toBeInstanceOf(URL);
+    await expect(
+      runWithOutboundClientScope("BugSnag", () =>
+        assertSafeOutboundUrl("http://10.0.0.5:8080/api"),
+      ),
+    ).rejects.toThrow(OutboundUrlError);
+  });
+
+  it("trusts exact allowlist entries for every product", async () => {
+    await expect(
+      runWithOutboundClientScope("BugSnag", () =>
+        assertSafeOutboundUrl("http://10.0.0.9/api"),
+      ),
+    ).resolves.toBeInstanceOf(URL);
+  });
+
+  it("honours the trust mode", async () => {
+    await expect(
+      assertSafeOutboundUrl("http://10.0.0.9/", { trust: "none" }),
+    ).rejects.toThrow(OutboundUrlError);
+    await expect(
+      runWithOutboundClientScope("Collaborator", () =>
+        assertSafeOutboundUrl("http://10.0.0.5:8080/", { trust: "allowlist" }),
+      ),
+    ).rejects.toThrow(OutboundUrlError);
+  });
+
+  it("blocks fetches to another product's private origin", async () => {
+    await expect(
+      runWithOutboundClientScope("Contract Testing", () =>
+        fetch("http://10.0.0.5:8080/openapi.json"),
+      ),
+    ).rejects.toThrow(OutboundUrlError);
+    expect(innerFetch).not.toHaveBeenCalled();
+  });
+
+  it("does not let a public host redirect into a trusted private origin", async () => {
+    innerFetch.mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://10.0.0.5:8080/admin" },
+      }),
+    );
+    await expect(
+      runWithOutboundClientScope("Collaborator", () =>
+        fetch("https://public.example/"),
+      ),
+    ).rejects.toThrow(OutboundUrlError);
+    expect(innerFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows redirects within a product's own trusted origin", async () => {
+    innerFetch
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "/login" } }),
+      )
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    const res = await runWithOutboundClientScope("Collaborator", () =>
+      fetch("http://10.0.0.5:8080/"),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("does not let a public host redirect into an exact allowlist entry", async () => {
+    innerFetch.mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://10.0.0.9/done" },
+      }),
+    );
+    await expect(fetch("https://public.example/")).rejects.toThrow(
+      OutboundUrlError,
+    );
+    expect(innerFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let a public hop in the middle of a chain redirect into a trusted origin", async () => {
+    innerFetch
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://public.example/bounce" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: "http://10.0.0.5:8080/admin" },
+        }),
+      );
+    await expect(
+      runWithOutboundClientScope("Collaborator", () =>
+        fetch("http://10.0.0.5:8080/start"),
+      ),
+    ).rejects.toThrow(OutboundUrlError);
+    expect(innerFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let an allowlisted public origin redirect into a product's private origin", async () => {
+    trustOutboundOrigin("https://allowed-public.example/");
+    innerFetch.mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://10.0.0.5:8080/admin" },
+      }),
+    );
+    await expect(
+      runWithOutboundClientScope("Collaborator", () =>
+        fetch("https://allowed-public.example/"),
+      ),
+    ).rejects.toThrow(OutboundUrlError);
+    expect(innerFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets an allowlist entry redirect to another allowlist entry", async () => {
+    trustOutboundOrigin("http://10.0.0.10/");
+    innerFetch
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: "http://10.0.0.10/next" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    const res = await fetch("http://10.0.0.9/start");
+    expect(res.status).toBe(200);
+  });
+
+  it("still allows direct requests to an exact allowlist entry", async () => {
+    innerFetch.mockResolvedValue(new Response("ok", { status: 200 }));
+    const res = await fetch("http://10.0.0.9/api");
+    expect(res.status).toBe(200);
   });
 });
