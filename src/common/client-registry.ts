@@ -3,7 +3,9 @@ import { getEnvVarName } from "./config-names";
 import {
   assertSafeBaseUrl,
   isOutboundGuardEnabled,
-  trustOutboundHost,
+  isTrustedOrigin,
+  OutboundUrlError,
+  trustOutboundOrigin,
 } from "./outbound-url";
 import type { SmartBearMcpServer } from "./server";
 import type { Client } from "./types";
@@ -146,10 +148,11 @@ class ClientRegistry {
    *    (e.g. ZEPHYR_CUSTOM_BASE_URL)
    *  - exact (non-regex) entries in MCP_ALLOWED_ENDPOINTS
    *
-   * Regex entries are not trusted: they cannot be reduced to a host, and an
+   * Trust is scoped to each URL's exact origin (scheme, host and port).
+   * Regex entries are not trusted: they cannot be reduced to an origin, and an
    * unanchored pattern could match an attacker-chosen URL.
    *
-   * @returns The hostnames now trusted
+   * @returns The origins now trusted
    */
   trustOperatorConfiguredEndpoints(
     env: NodeJS.ProcessEnv = process.env,
@@ -177,12 +180,29 @@ class ClientRegistry {
     }
     const trusted = new Set<string>();
     for (const url of urls) {
-      const host = trustOutboundHost(url);
-      if (host) {
-        trusted.add(host);
+      const origin = trustOutboundOrigin(url);
+      if (origin) {
+        trusted.add(origin);
       }
     }
     return [...trusted];
+  }
+
+  /**
+   * Whether a URL config value was approved by the operator rather than chosen
+   * by the caller: it is the operator's own value, it matched an
+   * MCP_ALLOWED_ENDPOINTS entry (validated earlier), or it is on an origin the
+   * operator configured.
+   */
+  private isOperatorApprovedUrl(
+    value: string,
+    envValue: string | undefined,
+  ): boolean {
+    return (
+      value === envValue ||
+      Boolean(process.env.MCP_ALLOWED_ENDPOINTS) ||
+      isTrustedOrigin(value)
+    );
   }
 
   /**
@@ -215,17 +235,27 @@ class ClientRegistry {
     entryLoop: for (const entry of this.getAll()) {
       const client = cloneClient(entry);
       const config: Record<string, string> = {};
+      const guarded = isOutboundGuardEnabled();
+      const callerUrlKeys: string[] = [];
+      let usesOperatorValues = false;
       for (const configKey of Object.keys(client.config.shape)) {
         const value = getConfigValue(client, configKey);
         if (value !== null) {
+          const zodType = client.config.shape[configKey];
           // validate if a config option is an Allowed Endpoint URL
-          this.validateAllowedEndpoint(client.config.shape[configKey], value);
-          // reject URLs targeting private/internal networks (SSRF protection)
-          if (
-            isOutboundGuardEnabled() &&
-            isUrlConfigType(client.config.shape[configKey])
-          ) {
-            await assertSafeBaseUrl(value, { resolveDns: true });
+          this.validateAllowedEndpoint(zodType, value);
+          if (guarded) {
+            const envValue =
+              process.env[getEnvVarName(client.configPrefix, configKey)];
+            if (isUrlConfigType(zodType)) {
+              // reject URLs targeting private/internal networks (SSRF protection)
+              await assertSafeBaseUrl(value, { resolveDns: true });
+              if (!this.isOperatorApprovedUrl(value, envValue)) {
+                callerUrlKeys.push(configKey);
+              }
+            } else if (envValue && value === envValue) {
+              usesOperatorValues = true;
+            }
           }
           config[configKey] = value;
         } else if (
@@ -234,6 +264,14 @@ class ClientRegistry {
         ) {
           continue entryLoop; // Skip configuring this client - missing required config
         }
+      }
+      // A caller-chosen URL combined with the operator's own configuration
+      // (e.g. BUGSNAG_AUTH_TOKEN from the environment) would send the
+      // operator's credentials to the caller's host.
+      if (callerUrlKeys.length > 0 && usesOperatorValues) {
+        throw new OutboundUrlError(
+          `${client.name}: ${callerUrlKeys.join(", ")} cannot be overridden by the request while the server uses its own configured credentials. Add the URL to MCP_ALLOWED_ENDPOINTS to allow it.`,
+        );
       }
       await client.configure(server, config);
       if (client.isConfigured()) {

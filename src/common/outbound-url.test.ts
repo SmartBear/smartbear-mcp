@@ -9,12 +9,12 @@ import {
   assertSafeBaseUrl,
   assertSafeOutboundUrl,
   assertSameOrigin,
-  clearTrustedOutboundHosts,
+  clearTrustedOutboundOrigins,
   installOutboundFetchGuard,
   isBlockedAddress,
   isOutboundGuardEnabled,
   OutboundUrlError,
-  trustOutboundHost,
+  trustOutboundOrigin,
 } from "./outbound-url";
 
 const mockLookup = vi.mocked(lookup) as unknown as ReturnType<typeof vi.fn>;
@@ -359,17 +359,19 @@ describe("installOutboundFetchGuard", () => {
   });
 });
 
-describe("trusted (operator-configured) hosts", () => {
+describe("trusted (operator-configured) origins", () => {
   beforeEach(() => {
     mockLookup.mockReset();
   });
 
   afterEach(() => {
-    clearTrustedOutboundHosts();
+    clearTrustedOutboundOrigins();
   });
 
   it("allows a trusted private IP literal", async () => {
-    expect(trustOutboundHost("http://10.0.0.5:8080/")).toBe("10.0.0.5");
+    expect(trustOutboundOrigin("http://10.0.0.5:8080/")).toBe(
+      "http://10.0.0.5:8080",
+    );
     await expect(
       assertSafeOutboundUrl("http://10.0.0.5:8080/api", { resolveDns: true }),
     ).resolves.toBeInstanceOf(URL);
@@ -377,7 +379,7 @@ describe("trusted (operator-configured) hosts", () => {
 
   it("allows a trusted hostname that resolves to a private address", async () => {
     mockLookup.mockResolvedValue([{ address: "192.168.1.20", family: 4 }]);
-    trustOutboundHost("https://Collab.Corp.Local/");
+    trustOutboundOrigin("https://Collab.Corp.Local/");
     await expect(
       assertSafeBaseUrl("https://collab.corp.local", { resolveDns: true }),
     ).resolves.toBeInstanceOf(URL);
@@ -385,7 +387,7 @@ describe("trusted (operator-configured) hosts", () => {
   });
 
   it("still blocks other private hosts", async () => {
-    trustOutboundHost("http://10.0.0.5/");
+    trustOutboundOrigin("http://10.0.0.5/");
     await expect(
       assertSafeOutboundUrl("http://169.254.169.254/"),
     ).rejects.toThrow(OutboundUrlError);
@@ -394,8 +396,28 @@ describe("trusted (operator-configured) hosts", () => {
     );
   });
 
+  it("does not trust other ports or schemes on a trusted host", async () => {
+    trustOutboundOrigin("http://10.0.0.5:8080/");
+    for (const url of [
+      "http://10.0.0.5:6379/",
+      "http://10.0.0.5/",
+      "https://10.0.0.5:8080/",
+    ]) {
+      await expect(assertSafeOutboundUrl(url)).rejects.toThrow(
+        OutboundUrlError,
+      );
+    }
+  });
+
+  it("treats an explicit default port as the same origin", async () => {
+    trustOutboundOrigin("https://10.0.0.5/");
+    await expect(
+      assertSafeOutboundUrl("https://10.0.0.5:443/api"),
+    ).resolves.toBeInstanceOf(URL);
+  });
+
   it("still enforces scheme, credentials and base URL checks for trusted hosts", async () => {
-    trustOutboundHost("http://10.0.0.5/");
+    trustOutboundOrigin("http://10.0.0.5/");
     await expect(
       assertSafeOutboundUrl("http://user:pass@10.0.0.5/"),
     ).rejects.toThrow(/credentials/);
@@ -405,7 +427,7 @@ describe("trusted (operator-configured) hosts", () => {
   });
 
   it("ignores values that are not http(s) URLs", () => {
-    expect(trustOutboundHost("not a url")).toBeNull();
-    expect(trustOutboundHost("file:///etc/passwd")).toBeNull();
+    expect(trustOutboundOrigin("not a url")).toBeNull();
+    expect(trustOutboundOrigin("file:///etc/passwd")).toBeNull();
   });
 });

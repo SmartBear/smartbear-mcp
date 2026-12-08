@@ -391,10 +391,10 @@ export async function runHttpMode() {
   installOutboundFetchGuard();
   // On-premise deployments: hosts the operator configured (env vars or exact
   // MCP_ALLOWED_ENDPOINTS entries) may be on private networks.
-  const trustedHosts = clientRegistry.trustOperatorConfiguredEndpoints();
-  if (trustedHosts.length > 0) {
+  const trustedOrigins = clientRegistry.trustOperatorConfiguredEndpoints();
+  if (trustedOrigins.length > 0) {
     console.log(
-      `[MCP HTTP Server] Private-network access allowed for operator-configured hosts: ${trustedHosts.join(", ")}`,
+      `[MCP HTTP Server] Private-network access allowed for operator-configured origins: ${trustedOrigins.join(", ")}`,
     );
   }
 

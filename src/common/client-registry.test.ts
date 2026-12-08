@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { clientRegistry, isUrlConfigType } from "./client-registry";
 import {
-  clearTrustedOutboundHosts,
+  clearTrustedOutboundOrigins,
   installOutboundFetchGuard,
 } from "./outbound-url";
 import type { SmartBearMcpServer } from "./server";
@@ -741,7 +741,7 @@ describe("ClientRegistry", () => {
 
     afterEach(() => {
       globalThis.fetch = originalFetch;
-      clearTrustedOutboundHosts();
+      clearTrustedOutboundOrigins();
     });
 
     it("trusts URL env vars and exact allowlist entries, not regex entries or non-URL options", () => {
@@ -757,7 +757,10 @@ describe("ClientRegistry", () => {
         MCP_ALLOWED_ENDPOINTS:
           "https://broker.internal, /^https:\\/\\/.*\\.corp$/",
       });
-      expect(trusted.sort()).toEqual(["10.1.2.3", "broker.internal"]);
+      expect(trusted.sort()).toEqual([
+        "http://10.1.2.3:8080",
+        "https://broker.internal",
+      ]);
     });
 
     it("trusts extra base-URL env vars a client declares (e.g. ZEPHYR_CUSTOM_BASE_URL)", () => {
@@ -772,7 +775,7 @@ describe("ClientRegistry", () => {
         clientRegistry.trustOperatorConfiguredEndpoints({
           ZEPHYR_CUSTOM_BASE_URL: "http://zephyr.corp.local/v2",
         }),
-      ).toEqual(["zephyr.corp.local"]);
+      ).toEqual(["http://zephyr.corp.local"]);
     });
 
     it("configures a client whose env var base URL is on a private network", async () => {
@@ -802,6 +805,76 @@ describe("ClientRegistry", () => {
         ),
       ).rejects.toThrow();
       expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("caller-supplied URLs with the operator's credentials", () => {
+    const originalFetch = globalThis.fetch;
+    const saved = { ...process.env };
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+      process.env.SECURED_AUTH_TOKEN = "operator-secret";
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      clearTrustedOutboundOrigins();
+      process.env = { ...saved };
+    });
+
+    function register() {
+      mockClient = createMockClient(
+        "Secured",
+        z.object({ auth_token: z.string(), endpoint: z.url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+    }
+
+    // Simulates HTTP-mode lookup: request value first, then the env var.
+    const lookup =
+      (request: Record<string, string>) => (_client: Client, key: string) =>
+        request[key] ?? process.env[`SECURED_${key.toUpperCase()}`] ?? null;
+
+    it("rejects a caller endpoint when the token comes from the environment", async () => {
+      register();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8" }),
+        ),
+      ).rejects.toThrow(/cannot be overridden by the request/);
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+
+    it("allows a caller endpoint when the caller brings their own token", async () => {
+      register();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8", auth_token: "caller-token" }),
+        ),
+      ).resolves.toBe(1);
+    });
+
+    it("allows the operator's own endpoint with the operator's token", async () => {
+      process.env.SECURED_ENDPOINT = "http://8.8.8.8";
+      register();
+      await expect(
+        clientRegistry.configure(mockServer, lookup({})),
+      ).resolves.toBe(1);
+    });
+
+    it("allows a caller endpoint that matches MCP_ALLOWED_ENDPOINTS", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "http://8.8.8.8";
+      register();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8" }),
+        ),
+      ).resolves.toBe(1);
     });
   });
 });

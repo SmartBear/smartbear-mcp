@@ -75,23 +75,25 @@ for (const [net, prefix] of [
 const BLOCKED_HOSTNAMES = new Set(["localhost", "localhost.localdomain"]);
 
 /**
- * Hosts the operator has explicitly configured (environment variables or exact
- * MCP_ALLOWED_ENDPOINTS entries). On-premise deployments legitimately point at
- * private networks, so these hosts skip the private-address check; the scheme
- * and credential checks still apply.
+ * Origins (scheme + host + port) the operator has explicitly configured:
+ * environment variables or exact MCP_ALLOWED_ENDPOINTS entries. On-premise
+ * deployments legitimately point at private networks, so these exact origins
+ * skip the private-address check; the scheme and credential checks still
+ * apply. Scoped to the origin, not the hostname, so trusting
+ * http://10.0.0.5:8080 does not open other ports or schemes on 10.0.0.5.
  */
-const trustedHosts = new Set<string>();
+const trustedOrigins = new Set<string>();
 
 function normalizeHostname(hostname: string): string {
   return hostname.replace(/^\[|\]$/g, "").toLowerCase();
 }
 
 /**
- * Trust the host of an operator-configured URL so it may resolve to a private
- * network address. Returns the trusted hostname, or null if `value` is not a
- * valid http(s) URL.
+ * Trust the origin of an operator-configured URL so it may resolve to a
+ * private network address. Returns the trusted origin, or null if `value` is
+ * not a valid http(s) URL.
  */
-export function trustOutboundHost(value: string): string | null {
+export function trustOutboundOrigin(value: string): string | null {
   let url: URL;
   try {
     url = new URL(value);
@@ -101,14 +103,22 @@ export function trustOutboundHost(value: string): string | null {
   if (!ALLOWED_PROTOCOLS.has(url.protocol) || !url.hostname) {
     return null;
   }
-  const hostname = normalizeHostname(url.hostname);
-  trustedHosts.add(hostname);
-  return hostname;
+  trustedOrigins.add(url.origin);
+  return url.origin;
 }
 
-/** Remove all trusted hosts (for tests). */
-export function clearTrustedOutboundHosts(): void {
-  trustedHosts.clear();
+/** Whether `value` is on an operator-configured (trusted) origin. */
+export function isTrustedOrigin(value: string | URL): boolean {
+  try {
+    return trustedOrigins.has(new URL(value).origin);
+  } catch {
+    return false;
+  }
+}
+
+/** Remove all trusted origins (for tests). */
+export function clearTrustedOutboundOrigins(): void {
+  trustedOrigins.clear();
 }
 
 /**
@@ -182,10 +192,10 @@ export async function assertSafeOutboundUrl(
   if (url.username || url.password) {
     throw new OutboundUrlError("URLs containing credentials are not allowed");
   }
-  const hostname = normalizeHostname(url.hostname);
-  if (trustedHosts.has(hostname)) {
+  if (trustedOrigins.has(url.origin)) {
     return url;
   }
+  const hostname = normalizeHostname(url.hostname);
   if (
     !hostname ||
     BLOCKED_HOSTNAMES.has(hostname) ||
