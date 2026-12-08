@@ -8,7 +8,6 @@ import { lookup } from "node:dns/promises";
 import {
   assertSafeBaseUrl,
   assertSafeOutboundUrl,
-  assertSameOrigin,
   clearTrustedOutboundOrigins,
   installOutboundFetchGuard,
   isBlockedAddress,
@@ -129,23 +128,6 @@ describe("assertSafeBaseUrl", () => {
     await expect(
       assertSafeBaseUrl("https://api.example.com/v1"),
     ).resolves.toBeInstanceOf(URL);
-  });
-});
-
-describe("assertSameOrigin", () => {
-  it("allows the same origin", () => {
-    expect(() =>
-      assertSameOrigin(
-        "https://api.bugsnag.com/projects?page=2",
-        "https://api.bugsnag.com",
-      ),
-    ).not.toThrow();
-  });
-
-  it("rejects a different origin", () => {
-    expect(() =>
-      assertSameOrigin("http://169.254.169.254/", "https://api.bugsnag.com"),
-    ).toThrow(OutboundUrlError);
   });
 });
 

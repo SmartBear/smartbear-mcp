@@ -3,9 +3,9 @@
  *
  * In HTTP transport mode, client configuration such as base URLs can be
  * supplied by the caller (query string / headers), so a caller could point a
- * client at internal infrastructure, e.g. the cloud instance metadata service
- * , the Docker daemon, or other private services, and read
- * the response back through tool output or error messages.
+ * client at internal infrastructure, e.g. the cloud instance metadata service,
+ * the Docker daemon, or other private services, and read the response back
+ * through tool output or error messages.
  *
  * This module provides:
  *  - {@link assertSafeOutboundUrl}: validates a URL's scheme, credentials and
@@ -246,20 +246,6 @@ export async function assertSafeBaseUrl(
     );
   }
   return assertSafeOutboundUrl(url, options);
-}
-
-/**
- * Validate that `url` targets the same origin as `baseUrl`. Use for URLs that
- * originate from tool input (e.g. pagination links) before sending credentials.
- */
-export function assertSameOrigin(url: string, baseUrl: string): void {
-  const target = parseUrl(url);
-  const base = parseUrl(baseUrl);
-  if (target.origin !== base.origin) {
-    throw new OutboundUrlError(
-      `URL ${target.origin} does not match the configured API origin ${base.origin}`,
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------

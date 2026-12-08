@@ -112,12 +112,12 @@ describe("API Utilities", () => {
       expect(result).toBe("https://api.bugsnag.com/projects/12345/errors");
     });
 
-    it("should reject URLs that downgrade to http", () => {
+    it("should keep URLs that downgrade to http on the configured https origin", () => {
       const url = "http://api.bugsnag.com/projects/12345/errors";
       const basePath = "https://api.bugsnag.com";
 
-      expect(() => ensureFullUrl(url, basePath)).toThrow(
-        /does not match the configured API origin/,
+      expect(ensureFullUrl(url, basePath)).toBe(
+        "https://api.bugsnag.com/projects/12345/errors",
       );
     });
 

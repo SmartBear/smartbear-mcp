@@ -1,4 +1,3 @@
-import { assertSameOrigin } from "../../../common/outbound-url";
 import { ToolError } from "../../../common/tools";
 import type { Configuration } from "./configuration";
 
@@ -49,12 +48,14 @@ function getTotalCountFromHeader(headers: Headers): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-// Ensure URL is absolute
-// The MCP tools exposed use only the path for pagination
-// For making requests, we need to ensure the URL is absolute.
-// URLs can originate from tool input (nextUrl), so the result must stay on the
-// configured API origin — otherwise the auth token would be sent to, and the
-// response read from, an arbitrary host (SSRF / credential leak).
+// Ensure URL is absolute and on the configured API origin.
+// URLs here come from tool input (nextUrl) or from the API's own Link headers.
+// Only their path and query are used on another origin: the scheme, host and
+// port always come from basePath, so the auth token is never sent to, and no
+// response is read from, another host (SSRF / credential leak). Rewriting
+// rather than rejecting keeps pagination working when an on-premise API
+// advertises a different host name in its Link headers (e.g. behind a proxy,
+// or when configured by IP address).
 export function ensureFullUrl(url: string, basePath: string) {
   let fullUrl: string;
   if (url.startsWith("//")) {
@@ -64,14 +65,22 @@ export function ensureFullUrl(url: string, basePath: string) {
   } else {
     fullUrl = `${basePath}${url}`;
   }
+  let parsed: URL;
   try {
-    assertSameOrigin(fullUrl, basePath);
-  } catch (error) {
+    parsed = new URL(fullUrl);
+  } catch {
     throw new ToolError(
-      `Invalid URL: ${(error as Error).message}. Only URLs returned by previous tool results can be used.`,
+      `Invalid URL: ${url}. Only URLs returned by previous tool results can be used.`,
     );
   }
-  return fullUrl;
+  const base = new URL(basePath);
+  if (parsed.origin === base.origin) {
+    return fullUrl;
+  }
+  base.pathname = parsed.pathname;
+  base.search = parsed.search;
+  base.hash = "";
+  return base.href;
 }
 
 // Merge nextUrl query parameters with options query parameters (usually filters)
