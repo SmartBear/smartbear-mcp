@@ -347,6 +347,66 @@ describe("installOutboundFetchGuard", () => {
     expect(innerFetch).toHaveBeenCalledTimes(21);
   });
 
+  describe("cancels the redirect body before rejecting", () => {
+    function redirectWithBody(status: number, location: string) {
+      const cancel = vi.fn().mockResolvedValue(undefined);
+      const response = new Response(null, {
+        status,
+        headers: { location },
+      });
+      Object.defineProperty(response, "body", { value: { cancel } });
+      return { response, cancel };
+    }
+
+    it("for an unsafe redirect target", async () => {
+      const { response, cancel } = redirectWithBody(
+        302,
+        "http://169.254.169.254/",
+      );
+      innerFetch.mockResolvedValue(response);
+      await expect(fetch("https://api.example.com/")).rejects.toThrow(
+        OutboundUrlError,
+      );
+      expect(cancel).toHaveBeenCalled();
+    });
+
+    it("for an invalid Location header", async () => {
+      const { response, cancel } = redirectWithBody(302, "http://[bad");
+      innerFetch.mockResolvedValue(response);
+      await expect(fetch("https://api.example.com/")).rejects.toThrow();
+      expect(cancel).toHaveBeenCalled();
+    });
+
+    it("when the redirect limit is exceeded", async () => {
+      const cancels: ReturnType<typeof vi.fn>[] = [];
+      innerFetch.mockImplementation(async () => {
+        const { response, cancel } = redirectWithBody(
+          302,
+          "https://api.example.com/loop",
+        );
+        cancels.push(cancel);
+        return response;
+      });
+      await expect(fetch("https://api.example.com/loop")).rejects.toThrow(
+        /Too many redirects/,
+      );
+      expect(cancels.length).toBe(21);
+      for (const cancel of cancels) expect(cancel).toHaveBeenCalled();
+    });
+
+    it("for a cross-origin redirect that would resend the body", async () => {
+      const { response, cancel } = redirectWithBody(
+        307,
+        "https://other.example/",
+      );
+      innerFetch.mockResolvedValue(response);
+      await expect(
+        fetch("https://api.example.com/", { method: "POST", body: "x" }),
+      ).rejects.toThrow(/resend the request body/);
+      expect(cancel).toHaveBeenCalled();
+    });
+  });
+
   it("respects an explicit redirect: 'manual' from the caller", async () => {
     innerFetch.mockResolvedValue(
       new Response(null, {

@@ -332,13 +332,22 @@ export function installOutboundFetchGuard(): void {
       if (!REDIRECT_STATUSES.has(response.status) || !location) {
         return response;
       }
-      if (hops >= MAX_REDIRECTS) {
-        throw new OutboundUrlError(
-          `Too many redirects (more than ${MAX_REDIRECTS})`,
-        );
+      // Release the redirect response before rejecting it, so blocked
+      // redirects and loops do not hold bodies or connections open.
+      const discard = () => response.body?.cancel().catch(() => {});
+      let next: URL;
+      try {
+        if (hops >= MAX_REDIRECTS) {
+          throw new OutboundUrlError(
+            `Too many redirects (more than ${MAX_REDIRECTS})`,
+          );
+        }
+        next = new URL(location, url);
+        await assertSafeOutboundUrl(next, { resolveDns: true });
+      } catch (error) {
+        await discard();
+        throw error;
       }
-      const next = new URL(location, url);
-      await assertSafeOutboundUrl(next, { resolveDns: true });
 
       const crossOrigin = new URL(url).origin !== next.origin;
       if (crossOrigin) {
@@ -367,12 +376,13 @@ export function installOutboundFetchGuard(): void {
       // credentials (e.g. Collaborator's login ticket), so never resend one
       // to another origin.
       if (crossOrigin && body !== undefined && body !== null) {
+        await discard();
         throw new OutboundUrlError(
           "Cross-origin redirects that would resend the request body are not allowed",
         );
       }
 
-      await response.body?.cancel().catch(() => {});
+      await discard();
       url = next.href;
       headers = new Headers(headers);
       response = await originalFetch(url, {
