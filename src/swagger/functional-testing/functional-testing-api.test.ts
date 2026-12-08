@@ -1386,6 +1386,80 @@ describe("FunctionalTestingAPI", () => {
     });
   });
 
+  describe("listEnvironments", () => {
+    const environmentsMock = {
+      environments: [
+        { id: 12, name: "Staging" },
+        { id: 13, name: "Production" },
+      ],
+    };
+
+    it("should call the correct endpoint with X-API-KEY header", async () => {
+      fetchMock.mockResponseOnce(JSON.stringify(environmentsMock));
+
+      await api.listEnvironments();
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.reflect.run/v1/environments",
+        expect.objectContaining({
+          method: "GET",
+          headers: expect.objectContaining({ "X-API-KEY": "test-api-key" }),
+        }),
+      );
+    });
+
+    it("should return the environment profiles with id and name only", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          environments: [
+            { id: 12, name: "Staging", extra: "ignored" },
+            { id: 13, name: "Production" },
+          ],
+        }),
+      );
+
+      const result = await api.listEnvironments();
+
+      expect(result).toEqual(environmentsMock);
+    });
+
+    it("should return an empty list when no environments exist", async () => {
+      fetchMock.mockResponseOnce(JSON.stringify({ environments: [] }));
+
+      const result = await api.listEnvironments();
+
+      expect(result).toEqual({ environments: [] });
+    });
+
+    it("should explain that the account is not an API Hub account on 400", async () => {
+      fetchMock.mockResponseOnce("Bad Request", { status: 400 });
+
+      await expect(api.listEnvironments()).rejects.toThrow(
+        "Environment profiles are only available for Swagger Functional Testing (API Hub) accounts.",
+      );
+    });
+
+    it("should throw an authentication error on 401", async () => {
+      fetchMock.mockResponseOnce("Unauthorized", { status: 401 });
+
+      await expect(api.listEnvironments()).rejects.toThrow(AUTH_FAILED_MESSAGE);
+    });
+
+    it("should throw an error with the response status on other HTTP errors", async () => {
+      fetchMock.mockResponseOnce("Server Error", { status: 503 });
+
+      await expect(api.listEnvironments()).rejects.toThrow(
+        "Failed to list Functional Testing environment profiles: 503",
+      );
+    });
+
+    it("should throw a service-unavailable error on network failure", async () => {
+      fetchMock.mockRejectOnce(new Error("Network error"));
+
+      await expect(api.listEnvironments()).rejects.toThrow(UNREACHABLE_MESSAGE);
+    });
+  });
+
   describe("runSuite", () => {
     const executionMock = {
       suiteId: "checkout-suite",

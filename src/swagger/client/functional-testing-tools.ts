@@ -129,6 +129,19 @@ export const FUNCTIONAL_TESTING_TOOLS: SwaggerToolParams[] = [
     ...READ_ONLY,
   },
   {
+    title: "List Environments",
+    toolset: "Functional Testing",
+    summary:
+      "Lists the environment profiles (for example `Staging` or `Production`) in your Swagger Functional Testing workspace. " +
+      "Use this tool when you need to discover which environments exist, or to find an environment's `id` by its name. " +
+      "Returns an `environments` array; each item has an `id` and a `name`. Deleted environments are not returned. " +
+      "The list is empty when the workspace has no environments. " +
+      "Do not use this tool to list tests, suites, or the variables of an environment.",
+    handler: "listFunctionalTestingEnvironments",
+    idempotent: true,
+    ...READ_ONLY,
+  },
+  {
     title: "Run Suite",
     toolset: "Functional Testing",
     summary:
