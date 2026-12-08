@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "../../../common/outbound-url";
 import { ToolError } from "../../../common/tools";
 import type { Configuration } from "./configuration";
 
@@ -50,9 +51,27 @@ function getTotalCountFromHeader(headers: Headers): number | null {
 
 // Ensure URL is absolute
 // The MCP tools exposed use only the path for pagination
-// For making requests, we need to ensure the URL is absolute
+// For making requests, we need to ensure the URL is absolute.
+// URLs can originate from tool input (nextUrl), so the result must stay on the
+// configured API origin — otherwise the auth token would be sent to, and the
+// response read from, an arbitrary host (SSRF / credential leak).
 export function ensureFullUrl(url: string, basePath: string) {
-  return url.startsWith("http") ? url : `${basePath}${url}`;
+  let fullUrl: string;
+  if (url.startsWith("//")) {
+    fullUrl = new URL(url, basePath).href; // protocol-relative
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    fullUrl = url; // absolute
+  } else {
+    fullUrl = `${basePath}${url}`;
+  }
+  try {
+    assertSameOrigin(fullUrl, basePath);
+  } catch (error) {
+    throw new ToolError(
+      `Invalid URL: ${(error as Error).message}. Only URLs returned by previous tool results can be used.`,
+    );
+  }
+  return fullUrl;
 }
 
 // Merge nextUrl query parameters with options query parameters (usually filters)

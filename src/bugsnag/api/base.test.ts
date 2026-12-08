@@ -235,10 +235,37 @@ describe("base.ts", () => {
   });
 
   describe("ensureFullUrl", () => {
-    it("should return the same URL if it is already a full URL", () => {
-      const url = "http://example.com/path";
+    it("should return the same URL if it is already a full URL on the base origin", () => {
+      const url = "http://base.com/path";
       const basePath = "http://base.com";
       expect(ensureFullUrl(url, basePath)).toBe(url);
+    });
+
+    it("should reject a full URL on a different origin", () => {
+      expect(() =>
+        ensureFullUrl("http://example.com/path", "http://base.com"),
+      ).toThrow(/does not match the configured API origin/);
+    });
+
+    it("should reject cloud metadata URLs", () => {
+      expect(() =>
+        ensureFullUrl(
+          "http://169.254.169.254/latest/meta-data/iam/security-credentials/?page=1",
+          "https://api.bugsnag.com",
+        ),
+      ).toThrow(/does not match the configured API origin/);
+    });
+
+    it("should reject protocol-relative URLs to other hosts", () => {
+      expect(() =>
+        ensureFullUrl("//attacker.example/x?page=2", "https://api.bugsnag.com"),
+      ).toThrow(/does not match the configured API origin/);
+    });
+
+    it("should reject userinfo tricks that change the host", () => {
+      expect(() =>
+        ensureFullUrl("@attacker.example/x?page=2", "https://api.bugsnag.com"),
+      ).toThrow(/does not match the configured API origin/);
     });
 
     it("should prepend basePath if URL is a path", () => {
@@ -247,10 +274,10 @@ describe("base.ts", () => {
       expect(ensureFullUrl(url, basePath)).toBe("http://base.com/path");
     });
 
-    it("should handle HTTPS URLs", () => {
-      const url = "https://secure.example.com/path";
-      const basePath = "http://base.com";
-      expect(ensureFullUrl(url, basePath)).toBe(url);
+    it("should reject a full URL with a different scheme", () => {
+      expect(() =>
+        ensureFullUrl("https://base.com/path", "http://base.com"),
+      ).toThrow(/does not match the configured API origin/);
     });
 
     it("should handle complex paths with query parameters", () => {

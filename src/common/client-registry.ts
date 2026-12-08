@@ -1,4 +1,10 @@
-import { type ZodType, ZodURL } from "zod";
+import { ZodString, type ZodType, ZodURL } from "zod";
+import { getEnvVarName } from "./config-names";
+import {
+  assertSafeBaseUrl,
+  isOutboundGuardEnabled,
+  trustOutboundHost,
+} from "./outbound-url";
 import type { SmartBearMcpServer } from "./server";
 import type { Client } from "./types";
 import { fullyUnwrapZodType, isOptionalType } from "./zod-utils";
@@ -24,6 +30,19 @@ function cloneClient(entry: Client): Client {
     return new ctor();
   }
   return entry;
+}
+
+/**
+ * Whether a config option holds a URL. Covers both `z.url()` and the
+ * `z.string().url()` form, which in zod v4 is a ZodString with format "url"
+ * rather than a ZodURL instance.
+ */
+export function isUrlConfigType(zodType: ZodType): boolean {
+  const unwrapped = fullyUnwrapZodType(zodType);
+  return (
+    unwrapped instanceof ZodURL ||
+    (unwrapped instanceof ZodString && unwrapped.format === "url")
+  );
 }
 
 /**
@@ -82,7 +101,7 @@ class ClientRegistry {
    * @param value The actual config value to validate
    */
   private validateAllowedEndpoint(zodType: ZodType, value: string): void {
-    if (fullyUnwrapZodType(zodType) instanceof ZodURL) {
+    if (isUrlConfigType(zodType)) {
       const allowedEndpoints = process.env.MCP_ALLOWED_ENDPOINTS?.split(",");
       if (allowedEndpoints) {
         for (const endpoint of allowedEndpoints) {
@@ -114,6 +133,48 @@ class ClientRegistry {
         throw new Error(`URL ${value} is not allowed`);
       }
     }
+  }
+
+  /**
+   * Trust the hosts of URLs configured by the operator, so on-premise
+   * deployments can reach servers on private networks while URLs supplied by
+   * callers (query string / headers) remain subject to SSRF protection.
+   *
+   * Trusted sources:
+   *  - URL config options set via environment variables (e.g. COLLABORATOR_BASE_URL)
+   *  - exact (non-regex) entries in MCP_ALLOWED_ENDPOINTS
+   *
+   * Regex entries are not trusted: they cannot be reduced to a host, and an
+   * unanchored pattern could match an attacker-chosen URL.
+   *
+   * @returns The hostnames now trusted
+   */
+  trustOperatorConfiguredEndpoints(
+    env: NodeJS.ProcessEnv = process.env,
+  ): string[] {
+    const urls: string[] = [];
+    for (const entry of this.getAll()) {
+      for (const [configKey, zodType] of Object.entries(entry.config.shape)) {
+        const value = env[getEnvVarName(entry.configPrefix, configKey)];
+        if (value && isUrlConfigType(zodType as ZodType)) {
+          urls.push(value);
+        }
+      }
+    }
+    for (const endpoint of env.MCP_ALLOWED_ENDPOINTS?.split(",") ?? []) {
+      const trimmed = endpoint.trim();
+      if (trimmed && !(trimmed.startsWith("/") && trimmed.endsWith("/"))) {
+        urls.push(trimmed);
+      }
+    }
+    const trusted = new Set<string>();
+    for (const url of urls) {
+      const host = trustOutboundHost(url);
+      if (host) {
+        trusted.add(host);
+      }
+    }
+    return [...trusted];
   }
 
   /**
@@ -151,6 +212,13 @@ class ClientRegistry {
         if (value !== null) {
           // validate if a config option is an Allowed Endpoint URL
           this.validateAllowedEndpoint(client.config.shape[configKey], value);
+          // reject URLs targeting private/internal networks (SSRF protection)
+          if (
+            isOutboundGuardEnabled() &&
+            isUrlConfigType(client.config.shape[configKey])
+          ) {
+            await assertSafeBaseUrl(value, { resolveDns: true });
+          }
           config[configKey] = value;
         } else if (
           !ignoreMissingRequiredConfigs &&

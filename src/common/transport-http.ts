@@ -26,6 +26,7 @@ import { clientRegistry } from "./client-registry";
 import { getHeaderName } from "./config-names";
 import { MCP_SERVER_VERSION } from "./info";
 import { extractModernClientMeta, handleInitializeMessage } from "./initialize";
+import { installOutboundFetchGuard } from "./outbound-url";
 import {
   type ModernClientMeta,
   type ProtocolEra,
@@ -383,6 +384,19 @@ export async function runHttpMode() {
   const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",") || [
     "http://localhost:3000",
   ];
+
+  // SSRF protection: in HTTP mode, client base URLs can be supplied by the
+  // caller (headers / query string), so block outbound requests to private,
+  // loopback, link-local (e.g. cloud metadata) and other internal addresses.
+  installOutboundFetchGuard();
+  // On-premise deployments: hosts the operator configured (env vars or exact
+  // MCP_ALLOWED_ENDPOINTS entries) may be on private networks.
+  const trustedHosts = clientRegistry.trustOperatorConfiguredEndpoints();
+  if (trustedHosts.length > 0) {
+    console.log(
+      `[MCP HTTP Server] Private-network access allowed for operator-configured hosts: ${trustedHosts.join(", ")}`,
+    );
+  }
 
   // Store transports by session ID
   const transports = new Map<string, SessionEntry>();

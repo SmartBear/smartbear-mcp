@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Swagger] Made the generated tool schemas more portable across MCP clients, resolving the "Schema portability" errors and warnings reported by MCP schema linters. `create_table_of_contents` no longer uses bare `false` property schemas (now `{ "not": {} }`). Nullable string fields such as `parentId`, `version`, `liveUrl` and `previewUrl` use `anyOf` instead of a `type` array. Output schemas declare `additionalProperties: true` instead of an empty schema, and `validate_api` findings declare `code` as a number or string without a `type` array. Validation behavior is unchanged. Tool descriptions now show these fields as `union` instead of `string`.
 - [Swagger] Fixed `create_api_from_prompt` failing with HTTP 400 when creating an AsyncAPI 3 API. The `specType` option `asyncapi30x` was rejected by the SwaggerHub Registry API, so it is replaced with `asyncapi3xx` (AsyncAPI 3.x).
 
+### Security
+
+- [Common] In HTTP mode, base URLs supplied by the caller (headers or query string) can no longer point at private, loopback, link-local or cloud metadata addresses. Every outbound request and redirect is checked, and auth headers are dropped on cross-origin redirects. Base URLs that contain a query string or fragment are rejected. stdio mode is unchanged.
+- [Common] On-premise deployments: hosts set by the operator through a client's environment variable (for example `COLLABORATOR_BASE_URL`) or as an exact `MCP_ALLOWED_ENDPOINTS` entry may still be on a private network. Regex entries do not lift the block. If users pass an internal URL in a header, add that URL to `MCP_ALLOWED_ENDPOINTS` as an exact entry.
+- [Common] `MCP_ALLOWED_ENDPOINTS` now also applies to `z.string().url()` config fields: BugSnag `endpoint`, and QMetry, QTM4J and Zephyr `base_url`. If you set it, include every endpoint your users send.
+- [BugSnag] The `nextUrl` pagination parameter must be on the configured BugSnag API origin, so the auth token can no longer be sent to another host.
+- [BearQ] `api_base_url` is now validated as a URL, so it is covered by `MCP_ALLOWED_ENDPOINTS` and the private-network check.
+
 ## [0.46.0] - 2026-12-03
 
 ### Added

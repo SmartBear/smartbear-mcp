@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { clientRegistry } from "./client-registry";
+import { clientRegistry, isUrlConfigType } from "./client-registry";
+import {
+  clearTrustedOutboundHosts,
+  installOutboundFetchGuard,
+} from "./outbound-url";
 import type { SmartBearMcpServer } from "./server";
 import type { Client } from "./types";
 
@@ -635,6 +639,138 @@ describe("ClientRegistry", () => {
       expect(added[0].endpoint).toBe("https://first.example.com");
       expect(added[1].endpoint).toBe("https://second.example.com");
       expect(original.endpoint).toBeUndefined();
+    });
+  });
+
+  describe("isUrlConfigType", () => {
+    it("detects z.url() and z.string().url() (zod v4 ZodString format)", () => {
+      expect(isUrlConfigType(z.url())).toBe(true);
+      expect(isUrlConfigType(z.url().optional())).toBe(true);
+      expect(isUrlConfigType(z.string().url().optional())).toBe(true);
+      expect(
+        isUrlConfigType(z.string().url().optional().default("https://x.com")),
+      ).toBe(true);
+      expect(isUrlConfigType(z.string())).toBe(false);
+      expect(isUrlConfigType(z.string().email())).toBe(false);
+    });
+  });
+
+  describe("allowlist applies to z.string().url() config", () => {
+    it("rejects disallowed URL for z.string().url() fields", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "https://api.bugsnag.com";
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ endpoint: z.string().url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "http://169.254.169.254/"),
+      ).rejects.toThrow("is not allowed");
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("SSRF protection when the outbound fetch guard is installed", () => {
+    const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    it.each([
+      "http://169.254.169.254/latest/meta-data/iam/security-credentials/?",
+      "http://127.0.0.1:2375",
+      "http://localhost:2375",
+      "https://api.example.com/?",
+      "file:///etc/passwd",
+    ])("rejects unsafe base URL %s", async (value) => {
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ endpoint: z.string().url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => value),
+      ).rejects.toThrow();
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+
+    it("does not check non-URL config values", async () => {
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ token: z.string() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "http://127.0.0.1"),
+      ).resolves.toBe(1);
+    });
+  });
+
+  describe("on-premise: operator-configured endpoints", () => {
+    const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      clearTrustedOutboundHosts();
+    });
+
+    it("trusts URL env vars and exact allowlist entries, not regex entries or non-URL options", () => {
+      clientRegistry.register(
+        createMockClient(
+          "Onprem",
+          z.object({ base_url: z.url(), token: z.string() }),
+        ),
+      );
+      const trusted = clientRegistry.trustOperatorConfiguredEndpoints({
+        ONPREM_BASE_URL: "http://10.1.2.3:8080",
+        ONPREM_TOKEN: "http://192.168.0.9",
+        MCP_ALLOWED_ENDPOINTS:
+          "https://broker.internal, /^https:\\/\\/.*\\.corp$/",
+      });
+      expect(trusted.sort()).toEqual(["10.1.2.3", "broker.internal"]);
+    });
+
+    it("configures a client whose env var base URL is on a private network", async () => {
+      mockClient = createMockClient("Onprem", z.object({ base_url: z.url() }));
+      clientRegistry.register(mockClient);
+      clientRegistry.trustOperatorConfiguredEndpoints({
+        ONPREM_BASE_URL: "http://10.1.2.3:8080",
+      });
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "http://10.1.2.3:8080"),
+      ).resolves.toBe(1);
+      expect(mockClient.configure).toHaveBeenCalled();
+    });
+
+    it("still rejects a caller-supplied private URL on a different host", async () => {
+      mockClient = createMockClient("Onprem", z.object({ base_url: z.url() }));
+      clientRegistry.register(mockClient);
+      clientRegistry.trustOperatorConfiguredEndpoints({
+        ONPREM_BASE_URL: "http://10.1.2.3:8080",
+      });
+
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          () => "http://169.254.169.254/latest/",
+        ),
+      ).rejects.toThrow();
+      expect(mockClient.configure).not.toHaveBeenCalled();
     });
   });
 });
