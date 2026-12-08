@@ -463,6 +463,26 @@ describe("SwaggerAPI", () => {
   });
 
   describe("createApiFromPrompt", () => {
+    it("should pass asyncapi3xx specType through to the registry", async () => {
+      fetchMock.mockResponseOnce("", {
+        status: 201,
+        headers: { "X-Version": "1.1.1" },
+      });
+
+      await api.createApiFromPrompt({
+        owner: "orgname",
+        apiName: "events",
+        prompt: "Create an event API",
+        specType: "asyncapi3xx",
+        version: "1.1.1",
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${config.registryBasePath}/apis/orgname/events/.ai?specType=asyncapi3xx&version=1.1.1&createOnly=true`,
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+
     it("should always send createOnly=true and return operation 'create'", async () => {
       fetchMock.mockResponseOnce("", {
         status: 201,

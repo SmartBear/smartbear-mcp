@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- [Swagger] Made the generated tool schemas more portable across MCP clients, resolving the "Schema portability" errors and warnings reported by MCP schema linters. `create_table_of_contents` no longer uses bare `false` property schemas (now `{ "not": {} }`). Nullable string fields such as `parentId`, `version`, `liveUrl` and `previewUrl` use `anyOf` instead of a `type` array. Output schemas declare `additionalProperties: true` instead of an empty schema, and `validate_api` findings declare `code` as a number or string without a `type` array. Validation behavior is unchanged. Tool descriptions now show these fields as `union` instead of `string`.
+- [Swagger] Fixed `create_api_from_prompt` failing with HTTP 400 when creating an AsyncAPI 3 API. The `specType` option `asyncapi30x` was rejected by the SwaggerHub Registry API, so it is replaced with `asyncapi3xx` (AsyncAPI 3.x).
+
 ## [0.46.0] - 2026-12-03
 
 ### Added
