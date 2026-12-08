@@ -656,8 +656,11 @@ describe("ClientRegistry", () => {
   });
 
   describe("allowlist applies to z.string().url() config", () => {
+    // Dot-free host: the allowlist entry is an exact match, not a regex.
+    const allowed = "http://allowed-host:8080";
+
     it("rejects disallowed URL for z.string().url() fields", async () => {
-      process.env.MCP_ALLOWED_ENDPOINTS = "https://api.bugsnag.com";
+      process.env.MCP_ALLOWED_ENDPOINTS = allowed;
       mockClient = createMockClient(
         "test-client",
         z.object({ endpoint: z.string().url().optional() }),
@@ -668,6 +671,19 @@ describe("ClientRegistry", () => {
         clientRegistry.configure(mockServer, () => "http://169.254.169.254/"),
       ).rejects.toThrow("is not allowed");
       expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+
+    it("accepts an allowlisted URL for z.string().url() fields", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = allowed;
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ endpoint: z.string().url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => allowed),
+      ).resolves.toBe(1);
     });
   });
 
