@@ -190,19 +190,17 @@ class ClientRegistry {
 
   /**
    * Whether a URL config value was approved by the operator rather than chosen
-   * by the caller: it is the operator's own value, it matched an
-   * MCP_ALLOWED_ENDPOINTS entry (validated earlier), or it is on an origin the
-   * operator configured.
+   * by the caller: it is the operator's own value, or it is on an origin the
+   * operator configured (a client env var or an exact MCP_ALLOWED_ENDPOINTS
+   * entry, registered by trustOperatorConfiguredEndpoints). Regex allowlist
+   * entries do not count: a broad pattern would let a caller pick any matching
+   * host and receive the operator's credentials.
    */
   private isOperatorApprovedUrl(
     value: string,
     envValue: string | undefined,
   ): boolean {
-    return (
-      value === envValue ||
-      Boolean(process.env.MCP_ALLOWED_ENDPOINTS) ||
-      isTrustedOrigin(value)
-    );
+    return value === envValue || isTrustedOrigin(value);
   }
 
   /**
@@ -270,7 +268,7 @@ class ClientRegistry {
       // operator's credentials to the caller's host.
       if (callerUrlKeys.length > 0 && usesOperatorValues) {
         throw new OutboundUrlError(
-          `${client.name}: ${callerUrlKeys.join(", ")} cannot be overridden by the request while the server uses its own configured credentials. Add the URL to MCP_ALLOWED_ENDPOINTS to allow it.`,
+          `${client.name}: ${callerUrlKeys.join(", ")} cannot be overridden by the request while the server uses its own configured credentials. Add the URL to MCP_ALLOWED_ENDPOINTS as an exact entry to allow it.`,
         );
       }
       await client.configure(server, config);

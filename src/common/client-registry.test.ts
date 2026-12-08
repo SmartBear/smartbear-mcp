@@ -866,15 +866,29 @@ describe("ClientRegistry", () => {
       ).resolves.toBe(1);
     });
 
-    it("allows a caller endpoint that matches MCP_ALLOWED_ENDPOINTS", async () => {
+    it("allows a caller endpoint that is an exact MCP_ALLOWED_ENDPOINTS entry", async () => {
       process.env.MCP_ALLOWED_ENDPOINTS = "http://8.8.8.8";
       register();
+      clientRegistry.trustOperatorConfiguredEndpoints();
       await expect(
         clientRegistry.configure(
           mockServer,
           lookup({ endpoint: "http://8.8.8.8" }),
         ),
       ).resolves.toBe(1);
+    });
+
+    it("rejects a caller endpoint that only matches a regex allowlist entry", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "/^http:\\/\\/8\\.8\\.8\\.\\d+$/";
+      register();
+      clientRegistry.trustOperatorConfiguredEndpoints();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8" }),
+        ),
+      ).rejects.toThrow(/cannot be overridden by the request/);
+      expect(mockClient.configure).not.toHaveBeenCalled();
     });
   });
 });
