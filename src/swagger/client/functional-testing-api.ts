@@ -102,7 +102,7 @@ export class FunctionalTestingAPI {
     }
 
     if (!response.ok) {
-      throw new ToolError(onFailure(response));
+      throw new ToolError(await onFailure(response));
     }
 
     return response;
@@ -164,13 +164,21 @@ export class FunctionalTestingAPI {
   async runTest(args: RunFunctionalTestingTestParams): Promise<unknown> {
     if (!args.testId) throw new ToolError("testId argument is required");
 
+    const environmentId = await this.resolveEnvironmentId(args.environmentName);
+    const body = environmentId
+      ? JSON.stringify({ environmentProfile: environmentId })
+      : undefined;
+
     const response = await this.ftFetch(
       `tests/${encodeURIComponent(args.testId)}/executions`,
       {
         method: "POST",
         headers: this.getFtHeaders(),
+        body,
       },
-      errorMessageFor(`run test`),
+      environmentId
+        ? runTestWithEnvironmentFailure(args.environmentName as string)
+        : errorMessageFor(`run test`),
     );
 
     return response.json();
@@ -316,6 +324,25 @@ export class FunctionalTestingAPI {
     };
   }
 
+  private async resolveEnvironmentId(
+    environmentName: string | undefined,
+  ): Promise<number | undefined> {
+    if (!environmentName) return undefined;
+    const { environments } = await this.listEnvironments();
+    // Environment names are unique ignoring case (enforced when they are created), so this matches at most one.
+    const wanted = environmentName.toLowerCase();
+    const environment = environments.find(
+      (e) => e.name.toLowerCase() === wanted,
+    );
+    if (!environment) {
+      throw new ToolError(
+        `Environment profile "${environmentName}" was not found. ` +
+          "It may not exist or may have been deleted. Use `swagger_list_environments` to see available environments.",
+      );
+    }
+    return environment.id;
+  }
+
   async cancelSuiteExecution(
     args: CancelFunctionalTestingSuiteExecutionParams,
   ): Promise<unknown> {
@@ -437,7 +464,7 @@ export class FunctionalTestingAPI {
 /**
  * Maps a failed (status code other than 2xx) HTTP response to a string explaining the failure.
  */
-type ErrorMessageFn = (response: Response) => string;
+type ErrorMessageFn = (response: Response) => string | Promise<string>;
 
 /**
  * Returns an error message handler that selects the message to return based on the
@@ -451,6 +478,37 @@ function handleStatus(
 ): ErrorMessageFn {
   return (response) =>
     messages.get(response.status) || defaultMessage(response);
+}
+
+/**
+ * Error handler for running a test with an environment profile. The backend answers 409 with the error code
+ * ENVIRONMENT_DELETED when the profile was deleted after the name was looked up. Other 409s (for example a
+ * conflict unrelated to the environment) must not be reported as a deleted environment, so the body is checked.
+ */
+function runTestWithEnvironmentFailure(
+  environmentName: string,
+): ErrorMessageFn {
+  const generic = errorMessageFor("run test");
+  return async (response) => {
+    if (response.status === 409 && (await isEnvironmentDeleted(response))) {
+      return (
+        `Environment profile "${environmentName}" was deleted before the test could start. ` +
+        "Use `swagger_list_environments` to see available environments."
+      );
+    }
+    return generic(response);
+  };
+}
+
+async function isEnvironmentDeleted(response: Response): Promise<boolean> {
+  try {
+    const body = (await response.clone().json()) as {
+      errors?: { code?: string }[];
+    };
+    return body.errors?.some((e) => e.code === "ENVIRONMENT_DELETED") ?? false;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -11,6 +11,14 @@ export const RunFunctionalTestingTestParamsSchema = z.object({
     .describe("ID of the Functional Testing test to run")
     .trim()
     .min(1),
+  environmentName: z
+    .string()
+    .describe(
+      "Optional name of the environment profile to use for this run (see `swagger_list_environments`). The name is matched ignoring case. An error is returned if no environment with this name exists.",
+    )
+    .trim()
+    .min(1)
+    .optional(),
 });
 
 export const GetFunctionalTestingExecutionTestSchema = z.object({

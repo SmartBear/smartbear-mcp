@@ -4,6 +4,7 @@ import { FunctionalTestingAPI } from "../client/functional-testing-api";
 import {
   CreateFunctionalTestingSuiteParamsSchema,
   CreateFunctionalTestingTestParamsSchema,
+  RunFunctionalTestingTestParamsSchema,
 } from "../client/functional-testing-types";
 
 const fetchMock = createFetchMock(vi);
@@ -745,6 +746,146 @@ describe("FunctionalTestingAPI", () => {
       expect(result).toEqual(executionMock);
     });
 
+    it("should resolve environmentName and send the environment override body", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          environments: [
+            { id: 12, name: "Staging" },
+            { id: 13, name: "Production" },
+          ],
+        }),
+      );
+      fetchMock.mockResponseOnce(JSON.stringify(executionMock));
+
+      await api.runTest({ testId: "94", environmentName: "Staging" });
+
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        "https://api.reflect.run/v1/environments",
+      );
+      const [url, init] = fetchMock.mock.calls[1];
+      expect(url).toBe("https://api.reflect.run/v1/tests/94/executions");
+      expect((init as RequestInit).body).toBe(
+        JSON.stringify({ environmentProfile: 12 }),
+      );
+    });
+
+    it("should match the environment name ignoring case", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          environments: [
+            { id: 12, name: "Staging" },
+            { id: 13, name: "Production" },
+          ],
+        }),
+      );
+      fetchMock.mockResponseOnce(JSON.stringify(executionMock));
+
+      await api.runTest({ testId: "94", environmentName: "sTAGING" });
+
+      const [, init] = fetchMock.mock.calls[1];
+      expect((init as RequestInit).body).toBe(
+        JSON.stringify({ environmentProfile: 12 }),
+      );
+    });
+
+    it("should explain a 409 with the ENVIRONMENT_DELETED code as a deleted environment", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          message: "The selected environment was deleted or does not exist.",
+          errorId: "e1",
+          errors: [{ code: "ENVIRONMENT_DELETED", environmentId: 12 }],
+        }),
+        { status: 409 },
+      );
+
+      await expect(
+        api.runTest({ testId: "94", environmentName: "Staging" }),
+      ).rejects.toThrow(
+        'Environment profile "Staging" was deleted before the test could start',
+      );
+    });
+
+    it("should keep the generic error for a 409 without the ENVIRONMENT_DELETED code", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ message: "Some other conflict", errorId: "e2" }),
+        { status: 409 },
+      );
+
+      await expect(
+        api.runTest({ testId: "94", environmentName: "Staging" }),
+      ).rejects.toThrow("Failed to run test: 409");
+    });
+
+    it("should keep the generic error for a 409 with a non-JSON body", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce("Conflict", { status: 409 });
+
+      await expect(
+        api.runTest({ testId: "94", environmentName: "Staging" }),
+      ).rejects.toThrow("Failed to run test: 409");
+    });
+
+    it("should keep the generic error for a 409 when no environment was sent", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          message: "The selected environment was deleted or does not exist.",
+          errorId: "e3",
+          errors: [{ code: "ENVIRONMENT_DELETED" }],
+        }),
+        { status: 409 },
+      );
+
+      await expect(api.runTest({ testId: "94" })).rejects.toThrow(
+        "Failed to run test: 409",
+      );
+    });
+
+    it("should send a single request with no body when environmentName is omitted", async () => {
+      fetchMock.mockResponseOnce(JSON.stringify(executionMock));
+
+      await api.runTest({ testId: "94" });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0];
+      expect((init as RequestInit).body).toBeUndefined();
+    });
+
+    it("should report the API Hub error and not run the test for a non-SFT account", async () => {
+      fetchMock.mockResponseOnce("Bad Request", { status: 400 });
+
+      await expect(
+        api.runTest({ testId: "94", environmentName: "Staging" }),
+      ).rejects.toThrow("only available for Swagger Functional Testing");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        "https://api.reflect.run/v1/environments",
+      );
+    });
+
+    it("should throw and not run the test when the environment does not exist", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          environments: [
+            { id: 12, name: "Staging" },
+            { id: 13, name: "Production" },
+          ],
+        }),
+      );
+
+      await expect(
+        api.runTest({ testId: "94", environmentName: "Nope" }),
+      ).rejects.toThrow('Environment profile "Nope" was not found');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("should throw ToolError when testId is missing", async () => {
       await expect(api.runTest({ testId: "" })).rejects.toThrow(
         "testId argument is required",
@@ -1179,6 +1320,37 @@ describe("FunctionalTestingAPI", () => {
           runApiTests: [{ testIds: [1] }],
         }),
       ).rejects.toThrow(AUTH_FAILED_MESSAGE);
+    });
+  });
+
+  describe("RunFunctionalTestingTestParamsSchema", () => {
+    it("should accept a missing environmentName", () => {
+      expect(
+        RunFunctionalTestingTestParamsSchema.safeParse({ testId: "94" })
+          .success,
+      ).toBe(true);
+    });
+
+    it("should trim environmentName", () => {
+      const result = RunFunctionalTestingTestParamsSchema.safeParse({
+        testId: "94",
+        environmentName: "  Staging  ",
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.environmentName).toBe("Staging");
+    });
+
+    it.each([
+      "",
+      "   ",
+    ])("should reject an empty environmentName (%j)", (environmentName) => {
+      const result = RunFunctionalTestingTestParamsSchema.safeParse({
+        testId: "94",
+        environmentName,
+      });
+
+      expect(result.success).toBe(false);
     });
   });
 

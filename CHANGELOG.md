@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- [Swagger] `swagger_run_test` accepts an optional `environmentName` to run the test with an environment profile. The name is matched ignoring case. An error is returned if the environment does not exist or was deleted. If it is deleted after the run was queued, the run fails at start.
+
 ## [0.46.0] - 2026-12-03
 
 ### Added

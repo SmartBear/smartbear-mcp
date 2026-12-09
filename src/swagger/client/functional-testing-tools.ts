@@ -54,6 +54,7 @@ export const FUNCTIONAL_TESTING_TOOLS: SwaggerToolParams[] = [
     summary:
       "Runs a specific API test in your Swagger Functional Testing workspace. " +
       "The execution is asynchronous — it returns an executionId, not the result directly. " +
+      "Optionally accepts `environmentName` to run the test with that environment profile (name matched ignoring case); an error is returned if the environment does not exist or was deleted. " +
       "Use `swagger_get_test_status` with that executionId to track progress and retrieve the final result.",
     inputSchema: RunFunctionalTestingTestParamsSchema,
     handler: "runFunctionalTestingTest",
