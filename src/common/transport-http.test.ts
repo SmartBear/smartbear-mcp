@@ -289,6 +289,88 @@ describe("newServer (OAuth flow)", () => {
     delete process.env.TRUST_PROXY;
   });
 
+  describe("URL policy errors", () => {
+    const { z } = require("zod");
+
+    function urlClient(name: string, configPrefix: string): Client {
+      const client: any = createTestClient({ name, configPrefix });
+      client.config = z.object({
+        auth_token: z.string().optional(),
+        endpoint: z.url().optional(),
+      });
+      return client;
+    }
+
+    afterEach(() => {
+      delete process.env.MCP_ALLOWED_ENDPOINTS;
+    });
+
+    it("answers 400 without an OAuth challenge when a URL is rejected", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "https://allowed.example";
+      const bad = urlClient("BadProduct", "Bad");
+      clientRegistry.getAll = () => [bad];
+
+      const res = fakeResponse();
+      const server = await newServer(
+        fakeRequest({
+          host: "myserver.example.com:3000",
+          "bad-auth-token": "token",
+          "bad-endpoint": "https://evil.example",
+        }),
+        res,
+      );
+
+      expect(server).toBeNull();
+      expect(res._status).toBe(400);
+      expect(res._headers["WWW-Authenticate"]).toBeUndefined();
+      expect(res._body).toContain(
+        "BadProduct: URL https://evil.example is not allowed",
+      );
+      expect(bad.configure).not.toHaveBeenCalled();
+    });
+
+    it("keeps the other products working when one product's URL is rejected", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "https://allowed.example";
+      const bad = urlClient("BadProduct", "Bad");
+      const good = createTestClient({
+        name: "GoodProduct",
+        configPrefix: "Good",
+      });
+      clientRegistry.getAll = () => [bad, good];
+      const added: Client[] = [];
+      const { SmartBearMcpServer } = await import("./server.js");
+      vi.mocked(SmartBearMcpServer).mockImplementationOnce(
+        () =>
+          ({
+            getCache: () => ({ get: vi.fn(), set: vi.fn(), del: vi.fn() }),
+            addClient: vi.fn(async (client: Client) => {
+              added.push(client);
+            }),
+            getClients: () => added,
+            connect: vi.fn(),
+            setElicitationSupported: vi.fn(),
+            cleanupSession: vi.fn(),
+            server: { elicitInput: vi.fn() },
+          }) as any,
+      );
+
+      const res = fakeResponse();
+      const server = await newServer(
+        fakeRequest({
+          host: "myserver.example.com:3000",
+          "bad-endpoint": "https://evil.example",
+          "good-auth-token": "token",
+        }),
+        res,
+      );
+
+      expect(server).not.toBeNull();
+      expect(res._status).toBeNull();
+      expect(bad.configure).not.toHaveBeenCalled();
+      expect(good.configure).toHaveBeenCalled();
+    });
+  });
+
   it("should return 401 with WWW-Authenticate header when no clients are configured", async () => {
     // Override getAll to return no clients
     clientRegistry.getAll = () => [];

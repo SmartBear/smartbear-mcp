@@ -112,13 +112,13 @@ describe("API Utilities", () => {
       expect(result).toBe("https://api.bugsnag.com/projects/12345/errors");
     });
 
-    it("should handle URLs with http protocol", () => {
+    it("should keep URLs that downgrade to http on the configured https origin", () => {
       const url = "http://api.bugsnag.com/projects/12345/errors";
       const basePath = "https://api.bugsnag.com";
 
-      const result = ensureFullUrl(url, basePath);
-
-      expect(result).toBe(url);
+      expect(ensureFullUrl(url, basePath)).toBe(
+        "https://api.bugsnag.com/projects/12345/errors",
+      );
     });
 
     it("should handle empty URL input", () => {

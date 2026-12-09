@@ -48,11 +48,39 @@ function getTotalCountFromHeader(headers: Headers): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-// Ensure URL is absolute
-// The MCP tools exposed use only the path for pagination
-// For making requests, we need to ensure the URL is absolute
+// Ensure URL is absolute and on the configured API origin.
+// URLs here come from tool input (nextUrl) or from the API's own Link headers.
+// Only their path and query are used on another origin: the scheme, host and
+// port always come from basePath, so the auth token is never sent to, and no
+// response is read from, another host (SSRF / credential leak). Rewriting
+// rather than rejecting keeps pagination working when an on-premise API
+// advertises a different host name in its Link headers (e.g. behind a proxy,
+// or when configured by IP address).
 export function ensureFullUrl(url: string, basePath: string) {
-  return url.startsWith("http") ? url : `${basePath}${url}`;
+  let fullUrl: string;
+  let parsed: URL;
+  try {
+    if (url.startsWith("//")) {
+      fullUrl = new URL(url, basePath).href; // protocol-relative
+    } else if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+      fullUrl = url; // absolute
+    } else {
+      fullUrl = `${basePath}${url}`;
+    }
+    parsed = new URL(fullUrl);
+  } catch {
+    throw new ToolError(
+      `Invalid URL: ${url}. Only URLs returned by previous tool results can be used.`,
+    );
+  }
+  const base = new URL(basePath);
+  if (parsed.origin === base.origin) {
+    return fullUrl;
+  }
+  base.pathname = parsed.pathname;
+  base.search = parsed.search;
+  base.hash = "";
+  return base.href;
 }
 
 // Merge nextUrl query parameters with options query parameters (usually filters)
