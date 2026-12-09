@@ -34,7 +34,7 @@ All tools listed below are only available through the Local MCP Server. They are
 
 ### `swagger_run_test`
 
-- **Purpose:** Runs a specific API test in your Swagger Functional Testing workspace. Execution is **asynchronous** — the tool returns an `executionId`, not the result directly. Use `swagger_get_test_status` with that `executionId` to poll for progress and retrieve the final result. Requires a `testId`, which can be obtained from `swagger_list_tests`. Optionally accepts `environmentName` to run with an environment profile (see `swagger_list_environments`). The name is matched ignoring case. An error is returned if the environment does not exist or was deleted. If the environment is deleted after the run was queued, the run fails at start; check `swagger_get_test_status`.
+- **Purpose:** Runs a specific API test in your Swagger Functional Testing workspace. Execution is **asynchronous** — the tool returns an `executionId`, not the result directly. Use `swagger_get_test_status` with that `executionId` to poll for progress and retrieve the final result. Requires a `testId`, which can be obtained from `swagger_list_tests`. Optionally accepts `environmentName` to run with an environment profile (see `swagger_list_environments`). The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if the environment does not exist or was deleted. If the environment is deleted after the run was queued, the run fails at start; check `swagger_get_test_status`.
 - **Returns:** Run details including an `executionId` used to poll for the result.
 - **Use case:** Trigger a test run against your API.
 

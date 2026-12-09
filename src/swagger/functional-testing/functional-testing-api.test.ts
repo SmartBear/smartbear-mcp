@@ -757,7 +757,7 @@ describe("FunctionalTestingAPI", () => {
       );
       fetchMock.mockResponseOnce(JSON.stringify(executionMock));
 
-      await api.runTest({ testId: "94", environmentName: "Staging" });
+      await api.runTest({ testId: "94", environmentName: "Production" });
 
       expect(fetchMock.mock.calls[0][0]).toBe(
         "https://api.reflect.run/v1/environments",
@@ -765,7 +765,7 @@ describe("FunctionalTestingAPI", () => {
       const [url, init] = fetchMock.mock.calls[1];
       expect(url).toBe("https://api.reflect.run/v1/tests/94/executions");
       expect((init as RequestInit).body).toBe(
-        JSON.stringify({ environmentProfile: 12 }),
+        JSON.stringify({ environmentProfile: 13 }),
       );
     });
 
@@ -780,11 +780,11 @@ describe("FunctionalTestingAPI", () => {
       );
       fetchMock.mockResponseOnce(JSON.stringify(executionMock));
 
-      await api.runTest({ testId: "94", environmentName: "sTAGING" });
+      await api.runTest({ testId: "94", environmentName: "pRODUCTION" });
 
       const [, init] = fetchMock.mock.calls[1];
       expect((init as RequestInit).body).toBe(
-        JSON.stringify({ environmentProfile: 12 }),
+        JSON.stringify({ environmentProfile: 13 }),
       );
     });
 
@@ -802,9 +802,9 @@ describe("FunctionalTestingAPI", () => {
       );
 
       await expect(
-        api.runTest({ testId: "94", environmentName: "Staging" }),
+        api.runTest({ testId: "94", environmentName: "sTAGING" }),
       ).rejects.toThrow(
-        'Environment profile "Staging" was deleted before the test could start',
+        'Environment profile "Staging" was deleted before the run could be queued',
       );
     });
 

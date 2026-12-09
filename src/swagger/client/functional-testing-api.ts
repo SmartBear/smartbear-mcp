@@ -10,6 +10,7 @@ import type {
   GetFunctionalTestHistoryParams,
   GetFunctionalTestingExecutionTestParams,
   GetFunctionalTestingSuiteExecutionParams,
+  EnvironmentProfile,
   ListEnvironmentsResponse,
   ListFunctionalTestingSuiteExecutionsParams,
   ListSuiteExecutionsResponse,
@@ -164,9 +165,9 @@ export class FunctionalTestingAPI {
   async runTest(args: RunFunctionalTestingTestParams): Promise<unknown> {
     if (!args.testId) throw new ToolError("testId argument is required");
 
-    const environmentId = await this.resolveEnvironmentId(args.environmentName);
-    const body = environmentId
-      ? JSON.stringify({ environmentProfile: environmentId })
+    const environment = await this.resolveEnvironment(args.environmentName);
+    const body = environment
+      ? JSON.stringify({ environmentProfile: environment.id })
       : undefined;
 
     const response = await this.ftFetch(
@@ -176,8 +177,8 @@ export class FunctionalTestingAPI {
         headers: this.getFtHeaders(),
         body,
       },
-      environmentId
-        ? runTestWithEnvironmentFailure(args.environmentName as string)
+      environment
+        ? runTestWithEnvironmentFailure(environment.name)
         : errorMessageFor(`run test`),
     );
 
@@ -324,9 +325,9 @@ export class FunctionalTestingAPI {
     };
   }
 
-  private async resolveEnvironmentId(
+  private async resolveEnvironment(
     environmentName: string | undefined,
-  ): Promise<number | undefined> {
+  ): Promise<EnvironmentProfile | undefined> {
     if (!environmentName) return undefined;
     const { environments } = await this.listEnvironments();
     // Environment names are unique ignoring case (enforced when they are created), so this matches at most one.
@@ -340,7 +341,7 @@ export class FunctionalTestingAPI {
           "It may not exist or may have been deleted. Use `swagger_list_environments` to see available environments.",
       );
     }
-    return environment.id;
+    return environment;
   }
 
   async cancelSuiteExecution(
@@ -492,7 +493,7 @@ function runTestWithEnvironmentFailure(
   return async (response) => {
     if (response.status === 409 && (await isEnvironmentDeleted(response))) {
       return (
-        `Environment profile "${environmentName}" was deleted before the test could start. ` +
+        `Environment profile "${environmentName}" was deleted before the run could be queued. ` +
         "Use `swagger_list_environments` to see available environments."
       );
     }
@@ -502,7 +503,7 @@ function runTestWithEnvironmentFailure(
 
 async function isEnvironmentDeleted(response: Response): Promise<boolean> {
   try {
-    const body = (await response.clone().json()) as {
+    const body = (await response.json()) as {
       errors?: { code?: string }[];
     };
     return body.errors?.some((e) => e.code === "ENVIRONMENT_DELETED") ?? false;
