@@ -17,8 +17,11 @@ import {
   findAutoResolveConfig,
 } from "./client/auto-resolve";
 import {
+  convertDateFields,
   extractDatetimePickerFieldNames,
+  findDateFormat,
   normalizeDateFieldsInArgs,
+  RELEASE_CYCLE_DATE_FIELDS,
   resolveProjectDateFormat,
 } from "./client/date-utils";
 import { QMETRY_HANDLER_MAP } from "./client/handlers";
@@ -31,7 +34,9 @@ import {
   applyLayoutDefaults,
 } from "./client/layout-defaults";
 import {
-  getProjectInfo,
+  type ExternalTrackerInfo,
+  getExternalTrackerInfo,
+  getProjectContext,
   type ResolvedProject,
   resolveProjectFromInfo,
   suggestProjects,
@@ -154,6 +159,19 @@ const PROJECT_ID_BODY_FIELD: Partial<Record<string, "release" | "cycle">> = {
   [QMetryToolsHandlers.CREATE_CYCLE]: "cycle",
   [QMetryToolsHandlers.UPDATE_RELEASE]: "release",
 };
+
+/**
+ * Handlers whose `startDate` / `targetDate` QMetry reads in the API key
+ * user's date format, mapped to the body object that holds them. Callers send
+ * ISO dates and the server converts them before the request.
+ */
+const RELEASE_CYCLE_DATE_ENTITY: Partial<Record<string, "release" | "cycle">> =
+  {
+    [QMetryToolsHandlers.CREATE_RELEASE]: "release",
+    [QMetryToolsHandlers.UPDATE_RELEASE]: "release",
+    [QMetryToolsHandlers.CREATE_CYCLE]: "cycle",
+    [QMetryToolsHandlers.UPDATE_CYCLE]: "cycle",
+  };
 
 /** Inputs worth echoing in an error: keys, IDs and folder/view selectors. */
 const ERROR_CONTEXT_NAMED_INPUTS = new Set([
@@ -317,12 +335,14 @@ export class QmetryClient implements Client {
           // are discarded when it returns: nothing is stored on the client, so
           // the server stays stateless and the next call resolves afresh.
           let projectInfo: Record<string, any> | undefined;
+          let trackerInfo: ExternalTrackerInfo | undefined;
           let resolvedProject: ResolvedProject | undefined;
-          // Fetches getinfo at most once per call. The first response also
-          // tells us which project "default" resolved to.
+          // Fetches the project context (applicationContext) at most once per
+          // call. The first response also tells us which project "default"
+          // resolved to.
           const loadProjectInfo = async (): Promise<Record<string, any>> => {
             if (!projectInfo) {
-              projectInfo = (await getProjectInfo(
+              projectInfo = (await getProjectContext(
                 this.getToken(),
                 baseUrl,
                 projectKey,
@@ -332,12 +352,24 @@ export class QmetryClient implements Client {
             }
             return projectInfo;
           };
-          // Once getinfo has resolved the project, later requests in this call
-          // use its key, so a project switch in the QMetry UI mid-call cannot
-          // split one call across two projects.
+          // Fetches the external tracker flags at most once per call.
+          const loadTrackerInfo = async (): Promise<ExternalTrackerInfo> => {
+            if (!trackerInfo) {
+              trackerInfo =
+                (await getExternalTrackerInfo(
+                  this.getToken(),
+                  baseUrl,
+                  projectKey,
+                )) ?? {};
+            }
+            return trackerInfo;
+          };
+          // Once the project context has resolved the project, later requests
+          // in this call use its key, so a project switch in the QMetry UI
+          // mid-call cannot split one call across two projects.
           const effectiveKey = (): string => resolvedProject?.key || projectKey;
-          // Project shown in the result: what getinfo resolved, or else the
-          // explicit key of a project-scoped call (no extra request).
+          // Project shown in the result: what the project context resolved,
+          // or else the explicit key of a project-scoped call (no extra request).
           const reportedProject = (): ResolvedProject | undefined =>
             resolvedProject ??
             (projectKeyRequired
@@ -373,14 +405,19 @@ export class QmetryClient implements Client {
 
           // Integration gate for Issue/Requirement create and update: these
           // tools work on internal (QMetry-native) entities only. Runs first,
-          // so a blocked call costs one getinfo request and nothing else. If
-          // getinfo fails here, the domain client fetches it again and fails
-          // closed, so a write is never sent without the check.
+          // so a blocked call costs only the project context and tracker
+          // requests (in parallel). If either fails here, the domain client
+          // fetches them again and fails closed, so a write is never sent
+          // without the check.
           const integrationGate = INTEGRATION_GATED_HANDLERS[tool.handler];
           let gateProjectInfo: Record<string, any> | undefined;
           if (integrationGate) {
             try {
-              gateProjectInfo = await loadProjectInfo();
+              const [context, tracker] = await Promise.all([
+                loadProjectInfo(),
+                loadTrackerInfo(),
+              ]);
+              gateProjectInfo = { ...context, ...tracker };
             } catch {
               gateProjectInfo = undefined;
             }
@@ -732,7 +769,7 @@ export class QmetryClient implements Client {
           // Create Release / Create Cycle / Update Release need the numeric projectID in the
           // request body; the projectKey only travels as the `project` header.
           // When the caller left it out, fill it from the project this call
-          // resolves to (getinfo's currentProjectId).
+          // resolves to (the project context's currentProjectId).
           const projectIdTarget = PROJECT_ID_BODY_FIELD[tool.handler];
           if (projectIdTarget) {
             const entity = a[projectIdTarget];
@@ -757,10 +794,61 @@ export class QmetryClient implements Client {
               if (!Number.isFinite(id)) {
                 throw new ToolError(
                   `Could not resolve the numeric projectID for project '${projectKey}'. ` +
-                    `Pass ${projectIdTarget}.projectID explicitly (currentProjectId from Fetch QMetry Project Info).`,
+                    `Pass ${projectIdTarget}.projectID explicitly (projectInfo.currentProjectId from Fetch QMetry Project Info).`,
                 );
               }
               entity.projectID = id;
+            }
+          }
+
+          // Release and cycle start/target dates go to QMetry as given, and
+          // QMetry reads them in the API key user's date format. Convert them
+          // here (callers send ISO 'YYYY-MM-DD'). Fails closed: a date is never
+          // sent when the format is unknown or the value is not a real date.
+          const dateEntityName = RELEASE_CYCLE_DATE_ENTITY[tool.handler];
+          const dateEntity = dateEntityName ? a[dateEntityName] : undefined;
+          if (
+            dateEntityName &&
+            dateEntity &&
+            typeof dateEntity === "object" &&
+            RELEASE_CYCLE_DATE_FIELDS.some(
+              (f) =>
+                typeof dateEntity[f] === "string" &&
+                dateEntity[f].trim() !== "",
+            )
+          ) {
+            let info: Record<string, any>;
+            try {
+              info = await loadProjectInfo();
+            } catch (err) {
+              if (err instanceof QMetryApiError) {
+                throw await withToolContext(
+                  err,
+                  `reading the user's date format to convert ${dateEntityName}.startDate/targetDate`,
+                );
+              }
+              throw err;
+            }
+            const format = findDateFormat(info);
+            if (!format) {
+              throw new ToolError(
+                `Could not determine the date format of the API key's user in project '${projectKey}', ` +
+                  `so the ${dateEntityName} dates were not sent. Check the date format in the user's QMetry profile and retry.`,
+              );
+            }
+            const invalid = convertDateFields(
+              dateEntity,
+              RELEASE_CYCLE_DATE_FIELDS,
+              format,
+            );
+            if (invalid.length > 0) {
+              throw new ToolError(
+                invalid
+                  .map((f) => `'${dateEntityName}.${f}' ('${dateEntity[f]}')`)
+                  .join(" and ") +
+                  ` ${invalid.length > 1 ? "are not valid dates" : "is not a valid date"}. ` +
+                  "Send dates as ISO 'YYYY-MM-DD', e.g. '2026-03-31'.",
+              );
             }
           }
 
@@ -771,7 +859,7 @@ export class QmetryClient implements Client {
           try {
             // One optional 5th argument carries what this call already
             // fetched: the ADD layout for handlers that reuse it, and the
-            // getinfo response for the integration-gated handlers.
+            // project context + tracker flags for the integration-gated handlers.
             const handlerContext: QMetryHandlerContext = {
               ...(preflightLayout && LAYOUT_REUSING_HANDLERS.has(tool.handler)
                 ? { udfLayout: preflightLayout }

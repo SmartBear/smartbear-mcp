@@ -68,8 +68,8 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
         },
         expectedOutput:
           "Requirement created with metadata. Example uses: priority=688864, component=[689030], " +
-          "requirementOwner=8, requirementState=688912 — resolve these IDs from project info's " +
-          "customListObjs before use.",
+          "requirementOwner=8, requirementState=688912 — resolve priority, component and state IDs with " +
+          "'Fetch Custom Lists' (owner from 'Fetch QMetry Project Info' customListObjs.owner) before use.",
       },
     ],
     hints: [
@@ -78,7 +78,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       "Call 'Fetch UDF Layout' (entityType='RQ', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error.",
       "MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value.",
       "MISSING MANDATORY FIELDS: if the tool returns '[createRequirement] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added.",
-      "NAMES TO IDS: priority, labels (component), owner (requirementOwner) and state (requirementState) IDs come from 'Fetch QMetry Project Info' customListObjs. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project.",
+      "NAMES TO IDS: priority, labels (component) and state (requirementState) IDs come from 'Fetch Custom Lists' (priority, component, requirementState); owner (requirementOwner) IDs come from 'Fetch QMetry Project Info' customListObjs.owner. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project.",
       "RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request.",
       ...internalOnlyHints("RQ"),
       "UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number.",
@@ -454,7 +454,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       },
       {
         description:
-          "Linked test cases with a given priority (ID from project info customListObjs.priority)",
+          "Linked test cases with a given priority (ID from 'Fetch Custom Lists' priority)",
         parameters: {
           projectKey: "MAC",
           rqID: 4791316,

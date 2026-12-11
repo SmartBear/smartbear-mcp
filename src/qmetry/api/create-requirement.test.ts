@@ -32,7 +32,26 @@ const layout = (overrides: Record<string, any> = {}) => ({
   ...overrides,
 });
 
-// fetch call 0 = project-info gate, call 1 = create
+/**
+ * Answers the gate's applicationContext (isRQConfigured) and
+ * externalTrackerInfo (tracker flags) GETs from `flags`; every other request
+ * gets `{ id: 2073 }`.
+ */
+const routeFetch = (flags: typeof notSynced) => {
+  global.fetch = vi.fn().mockImplementation(async (url: string) => {
+    if (url.endsWith("/rest/admin/v1/applicationContext")) {
+      return mockOk({ projectInfo: { isRQConfigured: flags.isRQConfigured } });
+    }
+    if (url.endsWith("/rest/admin/project/externalTrackerInfo")) {
+      return mockOk({
+        isExtTrackerConfigured: flags.isExtTrackerConfigured,
+        extTrackerType: flags.extTrackerType,
+      });
+    }
+    return mockOk({ id: 2073 });
+  });
+};
+
 const createCall = () =>
   (global.fetch as any).mock.calls.find(
     ([url, init]: [string, any]) =>
@@ -43,10 +62,7 @@ const sentBody = () => JSON.parse(createCall()[1].body as string);
 describe("createRequirement UDF preflight", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    global.fetch = vi
-      .fn()
-      .mockResolvedValueOnce(mockOk(notSynced))
-      .mockResolvedValueOnce(mockOk({ id: 2073 }));
+    routeFetch(notSynced);
     (fetchUdfLayout as any).mockResolvedValue(layout());
   });
 
@@ -135,18 +151,17 @@ describe("createRequirement UDF preflight", () => {
   });
 
   it("does not fetch the layout when the Jira/Azure sync gate blocks the create", async () => {
-    global.fetch = vi.fn().mockResolvedValueOnce(
-      mockOk({
-        isExtTrackerConfigured: true,
-        extTrackerType: 1,
-        isRQConfigured: true,
-      }),
-    );
+    routeFetch({
+      isExtTrackerConfigured: true,
+      extTrackerType: 1,
+      isRQConfigured: true,
+    });
 
     await expect(
       createRequirement(token, baseUrl, projectKey, { name: "Login" } as any),
     ).rejects.toThrow("Blocked");
     expect(fetchUdfLayout).not.toHaveBeenCalled();
+    expect(createCall()).toBeUndefined();
   });
 });
 

@@ -265,8 +265,8 @@ describe("QmetryClient", () => {
       const [tool, handler] = call;
       return handler(tool.inputSchema.parse(args), {});
     };
-    const isGetInfo = (url: unknown) =>
-      String(url).includes("/rest/admin/project/getinfo");
+    const isAppContext = (url: unknown) =>
+      String(url).includes("/rest/admin/v1/applicationContext");
     const sentProjectHeaders = () =>
       fetchMock.mock.calls.map(
         ([, init]) => (init?.headers as Record<string, string>)?.project,
@@ -278,26 +278,34 @@ describe("QmetryClient", () => {
       return block ? JSON.parse(block.text).project : undefined;
     };
 
-    // getinfo answers for whichever project the `project` header names;
+    // applicationContext answers for whichever project the `project` header names;
     // "default" stands for the project selected in the QMetry UI (347 here).
     const PROJECTS = [
       { projectID: 347, projectKey: "8d7b", name: "Pranshu Basic Test" },
       { projectID: 192, projectKey: "QT", name: "QTM--to--QTM4J" },
     ];
     let selected = 347;
+    // The API key user's dateTimeFormatID; undefined leaves it out of userInfo.
+    let userFormatId: number | undefined = 1;
     const mockQMetry = () =>
       fetchMock.mockResponse(async (req) => {
-        if (isGetInfo(req.url)) {
+        if (isAppContext(req.url)) {
           const header = req.headers.get("project");
           const current =
             header === "default"
               ? PROJECTS.find((p) => p.projectID === selected)
               : PROJECTS.find((p) => p.projectKey === header);
           return JSON.stringify({
-            currentProjectId: current?.projectID,
-            currentProjectName: current?.name,
-            projects: PROJECTS,
-            rootFolders: { TC: { id: 10 } },
+            userInfo:
+              userFormatId === undefined
+                ? {}
+                : { dateTimeFormatID: userFormatId },
+            projectInfo: {
+              projectKey: current?.projectKey,
+              currentProjectId: current?.projectID,
+              currentProjectName: current?.name,
+              rootFolders: { TC: { id: 10 } },
+            },
           });
         }
         return JSON.stringify({ success: true, data: [] });
@@ -305,6 +313,7 @@ describe("QmetryClient", () => {
 
     beforeEach(() => {
       selected = 347;
+      userFormatId = 1;
       mockQMetry();
     });
 
@@ -316,13 +325,13 @@ describe("QmetryClient", () => {
         ...extra,
       });
 
-    it("fetches getinfo at most once per call", async () => {
+    it("fetches applicationContext at most once per call", async () => {
       await createTestCase({ projectKey: "QT" });
 
-      const getInfoCalls = fetchMock.mock.calls.filter(([url]) =>
-        isGetInfo(url),
+      const appContextCalls = fetchMock.mock.calls.filter(([url]) =>
+        isAppContext(url),
       );
-      expect(getInfoCalls).toHaveLength(1);
+      expect(appContextCalls).toHaveLength(1);
       expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
     });
 
@@ -348,13 +357,14 @@ describe("QmetryClient", () => {
       expect(result.content).toHaveLength(2);
     });
 
-    it("keeps the explicit key when getinfo's project is missing from the projects list", async () => {
+    it("keeps the explicit key when applicationContext reports no projectKey", async () => {
       fetchMock.mockResponse(async (req) =>
-        isGetInfo(req.url)
+        isAppContext(req.url)
           ? JSON.stringify({
-              currentProjectId: 999,
-              currentProjectName: "Hidden",
-              projects: PROJECTS,
+              projectInfo: {
+                currentProjectId: 999,
+                currentProjectName: "Hidden",
+              },
             })
           : JSON.stringify({ success: true }),
       );
@@ -370,19 +380,19 @@ describe("QmetryClient", () => {
       });
     });
 
-    it("still runs, with the explicit key echoed, when getinfo fails in a preflight", async () => {
-      // Only the preflight's getinfo fails; the domain client may make its
-      // own getinfo request later, which succeeds.
-      let getInfoCount = 0;
+    it("still runs, with the explicit key echoed, when applicationContext fails in a preflight", async () => {
+      // Only the preflight's applicationContext fails; the domain client may
+      // make its own request later, which succeeds.
+      let appContextCount = 0;
       fetchMock.mockResponse(async (req) => {
-        if (isGetInfo(req.url) && getInfoCount++ === 0) {
+        if (isAppContext(req.url) && appContextCount++ === 0) {
           return { status: 500, body: "boom" };
         }
         return JSON.stringify({ success: true });
       });
 
       // Update Requirement has no auto-resolve: only its best-effort date
-      // preflight calls getinfo, so a getinfo failure must not fail the call.
+      // preflight and gate call applicationContext, so its failure must not fail the call.
       const result = await callTool("Update Requirement", {
         projectKey: "QT",
         rqId: 1,
@@ -395,14 +405,16 @@ describe("QmetryClient", () => {
       expect(projectEcho(result)).toEqual({ key: "QT", source: "explicit" });
     });
 
-    it("echoes the explicit key without a getinfo request on tools that never fetch project info", async () => {
+    it("echoes the explicit key without a project context request on tools that never fetch project info", async () => {
       const result = await callTool("Link Issues to Testcase Run", {
         projectKey: "QT",
         issueIds: [2038],
         tcrId: 23450,
       });
 
-      expect(fetchMock.mock.calls.some(([url]) => isGetInfo(url))).toBe(false);
+      expect(fetchMock.mock.calls.some(([url]) => isAppContext(url))).toBe(
+        false,
+      );
       expect(result.content).toHaveLength(2);
       expect(projectEcho(result)).toEqual({ key: "QT", source: "explicit" });
     });
@@ -454,14 +466,14 @@ describe("QmetryClient", () => {
         expect(fetchMock).not.toHaveBeenCalled();
       });
 
-      it("keeps an explicit release.projectID and makes no getinfo request", async () => {
+      it("keeps an explicit release.projectID and makes no applicationContext request", async () => {
         await callTool("Create Release", {
           projectKey: "QT",
           release: { name: "R1", projectID: 46792 },
         });
 
         expect(bodyOf("/rest/admin/release")?.release.projectID).toBe(46792);
-        expect(fetchMock.mock.calls.some(([url]) => isGetInfo(url))).toBe(
+        expect(fetchMock.mock.calls.some(([url]) => isAppContext(url))).toBe(
           false,
         );
       });
@@ -496,7 +508,7 @@ describe("QmetryClient", () => {
         });
 
         expect(bodyOf("/rest/admin/release")?.release.projectID).toBe(46792);
-        expect(fetchMock.mock.calls.some(([url]) => isGetInfo(url))).toBe(
+        expect(fetchMock.mock.calls.some(([url]) => isAppContext(url))).toBe(
           false,
         );
       });
@@ -515,7 +527,7 @@ describe("QmetryClient", () => {
 
       it("reports a failed projectID lookup instead of creating without it", async () => {
         fetchMock.mockResponse(async (req) =>
-          isGetInfo(req.url)
+          isAppContext(req.url)
             ? { status: 500, body: "boom" }
             : JSON.stringify({ success: true }),
         );
@@ -527,6 +539,116 @@ describe("QmetryClient", () => {
           }),
         ).rejects.toThrow(/resolving the numeric projectID/);
         expect(bodyOf("/rest/admin/release")).toBeUndefined();
+      });
+    });
+    describe("release and cycle dates in the user's date format", () => {
+      const bodyOf = (path: string) => {
+        const call = fetchMock.mock.calls.find(([url]) =>
+          String(url).endsWith(path),
+        );
+        return call ? JSON.parse(call[1]?.body as string) : undefined;
+      };
+      const appContextCalls = () =>
+        fetchMock.mock.calls.filter(([url]) => isAppContext(url)).length;
+
+      it("converts ISO release dates to the user's format (MM-dd-yyyy)", async () => {
+        await callTool("Create Release", {
+          projectKey: "QT",
+          release: {
+            name: "R1",
+            startDate: "2026-11-18",
+            targetDate: "2026-12-31",
+          },
+        });
+
+        expect(bodyOf("/rest/admin/release")?.release).toMatchObject({
+          startDate: "11-18-2026",
+          targetDate: "12-31-2026",
+          projectID: 192,
+        });
+        expect(appContextCalls()).toBe(1);
+      });
+
+      it.each([
+        [2, "18-11-2026"],
+        [3, "2026-11-18"],
+        [4, "18-Nov-2026"],
+      ])("converts Update Cycle dates for dateTimeFormatID %i", async (id, expected) => {
+        userFormatId = id;
+
+        await callTool("Update Cycle", {
+          projectKey: "QT",
+          cycle: { buildID: 1494, releaseID: 3729, startDate: "2026-11-18" },
+        });
+
+        expect(bodyOf("/rest/admin/cycle")?.cycle.startDate).toBe(expected);
+      });
+
+      it("still looks up the format when release.projectID is explicit", async () => {
+        await callTool("Update Release", {
+          projectKey: "QT",
+          release: {
+            projectID: 46792,
+            releaseID: 1631,
+            targetDate: "2026-01-05",
+          },
+        });
+
+        expect(bodyOf("/rest/admin/release")?.release).toEqual({
+          projectID: 46792,
+          releaseID: 1631,
+          targetDate: "01-05-2026",
+        });
+        expect(appContextCalls()).toBe(1);
+      });
+
+      it("makes no format lookup when no date is sent", async () => {
+        await callTool("Update Cycle", {
+          projectKey: "QT",
+          cycle: { buildID: 1494, releaseID: 3729, name: "C2" },
+        });
+
+        expect(appContextCalls()).toBe(0);
+      });
+
+      it("refuses an impossible date without creating anything", async () => {
+        await expect(
+          callTool("Create Cycle", {
+            projectKey: "QT",
+            cycle: { name: "C1", releaseID: 10, targetDate: "2026-02-30" },
+          }),
+        ).rejects.toThrow(
+          "'cycle.targetDate' ('2026-02-30') is not a valid date",
+        );
+        expect(bodyOf("/rest/admin/cycle")).toBeUndefined();
+      });
+
+      it("refuses to send dates when the user's format is unknown", async () => {
+        userFormatId = undefined;
+
+        await expect(
+          callTool("Create Release", {
+            projectKey: "QT",
+            release: { name: "R1", startDate: "2026-11-18" },
+          }),
+        ).rejects.toThrow("Could not determine the date format");
+        expect(bodyOf("/rest/admin/release")).toBeUndefined();
+      });
+
+      it("reports a failed format lookup with its step", async () => {
+        fetchMock.mockResponse(async (req) =>
+          isAppContext(req.url)
+            ? { status: 500, body: "boom" }
+            : JSON.stringify({ success: true }),
+        );
+
+        await expect(
+          callTool("Update Cycle", {
+            projectKey: "QT",
+            cycle: { buildID: 1494, releaseID: 3729, startDate: "2026-11-18" },
+          }),
+        ).rejects.toThrow(/reading the user's date format/);
+        expect(bodyOf("/rest/admin/cycle")).toBeUndefined();
       });
     });
   });

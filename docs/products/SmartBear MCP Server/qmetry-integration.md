@@ -17,8 +17,22 @@ Every project-scoped response reports the project it ran against (`{"project": {
 ### `get_qmetry_project`
 
 -   Purpose: Fetch a QMetry project's configuration for the given `projectKey`. Without `projectKey`, returns the project currently selected in QMetry (`currentProjectId`, `currentProjectName`); use that only when the user asks for it.
--   Returns: Project configuration (folders, date format) and a short `{id, key, name}` list of the projects you can access.
--   Use case: Find out which project will be used, or retrieve a project's configuration. It does not change the selected project.
+-   Returns: The project's application context, built from two QMetry calls (`/rest/admin/v1/applicationContext` and `/rest/admin/project/externalTrackerInfo`): the `userInfo`, `clientConfigInfo`, `projectInfo`, `modules` and `tcRunTimer` sections (root folders, `isRQConfigured`, `currentProjectId`, `currentProjectName` and `projectKey` are under `projectInfo`), the external tracker flags `isExtTrackerConfigured` and `extTrackerType`, the user's `dateTimeFormatID`, and the `dateTimeFormatNew` list of supported date formats.
+-   Use case: Find out which project will be used, or retrieve a project's configuration. It does not change the selected project. Execution statuses and custom list values are no longer part of this response; use `Fetch Execution Statuses` and `Fetch Custom Lists`.
+
+### `fetch_execution_statuses`
+
+-   Purpose: Fetch the execution statuses (Pass, Fail, Not Run, Blocked, ...) available to the API key's user in a project.
+-   Parameters: Project key (`projectKey`, required).
+-   Returns: A list of statuses, each with `id`, `name`, `displayName`, `priority`, `defaultPriority`, `defaultRunName`, `isArchived`, `isMasterStatus` and `isDefault` (icons, colors and timer flags are dropped). The server first reads the user's role (`/rest/admin/getrolerights`) and then lists that role's statuses (`/rest/admin/execution/list`).
+-   Use case: Find the `runStatusID` for `Bulk Update Test Case Execution Status` by matching the status's `displayName`.
+
+### `fetch_custom_lists`
+
+-   Purpose: Fetch every custom list of a project with its values (`/rest/admin/project/list/allListWithValues`).
+-   Parameters: Project key (`projectKey`, required).
+-   Returns: The full response, one entry per list (for example `testCaseState`, `testCasePriority`, `component`, `issueType`, `issuePriority`), each value as `{ id, name, uniqueLabel, isArchived }`.
+-   Use case: Resolve a named value (priority, status, type, component, ...) to the ID a create or update tool needs.
 
 ### `list_qmetry_project_list`
 
@@ -29,21 +43,21 @@ Every project-scoped response reports the project it ran against (`{"project": {
 ### `create_release`
 
 -   Purpose: "Create a new release in QMetry with optional cycle for test planning and execution tracking.
--   Parameters: Release name (`name`), Cycle name (`name`) Optional, If not provided, a "Default Cycle" is created automatically.
+-   Parameters: Release name (`name`), optional `startDate` and `targetDate` (ISO `YYYY-MM-DD`; the server converts them to the API key user's date format), Cycle name (`name`) Optional, If not provided, a "Default Cycle" is created automatically.
 -   Returns: JSON object containing the new release ID, releaseName, and build JSON Object.
 -   Use case: Create release for better test planning.
 
 ### `create_cycle`
 
 -   Purpose: Create a new cycle within an existing release in QMetry for test execution planning.
--   Parameters: Cycle name (`name`), Release name (`name`) or Release ID.
+-   Parameters: Cycle name (`name`), Release name (`name`) or Release ID, optional `startDate` and `targetDate` (ISO `YYYY-MM-DD`; the server converts them to the API key user's date format).
 -   Returns: JSON object containing the new build ID, and metadata.
 -   Use case: Create a new test cycle for a sprint within an existing release for planning.
 
 ### `update_release`
 
 -   Purpose: Update an existing release in QMetry (name, description, start date or target date).
--   Parameters: Project ID (`projectID`) and Release ID (`releaseID`), plus at least one of `name`, `description`, `startDate`, `targetDate`.
+-   Parameters: Project ID (`projectID`) and Release ID (`releaseID`), plus at least one of `name`, `description`, `startDate`, `targetDate`. Dates are sent as ISO `YYYY-MM-DD` and converted by the server to the API key user's date format.
 -   Returns: JSON object confirming the update.
 -   Use case: Rename a release or move its dates after a schedule change. Release names must be unique within the project (`AD.RELEASE_DUPLICATE` otherwise).
 
@@ -76,7 +90,7 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Purpose: Create a new requirement in QMetry with metadata and release/cycle mapping.
 -   Parameters: Requirement name (`name`), optional folder ID (`rqFolderId`), priority, component array, owner (`requirementOwner`), state (`requirementState`), description, release/cycle mapping (`associateRelCyc`, `releaseCycleMapping`), and custom fields (`udfFields`).
 -   Returns: JSON object containing the new requirement ID, summary, and creation metadata.
--   Use case: Create requirements with detailed metadata and custom fields (UDFs), set priority/owner/state using valid IDs from project info, associate with release/cycle for planning, create requirements in a specific folder.
+-   Use case: Create requirements with detailed metadata and custom fields (UDFs), set priority/state using valid IDs from `Fetch Custom Lists` and owner from project info, associate with release/cycle for planning, create requirements in a specific folder.
 -   Note: If the project's Requirement module is integrated with Jira or Azure, this tool will refuse to create the requirement in QMetry — requirements must be created directly in the external system (Jira or Azure) and synced into QMetry.
 
 ### `update_requirement`
@@ -127,7 +141,7 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Purpose: Create a new test case in QMetry with steps, metadata, and release/cycle mapping.
 -   Parameters: Test case folder ID (`tcFolderID`), test case name (`name`), optional steps array with custom fields, priority, components, owner, state, type, testing type, estimated time, description, and release/cycle mapping.
 -   Returns: JSON object containing the new test case ID, summary, and creation metadata.
--   Use case: Create test cases with detailed steps and custom fields (UDFs), set priority/owner/component using valid IDs from project info, associate with release/cycle for planning, add test cases for automation or manual testing types.
+-   Use case: Create test cases with detailed steps and custom fields (UDFs), set priority/component using valid IDs from `Fetch Custom Lists` and owner from project info, associate with release/cycle for planning, add test cases for automation or manual testing types.
 
 ### `update_test_case`
 
@@ -183,7 +197,7 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Purpose: Create a new test suite in QMetry with metadata and release/cycle mapping.
 -   Parameters: Test suite parent folder ID (`parentFolderId`), test suite name (`name`), optional automation flag (`isAutomatedFlag`), description, owner, state, and release/cycle mapping with build ID.
 -   Returns: JSON object containing the new test suite ID, summary, and creation metadata.
--   Use case: Create test suites with metadata and custom fields (UDFs), set owner/state using valid IDs from project info, associate with release/cycle/build for planning, create automated or manual test suites.
+-   Use case: Create test suites with metadata and custom fields (UDFs), set state using valid IDs from `Fetch Custom Lists` and owner from project info, associate with release/cycle/build for planning, create automated or manual test suites.
 
 ### `update_test_suite`
 
@@ -260,7 +274,7 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Purpose: Create a new issue in QMetry for linking to test executions.
 -   Parameters: Issue name (`name`), issue type ID (`issueType`), issue priority ID (`issuePriority`), optional issue owner (`issueOwner`), description, affected release array, affected cycles array, and component array.
 -   Returns: JSON object containing the new issue ID, defect ID, and creation metadata.
--   Use case: Create defects/issues with summary, metadata, and custom fields (UDFs), set issueType/priority/owner using valid IDs from project info, associate with releases/cycles for planning, create issues for automation or manual testing types.
+-   Use case: Create defects/issues with summary, metadata, and custom fields (UDFs), set issueType/priority using valid IDs from `Fetch Custom Lists` and owner from project info, associate with releases/cycles for planning, create issues for automation or manual testing types.
 
 ### `update_issue`
 

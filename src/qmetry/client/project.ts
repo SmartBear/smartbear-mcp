@@ -1,5 +1,5 @@
 import { ToolError } from "../../common/tools";
-import { QMETRY_DEFAULTS } from "../config/constants";
+import { QMETRY_DATE_TIME_FORMATS, QMETRY_DEFAULTS } from "../config/constants";
 import { QMETRY_PATHS } from "../config/rest-endpoints";
 import {
   type CreateCyclePayload,
@@ -31,7 +31,8 @@ const PROJECT_LIST_FIELDS_TO_OMIT = new Set([
   "isTCSRPartLevelComplianceDisabled",
 ]);
 
-// Fields returned by GET_INFO/SEt_INFO that we don't want to expose to LLM.
+// Fields of the project info response (applicationContext and its sections)
+// that we don't want to expose to the LLM.
 const PROJECT_FIELDS_TO_OMIT = new Set([
   "clientData",
   "disabledRoleRights",
@@ -121,8 +122,8 @@ export interface ResolvedProject {
   source: "explicit" | "qmetry-selected";
 }
 
-// The field names inside getinfo's `projects` entries have not been confirmed
-// against a real response, so accept the spellings QMetry uses elsewhere.
+// Project list rows use slightly different spellings across QMetry endpoints,
+// so accept each of them.
 function pickField(entry: Record<string, unknown>, names: string[]): unknown {
   for (const name of names) {
     const value = entry[name];
@@ -131,7 +132,7 @@ function pickField(entry: Record<string, unknown>, names: string[]): unknown {
   return undefined;
 }
 
-/** Normalizes one `projects` entry to `{id, key, name}`, or undefined if it has no id or key. */
+/** Normalizes one project list row to `{id, key, name}`, or undefined if it has no id or key. */
 function toProjectSummary(entry: unknown): ProjectSummary | undefined {
   if (!entry || typeof entry !== "object") return undefined;
   const e = entry as Record<string, unknown>;
@@ -147,51 +148,141 @@ function toProjectSummary(entry: unknown): ProjectSummary | undefined {
   return { id, key, ...(typeof name === "string" ? { name } : {}) };
 }
 
+/** True for a plain (non-array) object. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Drops PROJECT_FIELDS_TO_OMIT keys from an object and from each of its object-valued sections. */
+function omitProjectFields(
+  source: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (PROJECT_FIELDS_TO_OMIT.has(key)) continue;
+    out[key] = isPlainObject(value)
+      ? Object.fromEntries(
+          Object.entries(value).filter(
+            ([inner]) => !PROJECT_FIELDS_TO_OMIT.has(inner),
+          ),
+        )
+      : value;
+  }
+  return out;
+}
+
 /**
- * Retrieves project information from QMetry (`/rest/admin/project/getinfo`).
+ * Retrieves the application context (`/rest/admin/v1/applicationContext`):
+ * `userInfo`, `clientConfigInfo`, `projectInfo`, `modules` and `tcRunTimer`.
  *
  * With project `"default"` QMetry answers for the project currently selected
  * in the QMetry UI by the API key's user; with a key, for that project. The
- * resolved project is reported in `currentProjectId` and `currentProjectName`.
- * The call does not change the selected project.
- *
- * The `projects` array (details of every project the user can access) is
- * trimmed to `{id, key, name}` entries: enough to look up the key of the
- * resolved project or of a project the user named, without the full details.
+ * call does not change the selected project.
+ */
+export async function getApplicationContext(
+  token: string,
+  baseUrl: string,
+  project?: string,
+): Promise<Record<string, unknown>> {
+  const result = await qmetryRequest<Record<string, unknown>>({
+    method: "GET",
+    path: QMETRY_PATHS.PROJECT.APPLICATION_CONTEXT,
+    token,
+    baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
+    project: project || QMETRY_DEFAULTS.PROJECT_KEY,
+  });
+  return isPlainObject(result) ? result : {};
+}
+
+/**
+ * Project context used by the server itself (folder auto-resolution, date
+ * normalization, projectID fill, integration gate, result's project block):
+ * the `projectInfo` section of the application context, flattened, plus the
+ * user's `dateTimeFormatID` and the `dateTimeFormatNew` list of formats.
+ */
+export async function getProjectContext(
+  token: string,
+  baseUrl: string,
+  project?: string,
+): Promise<Record<string, unknown>> {
+  const context = await getApplicationContext(token, baseUrl, project);
+  const projectInfo = isPlainObject(context.projectInfo)
+    ? context.projectInfo
+    : {};
+  const userInfo = isPlainObject(context.userInfo) ? context.userInfo : {};
+  return {
+    ...projectInfo,
+    dateTimeFormatID: userInfo.dateTimeFormatID,
+    dateTimeFormatNew: QMETRY_DATE_TIME_FORMATS,
+  };
+}
+
+/** Whether the project's modules are synced with an external tracker (Jira, Azure, ...). */
+export interface ExternalTrackerInfo {
+  isExtTrackerConfigured?: unknown;
+  extTrackerType?: unknown;
+}
+
+/**
+ * Retrieves the project's external tracker flags
+ * (`/rest/admin/project/externalTrackerInfo`). Only `isExtTrackerConfigured`
+ * and `extTrackerType` are kept; the ATG field lists and authentication info
+ * are dropped.
+ */
+export async function getExternalTrackerInfo(
+  token: string,
+  baseUrl: string,
+  project?: string,
+): Promise<ExternalTrackerInfo> {
+  const result = await qmetryRequest<Record<string, unknown>>({
+    method: "GET",
+    path: QMETRY_PATHS.PROJECT.EXTERNAL_TRACKER_INFO,
+    token,
+    baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
+    project: project || QMETRY_DEFAULTS.PROJECT_KEY,
+  });
+  const info = isPlainObject(result) ? result : {};
+  return {
+    isExtTrackerConfigured: info.isExtTrackerConfigured,
+    extTrackerType: info.extTrackerType,
+  };
+}
+
+/**
+ * Handler of 'Fetch QMetry Project Info'. Returns the application context
+ * sections (`projectInfo`, `clientConfigInfo`, `userInfo`, `modules`,
+ * `tcRunTimer`) with PROJECT_FIELDS_TO_OMIT removed from each, plus the
+ * project's `isExtTrackerConfigured` / `extTrackerType` and the user's date
+ * format (`dateTimeFormatID`, `dateTimeFormatNew`).
  *
  * @param token - QMetry API authentication token
  * @param baseUrl - QMetry instance base URL (defaults to configured URL)
  * @param project - Project key, or "default" for the project selected in QMetry
- * @returns Promise resolving to project information including folders, and configuration
  */
 export async function getProjectInfo(
   token: string,
   baseUrl: string,
   project?: string,
-) {
-  const result = await qmetryRequest<Record<string, unknown>>({
-    method: "GET",
-    path: QMETRY_PATHS.PROJECT.GET_INFO,
-    token,
-    baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
-    project: project || QMETRY_DEFAULTS.PROJECT_KEY,
-  });
-
-  const info: Record<string, unknown> = Object.fromEntries(
-    Object.entries(result).filter(([key]) => !PROJECT_FIELDS_TO_OMIT.has(key)),
-  );
-  if (Array.isArray(info.projects)) {
-    info.projects = info.projects
-      .map(toProjectSummary)
-      .filter((p): p is ProjectSummary => p !== undefined);
-  }
-  return info;
+): Promise<Record<string, unknown>> {
+  const [context, tracker] = await Promise.all([
+    getApplicationContext(token, baseUrl, project),
+    getExternalTrackerInfo(token, baseUrl, project),
+  ]);
+  const userInfo = isPlainObject(context.userInfo) ? context.userInfo : {};
+  return {
+    ...omitProjectFields(context),
+    isExtTrackerConfigured: tracker.isExtTrackerConfigured,
+    extTrackerType: tracker.extTrackerType,
+    dateTimeFormatID: userInfo.dateTimeFormatID,
+    dateTimeFormatNew: QMETRY_DATE_TIME_FORMATS,
+  };
 }
 
 /**
- * Works out which project a getinfo response is for. The key comes from the
- * `projects` entry whose id matches `currentProjectId`; if there is no such
- * entry, an explicitly requested key is used, otherwise the key is left out.
+ * Works out which project a project context (see `getProjectContext`) is for:
+ * its `projectKey`, `currentProjectId` and `currentProjectName`. Without a
+ * `projectKey`, an explicitly requested key is used, otherwise the key is
+ * left out.
  */
 export function resolveProjectFromInfo(
   info: Record<string, unknown>,
@@ -204,21 +295,116 @@ export function resolveProjectFromInfo(
     typeof info.currentProjectName === "string"
       ? info.currentProjectName
       : undefined;
-  const entry = Array.isArray(info.projects)
-    ? (info.projects as unknown[])
-        .map(toProjectSummary)
-        .find(
-          (p) =>
-            p !== undefined && id !== undefined && String(p.id) === String(id),
-        )
-    : undefined;
-  const key = entry?.key ?? (explicit ? requestedKey : undefined);
+  const key =
+    typeof info.projectKey === "string" && info.projectKey
+      ? info.projectKey
+      : explicit
+        ? requestedKey
+        : undefined;
   return {
     ...(key ? { key } : {}),
     ...(id !== undefined ? { id } : {}),
     ...(name ? { name } : {}),
     source: explicit ? "explicit" : "qmetry-selected",
   };
+}
+
+/** Execution status fields that carry no information for the caller. */
+const EXECUTION_STATUS_FIELDS_TO_OMIT = new Set([
+  "execStatusManagementID",
+  "isAutoStopTimer",
+  "isAllowSuccessorExecution",
+  "isAutoPropagateStatus",
+  "defaultRunStatus",
+  "color",
+  "statusIcon",
+  "projectID",
+]);
+
+/**
+ * Fetches the execution (run) statuses available to the API key's user:
+ * `getrolerights` gives the user's `roleID`, then `execution/list` returns the
+ * statuses for that role. Each status keeps `id` (QMetry's
+ * `execStatusManagementID`, the run status ID other tools take), `name`,
+ * `displayName`, `priority`, `defaultPriority`, `defaultRunName`,
+ * `isArchived`, `isMasterStatus` and `isDefault`; icons, colors and timer
+ * flags are dropped.
+ */
+export async function getExecutionStatuses(
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  _payload: Record<string, unknown> = {},
+) {
+  const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
+    baseUrl,
+    project,
+  );
+
+  const rights = await qmetryRequest<Record<string, unknown>>({
+    method: "GET",
+    path: QMETRY_PATHS.PROJECT.GET_ROLE_RIGHTS,
+    token,
+    baseUrl: resolvedBaseUrl,
+    project: resolvedProject,
+  });
+  const roleID = isPlainObject(rights) ? rights.roleID : undefined;
+  if (
+    (typeof roleID !== "number" && typeof roleID !== "string") ||
+    roleID === ""
+  ) {
+    throw new ToolError(
+      "[getExecutionStatuses] Could not determine the user's roleID from QMetry's role rights.",
+    );
+  }
+
+  const statuses = await qmetryRequest<unknown>({
+    method: "POST",
+    path: QMETRY_PATHS.PROJECT.EXECUTION_STATUS_LIST,
+    token,
+    baseUrl: resolvedBaseUrl,
+    project: resolvedProject,
+    body: { roleID },
+  });
+  if (!Array.isArray(statuses)) return statuses;
+
+  return statuses.map((status) => {
+    if (!isPlainObject(status)) return status;
+    const rest = Object.fromEntries(
+      Object.entries(status).filter(
+        ([key]) => !EXECUTION_STATUS_FIELDS_TO_OMIT.has(key),
+      ),
+    );
+    return { id: status.execStatusManagementID, ...rest };
+  });
+}
+
+/**
+ * Fetches every custom list of the project with its values
+ * (`/rest/admin/project/list/allListWithValues`): system lists such as
+ * priority, testCaseState, issueType and user, and UDF lists. Each value is
+ * `{ id, name, uniqueLabel, isArchived }` (some lists add `description` or
+ * `igConfigurationID`).
+ */
+export async function getCustomLists(
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  _payload: Record<string, unknown> = {},
+) {
+  const { resolvedBaseUrl, resolvedProject } = resolveDefaults(
+    baseUrl,
+    project,
+  );
+
+  return qmetryRequest<unknown>({
+    method: "POST",
+    path: QMETRY_PATHS.PROJECT.LIST_WITH_VALUES,
+    token,
+    baseUrl: resolvedBaseUrl,
+    project: resolvedProject,
+    body: {},
+  });
 }
 
 /** Edit distance, used to rank "did you mean" project suggestions. */
@@ -378,8 +564,8 @@ function stripScopeTreeNode(node: unknown): unknown {
  *
  * The API returns the tree for every project the user can access. To save
  * tokens, unless `allProjects` is true the result is trimmed to the current
- * project: the one given by `projectID`, or else the `currentProjectId` that
- * getinfo reports for `project`. If that project can't be determined or isn't
+ * project: the one given by `projectID`, or else the `currentProjectId` the
+ * application context reports for `project`. If that project can't be determined or isn't
  * in the tree, the full tree is returned. UI-only fields (iconCls, expanded,
  * leaf, and the root's `text`) are always dropped.
  */
@@ -413,7 +599,7 @@ export async function getReleasesCycles(
       body,
     }),
     filterToProject && explicitId === undefined
-      ? getProjectInfo(token, baseUrl, project)
+      ? getProjectContext(token, baseUrl, project)
           .then((info) => info.currentProjectId as number | string | undefined)
           .catch(() => undefined)
       : Promise.resolve(explicitId),

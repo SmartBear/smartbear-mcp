@@ -97,7 +97,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       "Call 'Fetch UDF Layout' (entityType='IS', pageName='ADD') only when the user gives UDF values (to get field names and list option IDs) or after a missing-mandatory-fields error.",
       "MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value.",
       "MISSING MANDATORY FIELDS: if the tool returns '[createIssue] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added.",
-      "SYSTEM FIELD IDS come from 'Fetch QMetry Project Info' customListObjs: issueType → issueType[].id, issuePriority → issuePriority[].id, issueOwner → users[].id (match by name), component (labels) → component[].id passed as an array.",
+      "SYSTEM FIELD IDS come from 'Fetch Custom Lists': issueType → issueType[].id, issuePriority → issuePriority[].id, component (labels) → component[].id passed as an array. issueOwner → users[].id from 'Fetch QMetry Project Info' customListObjs (match by name).",
       "NAME NOT FOUND: if the user names an owner that isn't in the project, leave issueOwner out and tell the user the issue was created without it. issueType and issuePriority are required, so if the named type or priority isn't found, tell the user and ask which available value to use.",
       "environment is free text (e.g. 'Chrome', 'Production'); no ID lookup needed.",
       "tcRunID is the test case run ID from 'Fetch Test Case Runs by Test Suite Run'; it links the new issue to that execution.",
@@ -164,12 +164,12 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     hints: [
       ...internalOnlyHints("IS"),
       "DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key to get its id; entityKey is optional and only used for validation.",
-      "Send DefectId plus only the fields to change. IDs come from 'Fetch QMetry Project Info': issueType → customListObjs.issueType[].id, issuePriority → customListObjs.issuePriority[].id, issueOwner → customListObjs.users[].id.",
+      "Send DefectId plus only the fields to change. IDs come from 'Fetch Custom Lists': issueType → issueType[].id, issuePriority → issuePriority[].id; issueOwner → customListObjs.users[].id from 'Fetch QMetry Project Info'.",
       ...updateMandatoryFieldHints("IS", "Fetch Issue Details"),
       "If 'Fetch UDF Layout' returns systemFields: [] (it sometimes does), treat summary, issueType and issuePriority as mandatory.",
       ...namedFieldHints(
         "IS",
-        "owner→issueOwner via customListObjs.users, priority→issuePriority via customListObjs.issuePriority, type→issueType via customListObjs.issueType",
+        "owner→issueOwner via customListObjs.users ('Fetch QMetry Project Info'), priority→issuePriority via issuePriority, type→issueType via issueType",
       ),
       ...DATE_FIELD_HINTS,
       ...udfUpdateHints("IS", "is_field", 3001),
@@ -190,7 +190,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     purpose:
       "Get defects or issues from QMetry. A project's Issue module is either internal (issues created in QMetry) " +
       "or external (issues created in Jira or Azure and synced into QMetry), never both. " +
-      "The tool checks project info (isExtTrackerConfigured) itself and returns the right kind automatically — " +
+      "The tool checks the project's external tracker setting (isExtTrackerConfigured) itself and returns the right kind automatically — " +
       "no extra call to 'Fetch QMetry Project Info' is needed.",
     useCases: [
       "List all issues in a project",
@@ -259,7 +259,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID.",
-      "INTERNAL vs EXTERNAL: the tool reads isExtTrackerConfigured from project info. false → internal QMetry issues; true → issues synced from Jira/Azure. A project never has both.",
+      "INTERNAL vs EXTERNAL: the tool reads the project's isExtTrackerConfigured itself. false → internal QMetry issues; true → issues synced from Jira/Azure. A project never has both.",
       "EXTERNAL (Jira/Azure-integrated) projects: only start, page and limit apply — filter and sort are IGNORED. To find a specific external issue, page through the results and match on ext_entityKey (QMetry key, e.g. TEP-IS-3) or ext_externalKey (Jira/Azure key, e.g. ZPS-1).",
       "The filter/sort guidance below applies to INTERNAL issues only.",
       'For search by issues key (like MAC-IS-1684), use filter: \'[{"type":"string","value":"MAC-IS-1684","field":"entityKeyId"}]\'',

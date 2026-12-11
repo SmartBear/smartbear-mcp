@@ -75,7 +75,7 @@ describe("issues API clients", () => {
       expect(global.fetch).toHaveBeenCalledTimes(2);
       const [infoUrl, infoInit] = (global.fetch as any).mock.calls[0];
       expect(infoInit.method).toBe("GET");
-      expect(infoUrl).toContain("/rest/admin/project/getinfo");
+      expect(infoUrl).toContain("/rest/admin/project/externalTrackerInfo");
 
       const [url, init] = (global.fetch as any).mock.calls[1];
       expect(url).toBe(`${baseUrl}/rest/issues/list/viewColumns`);

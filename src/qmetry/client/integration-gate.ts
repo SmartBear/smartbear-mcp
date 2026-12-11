@@ -1,6 +1,6 @@
 import { ToolError } from "../../common/tools";
 import { QMetryToolsHandlers } from "../config/constants";
-import { getProjectInfo } from "./project";
+import { getExternalTrackerInfo, getProjectContext } from "./project";
 import type { QMetryHandlerContext } from "./udf";
 
 /**
@@ -33,7 +33,9 @@ interface IntegrationFlags {
 }
 
 /**
- * Pure check on a getinfo response. Returns the external tracker's name when
+ * Pure check on the project's integration flags (`isExtTrackerConfigured` and
+ * `extTrackerType` from externalTrackerInfo, `isRQConfigured` from the
+ * application context's projectInfo). Returns the external tracker's name when
  * the module is synced with it (so create/update must be refused), else null.
  *
  * - Issues (IS): a project's issues are either internal or external, never
@@ -88,7 +90,7 @@ export function integrationBlockMessage(
   );
 }
 
-/** Throws a ToolError (code INTEGRATION.MODULE_SYNCED) if the getinfo response blocks the module. */
+/** Throws a ToolError (code INTEGRATION.MODULE_SYNCED) if the integration flags block the module. */
 export function assertModuleNotIntegratedSync(
   projectInfo: unknown,
   module: IntegrationGatedModule,
@@ -109,7 +111,7 @@ export function assertModuleNotIntegratedSync(
 /**
  * Hard gate used by the Issue/Requirement create and update client functions.
  * Reuses `context.projectInfo` when the orchestrator already fetched it;
- * otherwise fetches getinfo. A getinfo failure propagates, so the write is
+ * otherwise fetches the flags. A failure propagates, so the write is
  * refused when integration status cannot be verified.
  * @throws If the module is synced with an external tracker.
  */
@@ -123,8 +125,29 @@ export async function assertModuleNotIntegrated(
   context?: QMetryCallContext,
 ): Promise<void> {
   const projectInfo =
-    context?.projectInfo ?? (await getProjectInfo(token, baseUrl, project));
+    context?.projectInfo ??
+    (await loadIntegrationInfo(token, baseUrl, project, module));
   assertModuleNotIntegratedSync(projectInfo, module, functionName, action);
+}
+
+/**
+ * Fetches what the gate needs for a module: the tracker flags, plus the
+ * project context's `isRQConfigured` for requirements. Failures propagate.
+ */
+async function loadIntegrationInfo(
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  module: IntegrationGatedModule,
+): Promise<Record<string, unknown>> {
+  if (module === "IS") {
+    return { ...(await getExternalTrackerInfo(token, baseUrl, project)) };
+  }
+  const [context, tracker] = await Promise.all([
+    getProjectContext(token, baseUrl, project),
+    getExternalTrackerInfo(token, baseUrl, project),
+  ]);
+  return { ...context, ...tracker };
 }
 
 /** Handlers gated by module integration, with the module and the action they perform. */

@@ -75,7 +75,7 @@ describe("assertModuleNotIntegrated", () => {
     vi.clearAllMocks();
   });
 
-  it("reuses context.projectInfo without a getinfo request", async () => {
+  it("reuses context.projectInfo without a request", async () => {
     global.fetch = vi.fn();
     await expect(
       assertModuleNotIntegrated(
@@ -91,7 +91,7 @@ describe("assertModuleNotIntegrated", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("fetches getinfo when no context is given", async () => {
+  it("fetches only the tracker flags for issues when no context is given", async () => {
     global.fetch = vi.fn().mockResolvedValue(mockOk(notIntegrated));
     await assertModuleNotIntegrated(
       token,
@@ -101,7 +101,75 @@ describe("assertModuleNotIntegrated", () => {
       "updateIssue",
       "updated",
     );
-    expect(requestUrls()).toEqual([`${baseUrl}/rest/admin/project/getinfo`]);
+    expect(requestUrls()).toEqual([
+      `${baseUrl}/rest/admin/project/externalTrackerInfo`,
+    ]);
+  });
+
+  /** Answers applicationContext with `projectInfo` and externalTrackerInfo with `tracker`. */
+  const routeGateFetch = (
+    projectInfo: Record<string, unknown>,
+    tracker: Record<string, unknown> | Error,
+  ) =>
+    vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith("/rest/admin/v1/applicationContext")) {
+        return mockOk({ projectInfo });
+      }
+      if (tracker instanceof Error) {
+        return {
+          ok: false,
+          status: 500,
+          headers: new Map([["content-type", "text/plain"]]),
+          text: async () => tracker.message,
+        };
+      }
+      return mockOk(tracker);
+    });
+
+  it("fetches the project context and tracker flags for requirements", async () => {
+    global.fetch = routeGateFetch({ isRQConfigured: true }, jira);
+    await expect(
+      assertModuleNotIntegrated(
+        token,
+        baseUrl,
+        projectKey,
+        "RQ",
+        "updateRequirement",
+        "updated",
+      ),
+    ).rejects.toThrow(INTEGRATION_BLOCKED_CODE);
+    expect(requestUrls().sort()).toEqual([
+      `${baseUrl}/rest/admin/project/externalTrackerInfo`,
+      `${baseUrl}/rest/admin/v1/applicationContext`,
+    ]);
+  });
+
+  it("allows requirements when the Requirement module isn't synced", async () => {
+    global.fetch = routeGateFetch({ isRQConfigured: false }, jira);
+    await expect(
+      assertModuleNotIntegrated(
+        token,
+        baseUrl,
+        projectKey,
+        "RQ",
+        "updateRequirement",
+        "updated",
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("fails closed for requirements when the tracker lookup fails", async () => {
+    global.fetch = routeGateFetch({ isRQConfigured: false }, new Error("boom"));
+    await expect(
+      assertModuleNotIntegrated(
+        token,
+        baseUrl,
+        projectKey,
+        "RQ",
+        "updateRequirement",
+        "updated",
+      ),
+    ).rejects.toThrow();
   });
 });
 
@@ -124,7 +192,7 @@ describe("issue create/update integration gate", () => {
     ).rejects.toThrow(
       `[updateIssue] Blocked: The Issue module of this project is integrated with ${tracker}.`,
     );
-    // Only the getinfo request — no PUT.
+    // Only the externalTrackerInfo request — no PUT.
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -145,7 +213,7 @@ describe("issue create/update integration gate", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("updates an internal issue: getinfo then PUT", async () => {
+  it("updates an internal issue: externalTrackerInfo then PUT", async () => {
     global.fetch = vi
       .fn()
       .mockResolvedValueOnce(mockOk(notIntegrated))
@@ -180,7 +248,7 @@ describe("issue create/update integration gate", () => {
     expect((global.fetch as any).mock.calls[0][1].method).toBe("PUT");
   });
 
-  it("fails closed when getinfo fails", async () => {
+  it("fails closed when externalTrackerInfo fails", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 500,

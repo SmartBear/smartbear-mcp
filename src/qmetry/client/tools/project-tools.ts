@@ -4,6 +4,8 @@ import {
   BuildArgsSchema,
   CreateCycleArgsSchema,
   CreateReleaseArgsSchema,
+  CustomListsArgsSchema,
+  ExecutionStatusesArgsSchema,
   PlatformArgsSchema,
   ProjectArgsSchema,
   ProjectListArgsSchema,
@@ -104,40 +106,44 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     handler: QMetryToolsHandlers.FETCH_PROJECT_INFO,
     inputSchema: ProjectArgsSchema,
     purpose:
-      "Returns configuration of one QMetry project (custom lists, statuses, date format, root folders) for the given projectKey. " +
+      "Returns configuration of one QMetry project (root folders, project ID and name, external tracker flags, date format) for the given projectKey. " +
       "With projectKey omitted it returns the project currently selected in the QMetry UI for the API key's user " +
-      "(currentProjectId, currentProjectName); do that ONLY when the user asks for the project selected in QMetry. " +
+      "(projectInfo.currentProjectId, projectInfo.currentProjectName); do that ONLY when the user asks for the project selected in QMetry. " +
       "To find a project key from a name or ID, use 'Fetch QMetry list Projects' instead. " +
+      "For custom list values (priority, states, issue types, components, ...) use 'Fetch Custom Lists'; for execution status IDs use 'Fetch Execution Statuses'. " +
       "This tool does not change which project other tools use.",
     useCases: [
       "Get project configuration before fetching test cases",
-      "Get folderPath information for project navigation",
+      "Get root folder IDs for project navigation",
       "Validate project access and permissions",
+      "Check whether the project's modules are integrated with Jira/Azure",
       "Find out which project is selected in the QMetry UI, only when the user asks for it",
     ],
     examples: [
       {
         description:
-          "Get the configuration (custom lists, statuses, date format, root folders) of the project the task works in",
+          "Get the configuration (root folders, project ID, tracker flags, date format) of the project the task works in",
         parameters: { projectKey: "MAC" },
         expectedOutput:
-          "MAC project configuration with custom lists, statuses, date format and root folders",
+          "MAC project configuration with root folders, project ID, tracker flags and date format",
       },
       {
         description:
           "Only when the user asks which project is selected in the QMetry UI",
         parameters: {},
         expectedOutput:
-          "The selected project (currentProjectId, currentProjectName) and its configuration",
+          "The selected project (projectInfo.currentProjectId, projectInfo.currentProjectName) and its configuration",
       },
     ],
     hints: [
       "Do NOT call this just to pick a project: when the user named no project, ask them and offer the list from 'Fetch QMetry list Projects'",
-      "Omit projectKey only when the user asks for the project selected in QMetry; then tell the user which project it is (currentProjectName) and pass its key explicitly on the following calls",
+      "Omit projectKey only when the user asks for the project selected in QMetry; then tell the user which project it is (projectInfo.currentProjectName) and pass its key explicitly on the following calls",
       "Calling this tool does not switch projects: every QMetry tool uses its own 'projectKey' argument",
+      "RESPONSE SECTIONS: projectInfo (projectKey, currentProjectId, currentProjectName, rootFolders.TC/RQ/TS.id, isRQConfigured, current release/cycle, ...), clientConfigInfo (instance settings), userInfo (the API key's user), modules, tcRunTimer, plus top-level isExtTrackerConfigured, extTrackerType, dateTimeFormatID and dateTimeFormatNew",
+      "Root folder IDs: projectInfo.rootFolders.TC.id (test cases), projectInfo.rootFolders.RQ.id (requirements), projectInfo.rootFolders.TS.id (test suites)",
       "Use empty string '' as folderPath for root directory",
       "DATE FORMAT — IMPORTANT: response contains 'dateTimeFormatID' (number) and 'dateTimeFormatNew' (array).",
-      "  dateTimeFormatID = active format ID for this project.",
+      "  dateTimeFormatID = active format ID of the API key's user.",
       "  dateTimeFormatNew = [{ id, name, unique_value }] — find entry where id === dateTimeFormatID.",
       "  unique_value is the authoritative date format pattern using Java/QMetry conventions:",
       "    yyyy = 4-digit year  |  MM = 2-digit month (01-12)  |  dd = 2-digit day  |  MMM = 3-letter month (Jan/Feb/...)",
@@ -146,17 +152,91 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "    unique_value 'dd-MM-yyyy' → format: 25-12-2024",
       "    unique_value 'yyyy-MM-dd' → format: 2024-12-25",
       "    unique_value 'dd-MMM-yyyy' → format: 25-Dec-2024",
-      "  Always use this format when sending date values in any create/update payload.",
-      "  Always parse user-provided dates and reformat them to this pattern before sending to API.",
+      "  You do NOT need this to write dates: create/update tools (including releases and cycles) take ISO 'YYYY-MM-DD' and the server converts them to this format.",
     ],
     outputDescription:
-      "JSON object containing project details, folderPaths, project configuration, " +
-      "'currentProjectId' and 'currentProjectName' (the project this response is for), " +
-      "'projects' (short { id, key, name } list of the projects the user can access), " +
+      "JSON object with sections 'projectInfo' (project details: projectKey, 'currentProjectId' and 'currentProjectName' — the project this response is for — " +
+      "rootFolders, isRQConfigured and other project settings), 'clientConfigInfo', 'userInfo', 'modules' and 'tcRunTimer', " +
+      "plus top-level 'isExtTrackerConfigured' and 'extTrackerType' (external tracker: 1 = Jira, 3 = Azure), " +
       "'dateTimeFormatID' (active date format ID), and 'dateTimeFormatNew' array " +
-      "(each entry: { id, name, unique_value } — use unique_value of the matching entry as the date format pattern for all API date fields).",
+      "(each entry: { id, name, unique_value }; the entry matching dateTimeFormatID is the user's date format. Tools that write dates take ISO 'YYYY-MM-DD' and the server converts it).",
     readOnly: true,
     idempotent: true,
+  },
+  {
+    title: "Fetch Execution Statuses",
+    toolset: "Projects",
+    summary:
+      "Fetch the execution (run) statuses of a QMetry project — Passed, Failed, Blocked, Not Run and custom ones — with their IDs",
+    handler: QMetryToolsHandlers.FETCH_EXECUTION_STATUSES,
+    inputSchema: ExecutionStatusesArgsSchema,
+    purpose:
+      "Lists the execution statuses available to the API key's user in the project given by projectKey. " +
+      "Use it to turn a status name the user gave (e.g. 'Failed') into the numeric status ID that execution tools take (runStatusID).",
+    useCases: [
+      "Get the status ID for 'Passed', 'Failed', 'Blocked' or 'Not Run' before updating test case run statuses",
+      "List the custom execution statuses configured for a project",
+      "Find which status is the project's default",
+    ],
+    examples: [
+      {
+        description: "Get the execution statuses of project MAC",
+        parameters: { projectKey: "MAC" },
+        expectedOutput:
+          "Array of statuses, each { id, name, displayName, priority, defaultPriority, defaultRunName, isArchived, isMasterStatus } (isDefault on the default status)",
+      },
+    ],
+    hints: [
+      "projectKey is required: pass the key of the project to read",
+      "Match the status the user named against 'displayName' (case-insensitive), e.g. 'Failed', 'Not Run', 'Work In Progress'; 'name' is QMetry's internal name (e.g. 'failed', 'notrun')",
+      "Use the matching status's 'id' as runStatusID (or any other execution status ID field)",
+      "isArchived and isMasterStatus are the strings 'true'/'false'; prefer statuses whose isArchived is 'false'",
+      "Status IDs differ between projects: always fetch them for the same projectKey as the execution call",
+    ],
+    outputDescription:
+      "JSON array of execution statuses: id (status ID to use as runStatusID), name (internal), displayName (shown in QMetry), priority, defaultPriority, defaultRunName, isArchived, isMasterStatus, and isDefault on the default status",
+    readOnly: true,
+    idempotent: true,
+    openWorld: false,
+  },
+  {
+    title: "Fetch Custom Lists",
+    toolset: "Projects",
+    summary:
+      "Fetch every custom list of a QMetry project with its values and IDs (priority, states, issue types, users, UDF lists, ...)",
+    handler: QMetryToolsHandlers.FETCH_CUSTOM_LISTS,
+    inputSchema: CustomListsArgsSchema,
+    purpose:
+      "Returns all custom lists of the project given by projectKey, keyed by list name, each with its values { id, name, uniqueLabel, isArchived }. " +
+      "Use it to turn a value name the user gave (a priority, state, issue type, component/label, user, UDF list value, ...) into the numeric ID create/update/filter tools take.",
+    useCases: [
+      "Resolve priority, testCaseState, testSuiteState, requirementState, testCaseType or testingType names to IDs before creating or updating entities",
+      "Resolve issueType, issuePriority, issueState or resolution names to IDs for issues",
+      "Resolve component (label) names to IDs",
+      "Find user IDs (user list) for owner/assignee fields",
+      "Get the values of a UDF list (e.g. TC_Type_list)",
+    ],
+    examples: [
+      {
+        description: "Get the custom lists of project MAC",
+        parameters: { projectKey: "MAC" },
+        expectedOutput:
+          "Object keyed by list name (priority, testCaseState, issueType, component, user, ...), each an array of { id, name, uniqueLabel, isArchived }",
+      },
+    ],
+    hints: [
+      "projectKey is required: pass the key of the project to read",
+      "Look up the list by name (e.g. 'priority', 'testCaseState', 'issueType'), then the value whose 'name' matches what the user said (case-insensitive), and use its 'id'",
+      "Skip values whose isArchived is true",
+      "List value IDs differ between projects: always fetch them for the same projectKey as the create/update call",
+      "Call this once per task and reuse the result; it returns every list of the project",
+      "If a value the user named isn't in the list, call again (it may have just been added in QMetry); if it's still missing, leave that field out and tell the user",
+    ],
+    outputDescription:
+      "JSON object keyed by list name; each value is an array of list values { id, name, uniqueLabel, isArchived } (some lists add description or igConfigurationID; the 'user' list has { id, name, igConfigurationID, isActive })",
+    readOnly: true,
+    idempotent: true,
+    openWorld: false,
   },
   {
     title: "Fetch Releases and Cycles",
@@ -218,7 +298,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "projectKey is required (the project to read). Leave it out only together with allProjects: true",
       "By default only the CURRENT project's releases and cycles are returned (children has one project node). " +
         "Set allProjects: true ONLY when the user explicitly asks for every project's releases/cycles",
-      "Pass projectID (numeric currentProjectId from Fetch QMetry Project Info) when you already know it, to skip the server-side lookup; never put the projectKey in projectID",
+      "Pass projectID (numeric projectInfo.currentProjectId from Fetch QMetry Project Info) when you already know it, to skip the server-side lookup; never put the projectKey in projectID",
       "If the current project can't be determined, the full tree (all projects) is returned: pick the node whose projID matches the project you want",
       "RESPONSE SHAPE: { children: [ { projID, type: <project name>, children: [ { relID, type: <release name>, scope: 'release', startdate?, targetdate?, children: [ { cyclID, type: <cycle name>, scope: 'cycle' } ] } ] } ] }",
       "PAYLOAD SCENARIOS:",
@@ -471,12 +551,12 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           release: {
             name: "Q1 2024 Release",
             description: "First quarter release for 2024",
-            startDate: "01-01-2024",
-            targetDate: "31-03-2024",
+            startDate: "2024-01-01",
+            targetDate: "2024-03-31",
           },
         },
         expectedOutput:
-          "Release 'Q1 2024 Release' created with start date 01-01-2024 and target date 31-03-2024",
+          "Release 'Q1 2024 Release' created with start date 2024-01-01 and target date 2024-03-31",
       },
       {
         description: "Create a release with an initial cycle",
@@ -502,8 +582,8 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           release: {
             name: "Summer 2024 Release",
             description: "Summer product release with new features",
-            startDate: "01-06-2024",
-            targetDate: "31-08-2024",
+            startDate: "2024-06-01",
+            targetDate: "2024-08-31",
           },
           cycle: {
             name: "Beta Testing Cycle",
@@ -516,11 +596,9 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "CRITICAL: release.name is REQUIRED - must provide a name for the release",
-      "Date format depends on QMetry instance configuration: DD-MM-YYYY or MM-DD-YYYY",
-      "Check your QMetry instance settings to determine the correct date format",
-      "If dates are in wrong format, QMetry will return an error - verify format with admin",
+      "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "release.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID",
-      "To set projectID explicitly, use currentProjectId from Fetch QMetry Project Info for the same projectKey",
+      "To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey",
       "cycle parameter is completely optional - omit it if you only want to create a release",
       "If providing cycle, cycle.name is REQUIRED",
       "cycle.isLocked defaults to false if not provided - set to true to prevent modifications",
@@ -578,13 +656,13 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           cycle: {
             name: "Regression Testing Cycle",
             description: "Full regression testing for release 2.0",
-            startDate: "15-01-2024",
-            targetDate: "31-01-2024",
+            startDate: "2024-01-15",
+            targetDate: "2024-01-31",
             releaseID: 12345,
           },
         },
         expectedOutput:
-          "Cycle 'Regression Testing Cycle' created with start date 15-01-2024 and target date 31-01-2024 in release 12345",
+          "Cycle 'Regression Testing Cycle' created with start date 2024-01-15 and target date 2024-01-31 in release 12345",
       },
       {
         description: "Create a locked cycle to prevent modifications",
@@ -609,8 +687,8 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           cycle: {
             name: "Sprint 3 - Feature Testing",
             description: "Testing new features for Sprint 3",
-            startDate: "01-02-2024",
-            targetDate: "15-02-2024",
+            startDate: "2024-02-01",
+            targetDate: "2024-02-15",
             isLocked: false,
             isArchived: false,
             projectID: 67890,
@@ -648,11 +726,9 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "- Match release names case-insensitively when searching",
       "- If multiple releases match the name, ask user to clarify or use the most recent one",
       "- 'Fetch Releases and Cycles' returns: { children: [ { projID, type: <project name>, children: [ { relID, type: <release name>, children: [ { cyclID, type: <cycle name> } ] } ] } ] }",
-      "Date format depends on QMetry instance configuration: DD-MM-YYYY or MM-DD-YYYY",
-      "Check your QMetry instance settings to determine the correct date format",
-      "If dates are in wrong format, QMetry will return an error - verify format with admin",
+      "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "cycle.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID",
-      "To set projectID explicitly, use currentProjectId from Fetch QMetry Project Info for the same projectKey",
+      "To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey",
       "cycle.isLocked defaults to false if not provided - set to true to prevent modifications",
       "cycle.isArchived defaults to false if not provided - set to true to archive immediately (rare)",
       "Use descriptive cycle names like 'Sprint 2', 'Regression Cycle', 'Alpha Testing' for better organization",
@@ -704,14 +780,14 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
         parameters: {
           projectKey: "MAC",
           cycle: {
-            startDate: "10-10-2018",
-            targetDate: "11-11-2018",
+            startDate: "2018-10-10",
+            targetDate: "2018-11-11",
             buildID: 1494,
             releaseID: 3729,
           },
         },
         expectedOutput:
-          "Cycle dates updated successfully with new start date 10-10-2018 and target date 11-11-2018",
+          "Cycle dates updated successfully with new start date 2018-10-10 and target date 2018-11-11",
       },
       {
         description: "Update cycle name and dates together",
@@ -719,8 +795,8 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           projectKey: "MAC",
           cycle: {
             name: "Sprint 2 - Updated",
-            startDate: "15-01-2024",
-            targetDate: "31-01-2024",
+            startDate: "2024-01-15",
+            targetDate: "2024-01-31",
             buildID: 1494,
             releaseID: 3729,
           },
@@ -738,7 +814,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "Before renaming, check the Fetch Releases and Cycles response for another cycle with the same name in that release; if one exists, tell the user instead of calling this tool",
       "Omit cycle.name when not renaming",
       "Only include the fields you want to change - omitted fields stay unchanged",
-      "Date format depends on QMetry instance configuration: DD-MM-YYYY or MM-DD-YYYY (check QMetry -> User Profile)",
+      "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "To update the release itself use Update Release; to create a cycle use Create Cycle",
       "Verify the change afterwards with Fetch Releases and Cycles",
     ],
@@ -783,8 +859,8 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           release: {
             projectID: 347,
             releaseID: 1631,
-            startDate: "06-25-2025",
-            targetDate: "06-26-2025",
+            startDate: "2025-06-25",
+            targetDate: "2025-06-26",
           },
         },
         expectedOutput: "Release 1631 dates updated successfully",
@@ -798,8 +874,8 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
             releaseID: 1631,
             name: "Release 2.1",
             description: "<p><strong>Sprint 53</strong></p>",
-            startDate: "06-25-2025",
-            targetDate: "06-26-2025",
+            startDate: "2025-06-25",
+            targetDate: "2025-06-26",
           },
         },
         expectedOutput:
@@ -816,7 +892,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
         "if one exists, tell the user instead of calling this tool. QMetry otherwise rejects the update with code AD.RELEASE_DUPLICATE ('Duplicate Release name is not allowed.')",
       "Omit release.name when not renaming - leaving it out never triggers the duplicate-name check",
       "Only include the fields you want to change - omitted fields stay unchanged",
-      "Date format depends on QMetry instance configuration: DD-MM-YYYY or MM-DD-YYYY (check QMetry -> User Profile)",
+      "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "release.description accepts HTML (e.g. '<p>text</p>')",
       "To update a cycle inside a release use Update Cycle; to create a release use Create Release",
       "Verify the change afterwards with Fetch Releases and Cycles",

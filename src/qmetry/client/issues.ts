@@ -21,7 +21,7 @@ import {
   assertModuleNotIntegrated,
   type QMetryCallContext,
 } from "./integration-gate";
-import { getProjectInfo } from "./project";
+import { getExternalTrackerInfo } from "./project";
 import { fetchUdfLayout } from "./udf";
 import { omitListUiMetadata, resolveDefaults } from "./utils";
 
@@ -29,7 +29,7 @@ import { omitListUiMetadata, resolveDefaults } from "./utils";
  * Create Defect/Issue. Internal (QMetry-native) issues only.
  * @param context - optional; `udfLayout` is the IS "ADD" layout client.ts already
  *   fetched for this call (reused instead of fetched again); `projectInfo` is the
- *   getinfo response reused by the integration gate.
+ *   project context + tracker flags reused by the integration gate.
  * @throws If `issueType` or `issuePriority` or `summary` are missing/invalid,
  * or if the project's Issue module is integrated with Jira/Azure.
  */
@@ -224,11 +224,11 @@ export async function fetchIssues(
     ...payload,
   };
 
-  const projectInfo = (await getProjectInfo(
+  const projectInfo = await getExternalTrackerInfo(
     token,
     resolvedBaseUrl,
     resolvedProject,
-  )) as { isExtTrackerConfigured?: boolean };
+  );
 
   if (projectInfo.isExtTrackerConfigured === true) {
     const result = await qmetryRequest<Record<string, unknown>>({

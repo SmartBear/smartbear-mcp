@@ -27,7 +27,7 @@ import { omitListUiMetadata, resolveDefaults } from "./utils";
  * Internal (QMetry-native) requirements only.
  * @param context - optional; `udfLayout` is the RQ "ADD" layout client.ts already
  *   fetched for this call (reused instead of fetched again); `projectInfo` is the
- *   getinfo response reused by the integration gate.
+ *   project context + tracker flags reused by the integration gate.
  * @throws If `name` is missing/invalid, or if the Requirement module is synced with Jira/Azure.
  */
 export async function createRequirement(

@@ -3,8 +3,13 @@ import {
   createCycle,
   createRelease,
   getApiQuotaStatus,
+  getApplicationContext,
   getBuilds,
+  getCustomLists,
+  getExecutionStatuses,
+  getExternalTrackerInfo,
   getPlatforms,
+  getProjectContext,
   getProjectInfo,
   getReleasesCycles,
   rankProjectSuggestions,
@@ -13,75 +18,416 @@ import {
   updateCycle,
   updateRelease,
 } from "../client/project.js";
+import { QMETRY_DATE_TIME_FORMATS } from "../config/constants.js";
 import {
   UpdateCycleArgsSchema,
   UpdateReleaseArgsSchema,
 } from "../types/common.js";
 
+const APP_CONTEXT_PATH = "/rest/admin/v1/applicationContext";
+const TRACKER_INFO_PATH = "/rest/admin/project/externalTrackerInfo";
+
+/** applicationContext response shaped like QMetry's (trimmed). */
+const appContextResponse = {
+  userInfo: {
+    id: 6142,
+    name: "jane.doe",
+    dateTimeFormatID: 2,
+    dateTimeFormat: "%d-%m-%Y",
+    isQueryAssistanceEnabledUser: false,
+  },
+  clientConfigInfo: {
+    version: "8.30.0",
+    clientCode: "QTMDM1",
+    automationFrameworks: [{ key: "JUNIT", value: "Junit" }],
+    isMFAMandatory: false,
+    isReflectEnabled: true,
+  },
+  projectInfo: {
+    projectID: 46271,
+    name: "TEP",
+    projectKey: "TEP",
+    currentProjectId: 46271,
+    currentProjectName: "TEP",
+    isLocked: false,
+    isRQConfigured: true,
+    riskBasedAnalysisEnabled: false,
+    rootFolders: {
+      TC: { id: 241163, name: "TEP", count: 0 },
+      RQ: { id: 141123, name: "TEP", count: 2 },
+      TS: { id: 200883, name: "TEP", count: 1 },
+    },
+    atgTCFields: { data: [] },
+    refreshContent: { status: "" },
+  },
+  modules: [{ entityTypeID: "3", entityTypeName: "TESTCASE" }],
+  tcRunTimer: {},
+};
+
+const trackerInfoResponse = {
+  isExtTrackerConfigured: true,
+  extTrackerType: 1,
+  atgJiraFields: { data: {} },
+  atgTCFields: { data: [] },
+  authenticationInfo: [],
+};
+
+function jsonResponse(body: unknown) {
+  return {
+    ok: true,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+/** Routes fetch calls by path suffix; an Error value answers with HTTP 500. */
+function routeFetch(routes: Record<string, unknown>) {
+  global.fetch = vi.fn().mockImplementation(async (url: string) => {
+    for (const [path, body] of Object.entries(routes)) {
+      if (url.endsWith(path)) {
+        if (body instanceof Error) {
+          return { ok: false, status: 500, text: async () => body.message };
+        }
+        return jsonResponse(body);
+      }
+    }
+    throw new Error(`unexpected URL ${url}`);
+  });
+}
+
+function callsTo(path: string) {
+  return (global.fetch as any).mock.calls.filter(([url]: [string]) =>
+    url.endsWith(path),
+  );
+}
+
+describe("getApplicationContext", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("GETs applicationContext with the project header", async () => {
+    routeFetch({ [APP_CONTEXT_PATH]: appContextResponse });
+
+    const result = await getApplicationContext(
+      "fake-token",
+      "https://qmetry.example",
+      "TEP",
+    );
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      `https://qmetry.example${APP_CONTEXT_PATH}`,
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({
+          apikey: "fake-token",
+          project: "TEP",
+          "User-Agent": expect.stringContaining("SmartBear MCP Server"),
+        }),
+      }),
+    );
+    expect(result).toEqual(appContextResponse);
+  });
+
+  it("uses the default project key when not provided", async () => {
+    routeFetch({ [APP_CONTEXT_PATH]: appContextResponse });
+
+    await getApplicationContext("t", "https://qmetry.example");
+
+    expect(callsTo(APP_CONTEXT_PATH)[0][1].headers.project).toBe("default");
+  });
+
+  it("throws on a non-OK response", async () => {
+    routeFetch({ [APP_CONTEXT_PATH]: new Error("Server error") });
+
+    await expect(
+      getApplicationContext("t", "https://qmetry.example", "TEP"),
+    ).rejects.toThrow(/QMetry API error 500: Server error/);
+  });
+});
+
+describe("getProjectContext", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("flattens projectInfo and adds the user's date format", async () => {
+    routeFetch({ [APP_CONTEXT_PATH]: appContextResponse });
+
+    const result = await getProjectContext(
+      "t",
+      "https://qmetry.example",
+      "TEP",
+    );
+
+    expect(result).toEqual({
+      ...appContextResponse.projectInfo,
+      dateTimeFormatID: 2,
+      dateTimeFormatNew: QMETRY_DATE_TIME_FORMATS,
+    });
+    expect(callsTo(TRACKER_INFO_PATH)).toHaveLength(0);
+  });
+
+  it("returns only the date formats when sections are missing", async () => {
+    routeFetch({ [APP_CONTEXT_PATH]: {} });
+
+    const result = await getProjectContext(
+      "t",
+      "https://qmetry.example",
+      "TEP",
+    );
+
+    expect(result).toEqual({
+      dateTimeFormatID: undefined,
+      dateTimeFormatNew: QMETRY_DATE_TIME_FORMATS,
+    });
+  });
+});
+
+describe("getExternalTrackerInfo", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("GETs externalTrackerInfo and keeps only the tracker flags", async () => {
+    routeFetch({ [TRACKER_INFO_PATH]: trackerInfoResponse });
+
+    const result = await getExternalTrackerInfo(
+      "t",
+      "https://qmetry.example",
+      "TEP",
+    );
+
+    expect(result).toEqual({ isExtTrackerConfigured: true, extTrackerType: 1 });
+    const [url, init] = (global.fetch as any).mock.calls[0];
+    expect(url).toBe(`https://qmetry.example${TRACKER_INFO_PATH}`);
+    expect(init.method).toBe("GET");
+    expect(init.headers.project).toBe("TEP");
+  });
+});
+
 describe("getProjectInfo", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("combines applicationContext and externalTrackerInfo, dropping omitted fields", async () => {
+    routeFetch({
+      [APP_CONTEXT_PATH]: appContextResponse,
+      [TRACKER_INFO_PATH]: trackerInfoResponse,
+    });
+
+    const result = await getProjectInfo("t", "https://qmetry.example", "TEP");
+
+    expect(callsTo(APP_CONTEXT_PATH)[0][1].headers.project).toBe("TEP");
+    expect(callsTo(TRACKER_INFO_PATH)[0][1].headers.project).toBe("TEP");
+    expect(result).toEqual({
+      userInfo: {
+        id: 6142,
+        name: "jane.doe",
+        dateTimeFormatID: 2,
+        dateTimeFormat: "%d-%m-%Y",
+      },
+      clientConfigInfo: { version: "8.30.0", clientCode: "QTMDM1" },
+      projectInfo: {
+        projectID: 46271,
+        name: "TEP",
+        projectKey: "TEP",
+        currentProjectId: 46271,
+        currentProjectName: "TEP",
+        isRQConfigured: true,
+        rootFolders: appContextResponse.projectInfo.rootFolders,
+      },
+      modules: appContextResponse.modules,
+      tcRunTimer: {},
+      isExtTrackerConfigured: true,
+      extTrackerType: 1,
+      dateTimeFormatID: 2,
+      dateTimeFormatNew: QMETRY_DATE_TIME_FORMATS,
+    });
+  });
+
+  it("uses the default project key for both calls when not provided", async () => {
+    routeFetch({
+      [APP_CONTEXT_PATH]: appContextResponse,
+      [TRACKER_INFO_PATH]: trackerInfoResponse,
+    });
+
+    await getProjectInfo("t", "https://qmetry.example");
+
+    expect(callsTo(APP_CONTEXT_PATH)[0][1].headers.project).toBe("default");
+    expect(callsTo(TRACKER_INFO_PATH)[0][1].headers.project).toBe("default");
+  });
+
+  it("fails when externalTrackerInfo fails", async () => {
+    routeFetch({
+      [APP_CONTEXT_PATH]: appContextResponse,
+      [TRACKER_INFO_PATH]: new Error("Server error"),
+    });
+
+    await expect(
+      getProjectInfo("t", "https://qmetry.example", "TEP"),
+    ).rejects.toThrow(/QMetry API error 500/);
+  });
+});
+
+describe("getExecutionStatuses", () => {
+  const ROLE_RIGHTS_PATH = "/rest/admin/getrolerights";
+  const STATUS_LIST_PATH = "/rest/admin/execution/list";
+
+  const statusList = [
+    {
+      execStatusManagementID: 344752,
+      name: "failed",
+      displayName: "Failed",
+      priority: 5,
+      color: "#FF6666|#FFFFFF",
+      defaultPriority: 2,
+      defaultRunName: "failed",
+      statusIcon: "iVBORw0KGgo=",
+      isArchived: "false",
+      isMasterStatus: "true",
+      defaultRunStatus: "iVBORw0KGgo=",
+      projectID: "46271",
+      isAutoStopTimer: true,
+      isAllowSuccessorExecution: false,
+      isAutoPropagateStatus: false,
+    },
+    {
+      execStatusManagementID: 344753,
+      name: "notrun",
+      displayName: "Not Run",
+      priority: 4,
+      color: "#205081|#FFFFFF",
+      defaultPriority: 3,
+      defaultRunName: "notrun",
+      statusIcon: "iVBORw0KGgo=",
+      isArchived: "false",
+      isMasterStatus: "true",
+      defaultRunStatus: "iVBORw0KGgo=",
+      projectID: "46271",
+      isAutoStopTimer: false,
+      isAllowSuccessorExecution: false,
+      isAutoPropagateStatus: false,
+      isDefault: true,
+    },
+  ];
 
   beforeEach(() => {
     vi.resetAllMocks();
   });
 
-  it("should call fetch with correct URL and headers", async () => {
-    const mockResponse = { id: 1, name: "Project A" };
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
+  it("reads the roleID, then lists the statuses for it, trimmed", async () => {
+    routeFetch({
+      [ROLE_RIGHTS_PATH]: {
+        roleID: 554,
+        roleName: "Admin",
+        projectUserRoleRights: {},
+      },
+      [STATUS_LIST_PATH]: statusList,
     });
 
-    const result = await getProjectInfo(token, baseUrl, projectKey);
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/project/getinfo`,
-      expect.objectContaining({
-        method: "GET",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "User-Agent": expect.stringContaining("SmartBear MCP Server"),
-        }),
-      }),
+    const result = await getExecutionStatuses(
+      "t",
+      "https://qmetry.example",
+      "TEP",
     );
 
-    expect(result).toEqual(mockResponse);
+    const calls = (global.fetch as any).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][0]).toBe(`https://qmetry.example${ROLE_RIGHTS_PATH}`);
+    expect(calls[0][1].method).toBe("GET");
+    expect(calls[0][1].headers.project).toBe("TEP");
+    expect(calls[1][0]).toBe(`https://qmetry.example${STATUS_LIST_PATH}`);
+    expect(calls[1][1].method).toBe("POST");
+    expect(calls[1][1].headers.project).toBe("TEP");
+    expect(JSON.parse(calls[1][1].body)).toEqual({ roleID: 554 });
+
+    expect(result).toEqual([
+      {
+        id: 344752,
+        name: "failed",
+        displayName: "Failed",
+        priority: 5,
+        defaultPriority: 2,
+        defaultRunName: "failed",
+        isArchived: "false",
+        isMasterStatus: "true",
+      },
+      {
+        id: 344753,
+        name: "notrun",
+        displayName: "Not Run",
+        priority: 4,
+        defaultPriority: 3,
+        defaultRunName: "notrun",
+        isArchived: "false",
+        isMasterStatus: "true",
+        isDefault: true,
+      },
+    ]);
   });
 
-  it("should throw error on non-OK response", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 500,
-      text: async () => "Server error",
+  it("refuses without a roleID and does not list statuses", async () => {
+    routeFetch({
+      [ROLE_RIGHTS_PATH]: { roleName: "Admin" },
+      [STATUS_LIST_PATH]: statusList,
     });
 
-    await expect(getProjectInfo(token, baseUrl, projectKey)).rejects.toThrow(
-      /QMetry API error 500: Server error/,
-    );
+    await expect(
+      getExecutionStatuses("t", "https://qmetry.example", "TEP"),
+    ).rejects.toThrow(/\[getExecutionStatuses\].*roleID/);
+    expect(callsTo(STATUS_LIST_PATH)).toHaveLength(0);
   });
 
-  it("should use default project key when not provided", async () => {
-    const mockResponse = { id: 2, name: "Default Project" };
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
+  it("returns a non-array status response unchanged", async () => {
+    routeFetch({
+      [ROLE_RIGHTS_PATH]: { roleID: 554 },
+      [STATUS_LIST_PATH]: { data: [] },
     });
 
-    await getProjectInfo(token, baseUrl);
+    await expect(
+      getExecutionStatuses("t", "https://qmetry.example", "TEP"),
+    ).resolves.toEqual({ data: [] });
+  });
+});
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/project/getinfo`,
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          project: "default", // from QMETRY_DEFAULTS
-        }),
-      }),
-    );
+describe("getCustomLists", () => {
+  const LIST_PATH = "/rest/admin/project/list/allListWithValues";
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("POSTs an empty body with the project header and returns the lists", async () => {
+    const lists = {
+      priority: [
+        {
+          id: 5232932,
+          name: "Blocker",
+          uniqueLabel: "Blocker",
+          isArchived: false,
+        },
+      ],
+      user: [
+        {
+          id: "6142",
+          name: "jane.doe",
+          igConfigurationID: "0",
+          isActive: true,
+        },
+      ],
+    };
+    routeFetch({ [LIST_PATH]: lists });
+
+    const result = await getCustomLists("t", "https://qmetry.example", "TEP");
+
+    const [url, init] = (global.fetch as any).mock.calls[0];
+    expect(url).toBe(`https://qmetry.example${LIST_PATH}`);
+    expect(init.method).toBe("POST");
+    expect(init.headers.project).toBe("TEP");
+    expect(JSON.parse(init.body)).toEqual({});
+    expect(result).toEqual(lists);
   });
 });
 
@@ -218,18 +564,21 @@ describe("getReleasesCycles", () => {
     };
   }
 
-  /** Routes scope/tree and getinfo to separate responses. */
+  /**
+   * Routes scope/tree and applicationContext to separate responses; `info`
+   * is the applicationContext's projectInfo section.
+   */
   function mockFetch(
     treeBody: unknown,
-    info: unknown | Error = { currentProjectId: 200, projects: [] },
+    info: unknown | Error = { currentProjectId: 200 },
   ) {
     global.fetch = vi.fn().mockImplementation(async (url: string) => {
       if (url.endsWith("/rest/admin/scope/tree")) return okResponse(treeBody);
-      if (url.endsWith("/rest/admin/project/getinfo")) {
+      if (url.endsWith(APP_CONTEXT_PATH)) {
         if (info instanceof Error) {
           return { ok: false, status: 500, text: async () => info.message };
         }
-        return okResponse(info);
+        return okResponse({ projectInfo: info });
       }
       throw new Error(`unexpected URL ${url}`);
     });
@@ -242,9 +591,7 @@ describe("getReleasesCycles", () => {
   }
 
   function infoCalls() {
-    return (global.fetch as any).mock.calls.filter(([url]: [string]) =>
-      url.endsWith("/rest/admin/project/getinfo"),
-    );
+    return callsTo(APP_CONTEXT_PATH);
   }
 
   beforeEach(() => {
@@ -286,8 +633,8 @@ describe("getReleasesCycles", () => {
     expect(treeCalls()[0][1].body).toBe(JSON.stringify({ showArchive }));
   });
 
-  it("trims to the current project resolved via getinfo and strips UI fields", async () => {
-    mockFetch(tree, { currentProjectId: 200, projects: [] });
+  it("trims to the current project resolved via applicationContext and strips UI fields", async () => {
+    mockFetch(tree, { currentProjectId: 200 });
 
     const result = await getReleasesCycles(token, baseUrl, projectKey);
 
@@ -297,14 +644,14 @@ describe("getReleasesCycles", () => {
   });
 
   it("matches a string currentProjectId against numeric projID", async () => {
-    mockFetch(tree, { currentProjectId: "100", projects: [] });
+    mockFetch(tree, { currentProjectId: "100" });
 
     const result = await getReleasesCycles(token, baseUrl, projectKey);
 
     expect(result).toEqual({ children: [strippedA] });
   });
 
-  it("uses the explicit projectID and skips getinfo", async () => {
+  it("uses the explicit projectID and skips applicationContext", async () => {
     mockFetch(tree);
 
     const result = await getReleasesCycles(token, baseUrl, projectKey, {
@@ -315,7 +662,7 @@ describe("getReleasesCycles", () => {
     expect(result).toEqual({ children: [strippedA] });
   });
 
-  it("returns every project (stripped) when allProjects is true, without getinfo", async () => {
+  it("returns every project (stripped) when allProjects is true, without applicationContext", async () => {
     mockFetch(tree);
 
     const result = await getReleasesCycles(token, baseUrl, projectKey, {
@@ -327,7 +674,7 @@ describe("getReleasesCycles", () => {
     expect(result).toEqual({ children: [strippedA, strippedB] });
   });
 
-  it("falls back to the full tree when getinfo fails", async () => {
+  it("falls back to the full tree when applicationContext fails", async () => {
     mockFetch(tree, new Error("boom"));
 
     const result = await getReleasesCycles(token, baseUrl, projectKey);
@@ -336,15 +683,15 @@ describe("getReleasesCycles", () => {
   });
 
   it("falls back to the full tree when the resolved project is not in the tree", async () => {
-    mockFetch(tree, { currentProjectId: 999, projects: [] });
+    mockFetch(tree, { currentProjectId: 999 });
 
     const result = await getReleasesCycles(token, baseUrl, projectKey);
 
     expect(result).toEqual({ children: [strippedA, strippedB] });
   });
 
-  it("falls back to the full tree when getinfo has no currentProjectId", async () => {
-    mockFetch(tree, { projects: [] });
+  it("falls back to the full tree when applicationContext has no currentProjectId", async () => {
+    mockFetch(tree, {});
 
     const result = await getReleasesCycles(token, baseUrl, projectKey);
 
@@ -1219,64 +1566,11 @@ describe("UpdateReleaseArgsSchema", () => {
   });
 });
 
-describe("getProjectInfo projects trimming", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  const respond = (body: unknown) => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => body,
-      text: async () => JSON.stringify(body),
-    });
-  };
-
-  it("trims each projects entry to {id, key, name}", async () => {
-    respond({
-      currentProjectId: 347,
-      currentProjectName: "Pranshu Basic Test",
-      projects: [
-        {
-          projectID: 347,
-          projectKey: "8d7b",
-          name: "Pranshu Basic Test",
-          isArchived: false,
-          rootFolders: { TC: { id: 10 } },
-        },
-        { projectId: 192, key: "QT", projectName: "QTM--to--QTM4J" },
-        { name: "no id or key" },
-      ],
-    });
-
-    const result = await getProjectInfo(
-      "t",
-      "https://qmetry.example",
-      "default",
-    );
-
-    expect(result.projects).toEqual([
-      { id: 347, key: "8d7b", name: "Pranshu Basic Test" },
-      { id: 192, key: "QT", name: "QTM--to--QTM4J" },
-    ]);
-    expect(result.currentProjectId).toBe(347);
-  });
-
-  it("leaves a response without projects unchanged", async () => {
-    respond({ currentProjectId: 1 });
-    const result = await getProjectInfo("t", "https://qmetry.example", "MAC");
-    expect(result).toEqual({ currentProjectId: 1 });
-  });
-});
-
 describe("resolveProjectFromInfo", () => {
   const info = {
+    projectKey: "8d7b",
     currentProjectId: 347,
     currentProjectName: "Pranshu Basic Test",
-    projects: [
-      { id: 347, key: "8d7b", name: "Pranshu Basic Test" },
-      { id: 192, key: "QT", name: "QTM--to--QTM4J" },
-    ],
   };
 
   it("reports the selected project for 'default'", () => {
@@ -1298,7 +1592,7 @@ describe("resolveProjectFromInfo", () => {
     expect(
       resolveProjectFromInfo(
         {
-          ...info,
+          projectKey: "QT",
           currentProjectId: 192,
           currentProjectName: "QTM--to--QTM4J",
         },
@@ -1312,24 +1606,27 @@ describe("resolveProjectFromInfo", () => {
     });
   });
 
-  it("matches ids given as strings", () => {
+  it("keeps ids given as strings", () => {
     expect(
-      resolveProjectFromInfo({ ...info, currentProjectId: "347" }, "default")
-        .key,
-    ).toBe("8d7b");
-  });
-
-  it("omits the key when the selected project is not in projects", () => {
-    expect(
-      resolveProjectFromInfo({ ...info, currentProjectId: 999 }, "default"),
+      resolveProjectFromInfo({ ...info, currentProjectId: "347" }, "default"),
     ).toEqual({
-      id: 999,
+      key: "8d7b",
+      id: "347",
       name: "Pranshu Basic Test",
       source: "qmetry-selected",
     });
   });
 
-  it("falls back to an explicit key when projects has no match", () => {
+  it("omits the key when the context has no projectKey", () => {
+    const { projectKey: _key, ...noKey } = info;
+    expect(resolveProjectFromInfo(noKey, "default")).toEqual({
+      id: 347,
+      name: "Pranshu Basic Test",
+      source: "qmetry-selected",
+    });
+  });
+
+  it("falls back to an explicit key when the context has no projectKey", () => {
     expect(resolveProjectFromInfo({ currentProjectId: 5 }, "MAC")).toEqual({
       key: "MAC",
       id: 5,

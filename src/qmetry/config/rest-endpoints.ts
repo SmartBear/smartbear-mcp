@@ -1,7 +1,11 @@
 export const QMETRY_PATHS = {
   PROJECT: {
     GET_PROJECTS: "/rest/admin/project/list",
-    GET_INFO: "/rest/admin/project/getinfo",
+    APPLICATION_CONTEXT: "/rest/admin/v1/applicationContext",
+    EXTERNAL_TRACKER_INFO: "/rest/admin/project/externalTrackerInfo",
+    GET_ROLE_RIGHTS: "/rest/admin/getrolerights",
+    EXECUTION_STATUS_LIST: "/rest/admin/execution/list",
+    LIST_WITH_VALUES: "/rest/admin/project/list/allListWithValues",
     GET_RELEASES_CYCLES: "/rest/admin/scope/tree",
     GET_BUILD: "/rest/admin/drop/list",
     GET_PLATFORMS: "/rest/admin/platform/list",

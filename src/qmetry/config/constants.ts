@@ -61,9 +61,23 @@ export const UDF_FIELD_TYPES = [
   },
 ] as const;
 
+/**
+ * QMetry's date formats. A user's `dateTimeFormatID` (from applicationContext
+ * `userInfo`) selects one; `unique_value` is the pattern QMetry expects for
+ * date values in API payloads.
+ */
+export const QMETRY_DATE_TIME_FORMATS = [
+  { id: 1, name: "MM-DD-YYYY", unique_value: "MM-dd-yyyy" },
+  { id: 2, name: "DD-MM-YYYY", unique_value: "dd-MM-yyyy" },
+  { id: 3, name: "YYYY-MM-DD", unique_value: "yyyy-MM-dd" },
+  { id: 4, name: "DD-MMM-YYYY", unique_value: "dd-MMM-yyyy" },
+] as const;
+
 export const QMetryToolsHandlers = {
   FETCH_PROJECTS: "getProjects",
   FETCH_PROJECT_INFO: "getProjectInfo",
+  FETCH_EXECUTION_STATUSES: "getExecutionStatuses",
+  FETCH_CUSTOM_LISTS: "getCustomLists",
   FETCH_RELEASES_CYCLES: "getReleasesCycles",
   FETCH_BUILDS: "getBuilds",
   FETCH_PLATFORMS: "getPlatforms",

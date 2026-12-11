@@ -175,7 +175,7 @@ describe("QMetry per-call project context", () => {
       expect((error as Error).message).toContain("projectKey is required");
       expect((error as Error).message).toContain("Fetch QMetry list Projects");
       expect(apiFn).not.toHaveBeenCalled();
-      expect(projectApi.getProjectInfo).not.toHaveBeenCalled();
+      expect(projectApi.getProjectContext).not.toHaveBeenCalled();
     });
 
     it.each(
@@ -267,7 +267,7 @@ describe("QMetry per-call project context", () => {
       const handler = await handlerFor(await newClient(), tool.title);
       const result = await handler({ projectKey: "MAC" });
 
-      expect(projectApi.getProjectInfo).not.toHaveBeenCalled();
+      expect(projectApi.getProjectContext).not.toHaveBeenCalled();
       expect(projectEcho(result)).toEqual({ key: "MAC", source: "explicit" });
     });
 
@@ -345,20 +345,18 @@ describe("QMetry per-call project context", () => {
       vi.mocked(projectApi.resolveProjectFromInfo).mockImplementation(
         actual.resolveProjectFromInfo,
       );
-      // getinfo: "default" is the project selected in the QMetry UI (347)
-      vi.mocked(projectApi.getProjectInfo).mockImplementation(
-        async (_t, _b, key) => {
-          const current =
-            key === "default"
-              ? PROJECTS[0]
-              : PROJECTS.find((p) => p.key === key);
-          return {
-            currentProjectId: current?.id,
-            currentProjectName: current?.name,
-            projects: PROJECTS,
-          };
-        },
-      );
+      // applicationContext: "default" is the project selected in the QMetry UI (347)
+      const contextFor = async (_t: string, _b: string, key?: string) => {
+        const current =
+          key === "default" ? PROJECTS[0] : PROJECTS.find((p) => p.key === key);
+        return {
+          projectKey: current?.key,
+          currentProjectId: current?.id,
+          currentProjectName: current?.name,
+        };
+      };
+      vi.mocked(projectApi.getProjectContext).mockImplementation(contextFor);
+      vi.mocked(projectApi.getProjectInfo).mockImplementation(contextFor);
       for (const title of [
         "Create Test Case",
         "Create Requirement",

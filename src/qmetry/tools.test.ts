@@ -97,6 +97,40 @@ describe("QmetryClient tools", () => {
     });
   });
 
+  describe.each([
+    [
+      "Fetch Execution Statuses",
+      () => project.getExecutionStatuses,
+      [{ id: 1 }],
+    ],
+    ["Fetch Custom Lists", () => project.getCustomLists, { testCaseState: [] }],
+  ] as const)("%s", (title, apiFn, response) => {
+    it("forwards the project key with an empty payload and no project-context lookup", async () => {
+      (apiFn() as any).mockResolvedValue(response);
+
+      const result = await getHandler(title)({ projectKey: "MAC" });
+
+      expect(apiFn()).toHaveBeenCalledWith(
+        "fake-token",
+        "https://qmetry.example",
+        "MAC",
+        {},
+      );
+      expect(project.getProjectContext).not.toHaveBeenCalled();
+      expect(result.content[0].text).toContain(
+        Object.keys(Array.isArray(response) ? response[0] : response)[0],
+      );
+    });
+
+    it("rejects a call without projectKey", async () => {
+      const handler = getHandler(title);
+      await expect(handler({ projectKey: undefined })).rejects.toThrow(
+        "projectKey is required",
+      );
+      expect(apiFn()).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Fetch Test Cases", () => {
     it("should call fetchTestCases without a project info lookup", async () => {
       (testcase.fetchTestCases as any).mockResolvedValue({
@@ -109,7 +143,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Test Cases");
       const result = await handler({});
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
 
       // folderPath defaults to root inside fetchTestCases (covered in api/testcase.test.ts)
       const forwarded = (testcase.fetchTestCases as any).mock.calls[0][3];
@@ -128,7 +162,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Test Cases");
       const result = await handler({ folderPath: "test" });
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
       expect(testcase.fetchTestCases).toHaveBeenCalledWith(
         "fake-token",
         "https://qmetry.example",
@@ -201,7 +235,7 @@ describe("QmetryClient tools", () => {
 
   describe("Create Requirement", () => {
     it("should create requirement with required parameters", async () => {
-      (project.getProjectInfo as any).mockResolvedValue({
+      (project.getProjectContext as any).mockResolvedValue({
         rootFolders: { RQ: { id: 633 } },
       });
       (requirement.createRequirement as any).mockResolvedValue({
@@ -228,7 +262,7 @@ describe("QmetryClient tools", () => {
     });
 
     it("should auto-resolve rqFolderId when omitted", async () => {
-      (project.getProjectInfo as any).mockResolvedValue({
+      (project.getProjectContext as any).mockResolvedValue({
         rootFolders: { RQ: { id: 633 } },
       });
       (requirement.createRequirement as any).mockResolvedValue({ id: 2073 });
@@ -236,7 +270,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Create Requirement");
       await handler({ name: "New login requirement" });
 
-      expect(project.getProjectInfo).toHaveBeenCalledWith(
+      expect(project.getProjectContext).toHaveBeenCalledWith(
         "fake-token",
         "https://qmetry.example",
         TEST_PROJECT_KEY,
@@ -251,10 +285,10 @@ describe("QmetryClient tools", () => {
     });
 
     it("should not overwrite rqFolderId when already supplied", async () => {
-      // Even though folderPath auto-resolution still fires a getProjectInfo call
+      // Even though folderPath auto-resolution still fires a getProjectContext call
       // (it always defaults folderPath to "" for any handler with an auto-resolve
       // entry), the caller-supplied rqFolderId must be preserved, not overwritten.
-      (project.getProjectInfo as any).mockResolvedValue({
+      (project.getProjectContext as any).mockResolvedValue({
         rootFolders: { RQ: { id: 633 } },
       });
       (requirement.createRequirement as any).mockResolvedValue({ id: 2073 });
@@ -535,7 +569,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Requirements");
       const result = await handler({});
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
 
       // folderPath defaults to root inside fetchRequirements (covered in api/requirement.test.ts)
       const forwarded = (requirement.fetchRequirements as any).mock.calls[0][3];
@@ -1060,7 +1094,7 @@ describe("QmetryClient tools", () => {
         udfValuesByRun: { "66095069": { test_env: { value: "QA" } } },
       });
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
       expect(testsuite.bulkUpdateExecutionStatus).toHaveBeenCalledWith(
         "fake-token",
         "https://qmetry.example",
@@ -1864,7 +1898,7 @@ describe("QmetryClient tools", () => {
     });
 
     it("should apply stepDefaultValues to steps without overriding explicit UDF values", async () => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (udf.fetchUdfLayout as any).mockResolvedValue({
         fields: [],
         defaultValues: {},
@@ -1926,7 +1960,7 @@ describe("QmetryClient tools", () => {
         "RQ",
       ],
     ])("%s passes the preflight layout to its handler instead of fetching it again", async (title, createFn, args, entityType) => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (udf.fetchUdfLayout as any).mockResolvedValue(layout);
       (createFn() as any).mockResolvedValue({ id: 1 });
 
@@ -1944,13 +1978,13 @@ describe("QmetryClient tools", () => {
         "https://qmetry.example",
         TEST_PROJECT_KEY,
         expect.objectContaining(args),
-        // The integration gate's getinfo response rides along in the same context.
+        // The integration gate's project flags ride along in the same context.
         { udfLayout: layout, projectInfo: {} },
       );
     });
 
     it("passes no layout when the preflight fetch failed, so the handler fetches its own", async () => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (udf.fetchUdfLayout as any).mockRejectedValue(new Error("down"));
       (issues.createIssue as any).mockResolvedValue({ id: 1 });
 
@@ -1967,7 +2001,7 @@ describe("QmetryClient tools", () => {
     });
 
     it("does not pass the layout to other handlers that share the date preflight", async () => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (udf.fetchUdfLayout as any).mockResolvedValue(layout);
       (issues.updateIssue as any).mockResolvedValue({ id: 1 });
 
@@ -2003,7 +2037,7 @@ describe("QmetryClient tools", () => {
     });
 
     beforeEach(() => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (testcase.createTestCases as any).mockResolvedValue({ id: 1 });
     });
 
@@ -2107,7 +2141,7 @@ describe("QmetryClient tools", () => {
         { parentFolderId: "113557" },
       ],
     ])("%s fills layout defaults the caller left out and sets the first non-archived %s", async (title, stateKey, createFn, folder) => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (udf.fetchUdfLayout as any).mockResolvedValue(
         layoutWithDefaults(stateKey),
       );
@@ -2147,7 +2181,7 @@ describe("QmetryClient tools", () => {
         { parentFolderId: "113557" },
       ],
     ])("%s keeps a caller-supplied %s", async (title, stateKey, createFn, folder) => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
       (udf.fetchUdfLayout as any).mockResolvedValue(
         layoutWithDefaults(stateKey),
       );
@@ -2426,7 +2460,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Test Suites");
       const result = await handler({});
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
       // folderPath defaults to root inside fetchTestSuites (covered in api/testsuite.test.ts)
       const forwarded = (testsuite.fetchTestSuites as any).mock.calls[0][3];
       expect(forwarded).not.toHaveProperty("viewId");
@@ -2444,7 +2478,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Test Suites");
       const result = await handler({ folderPath: "Regression" });
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
       expect(testsuite.fetchTestSuites).toHaveBeenCalledWith(
         "fake-token",
         "https://qmetry.example",
@@ -2458,7 +2492,7 @@ describe("QmetryClient tools", () => {
 
   describe("Fetch Test Suites for Test Case", () => {
     it("should fetch test suites for test case with auto-resolution", async () => {
-      (project.getProjectInfo as any).mockResolvedValue({
+      (project.getProjectContext as any).mockResolvedValue({
         rootFolders: { TS: { id: 113557 } },
       });
       (testsuite.fetchTestSuitesForTestCase as any).mockResolvedValue({
@@ -2471,7 +2505,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Test Suites for Test Case");
       const result = await handler({});
 
-      expect(project.getProjectInfo).toHaveBeenCalled();
+      expect(project.getProjectContext).toHaveBeenCalled();
       expect(testsuite.fetchTestSuitesForTestCase).toHaveBeenCalledWith(
         "fake-token",
         "https://qmetry.example",
@@ -2516,14 +2550,14 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Test Suites for Test Case");
       await handler({ tsFolderID: 42 });
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
     });
 
     it("should add tool context when the folder ID lookup fails with a QMetry API error", async () => {
-      (project.getProjectInfo as any).mockRejectedValue(
+      (project.getProjectContext as any).mockRejectedValue(
         new QMetryApiError({
           kind: "client",
-          url: "https://qmetry.example/rest/admin/project/getinfo",
+          url: "https://qmetry.example/rest/admin/v1/applicationContext",
           status: 403,
           code: "CO.ACCESS_DENIED",
         }),
@@ -2543,7 +2577,7 @@ describe("QmetryClient tools", () => {
     });
 
     it("should throw a ToolError naming the field when the folder ID lookup fails otherwise", async () => {
-      (project.getProjectInfo as any).mockRejectedValue(
+      (project.getProjectContext as any).mockRejectedValue(
         new Error("network down"),
       );
 
@@ -2907,7 +2941,7 @@ describe("QmetryClient tools", () => {
       const handler = getHandler("Fetch Defects or Issues");
       const result = await handler({});
 
-      expect(project.getProjectInfo).not.toHaveBeenCalled();
+      expect(project.getProjectContext).not.toHaveBeenCalled();
       expect(issues.fetchIssues).toHaveBeenCalledTimes(1);
       expect((issues.fetchIssues as any).mock.calls[0][3]).not.toHaveProperty(
         "viewId",
@@ -3146,24 +3180,30 @@ describe("QmetryClient tools", () => {
         "Create Defect or Issue",
         { issueType: 1, issuePriority: 2, summary: "Login Issue" },
       ],
-    ])("'%s' is refused for an integrated Issue module with one getinfo call and no write", async (title, args) => {
-      (project.getProjectInfo as any).mockResolvedValueOnce(jiraIntegrated);
+    ])("'%s' is refused for an integrated Issue module with one lookup of each kind and no write", async (title, args) => {
+      (project.getProjectContext as any).mockResolvedValueOnce({});
+      (project.getExternalTrackerInfo as any).mockResolvedValueOnce(
+        jiraIntegrated,
+      );
 
       await expect(getHandler(title)(args)).rejects.toThrow(
         "INTEGRATION.MODULE_SYNCED",
       );
 
-      expect(project.getProjectInfo).toHaveBeenCalledTimes(1);
+      expect(project.getProjectContext).toHaveBeenCalledTimes(1);
+      expect(project.getExternalTrackerInfo).toHaveBeenCalledTimes(1);
       expect(udf.fetchUdfLayout).not.toHaveBeenCalled();
       expect(issues.updateIssue).not.toHaveBeenCalled();
       expect(issues.createIssue).not.toHaveBeenCalled();
     });
 
     it("refuses Update Requirement when the Requirement module is synced", async () => {
-      (project.getProjectInfo as any).mockResolvedValueOnce({
-        ...jiraIntegrated,
+      (project.getProjectContext as any).mockResolvedValueOnce({
         isRQConfigured: true,
       });
+      (project.getExternalTrackerInfo as any).mockResolvedValueOnce(
+        jiraIntegrated,
+      );
 
       await expect(
         getHandler("Update Requirement")({ rqId: 1, rqVersionId: 2 }),
@@ -3171,9 +3211,13 @@ describe("QmetryClient tools", () => {
       expect(requirement.updateRequirement).not.toHaveBeenCalled();
     });
 
-    it("allows Update Requirement when only issues are integrated, fetching getinfo once and passing it on", async () => {
-      const info = { ...jiraIntegrated, isRQConfigured: false };
-      (project.getProjectInfo as any).mockResolvedValueOnce(info);
+    it("allows Update Requirement when only issues are integrated, fetching each lookup once and passing the merged flags on", async () => {
+      (project.getProjectContext as any).mockResolvedValueOnce({
+        isRQConfigured: false,
+      });
+      (project.getExternalTrackerInfo as any).mockResolvedValueOnce(
+        jiraIntegrated,
+      );
       (udf.fetchUdfLayout as any).mockResolvedValueOnce({
         fields: [],
         systemFields: [],
@@ -3186,18 +3230,19 @@ describe("QmetryClient tools", () => {
         name: "Renamed",
       });
 
-      expect(project.getProjectInfo).toHaveBeenCalledTimes(1);
+      expect(project.getProjectContext).toHaveBeenCalledTimes(1);
+      expect(project.getExternalTrackerInfo).toHaveBeenCalledTimes(1);
       expect(requirement.updateRequirement).toHaveBeenCalledWith(
         "fake-token",
         "https://qmetry.example",
         TEST_PROJECT_KEY,
         expect.objectContaining({ rqId: 1, name: "Renamed" }),
-        { projectInfo: info },
+        { projectInfo: { isRQConfigured: false, ...jiraIntegrated } },
       );
     });
 
-    it("leaves the check to the domain client when the early getinfo fails", async () => {
-      (project.getProjectInfo as any).mockRejectedValue(new Error("down"));
+    it("leaves the check to the domain client when the early lookup fails", async () => {
+      (project.getProjectContext as any).mockRejectedValue(new Error("down"));
       (issues.updateIssue as any).mockResolvedValueOnce({ success: true });
 
       await getHandler("Update Issue")({ DefectId: 5, summary: "x" });
@@ -3209,10 +3254,9 @@ describe("QmetryClient tools", () => {
         expect.objectContaining({ DefectId: 5 }),
         { projectInfo: undefined },
       );
-      (project.getProjectInfo as any).mockReset();
+      (project.getProjectContext as any).mockReset();
     });
   });
-
   describe("Update tools: mandatory fields", () => {
     const layout = {
       systemFields: [
@@ -3241,7 +3285,7 @@ describe("QmetryClient tools", () => {
     };
 
     beforeEach(() => {
-      (project.getProjectInfo as any).mockResolvedValue({});
+      (project.getProjectContext as any).mockResolvedValue({});
     });
 
     it.each([

@@ -60,7 +60,7 @@ export function namedFieldHints(
 ): string[] {
   const label = ENTITY_LABELS[entityType];
   return [
-    `NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch QMetry Project Info' and use the matching customListObjs.<list>[].id (${fieldMap}). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole ${label} update.`,
+    `NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (${fieldMap}). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole ${label} update.`,
   ];
 }
 
@@ -68,11 +68,11 @@ export function namedFieldHints(
 export function internalOnlyHints(module: "RQ" | "IS"): string[] {
   if (module === "IS") {
     return [
-      "INTERNAL ISSUES ONLY: if the project's Issue module is integrated with Jira or Azure (isExtTrackerConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure.",
+      "INTERNAL ISSUES ONLY: if the project's Issue module is integrated with Jira or Azure (isExtTrackerConfigured=true in 'Fetch QMetry Project Info'; the server checks this itself), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure.",
     ];
   }
   return [
-    "INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and isRQConfigured=true in 'Fetch QMetry Project Info'), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure.",
+    "INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and projectInfo.isRQConfigured=true in 'Fetch QMetry Project Info'; the server checks this itself), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure.",
   ];
 }
 
@@ -86,6 +86,6 @@ export function internalOnlyHints(module: "RQ" | "IS"): string[] {
 export function linkedListFilterHints(fields: string): string[] {
   return [
     `FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: ${fields}.`,
-    "List values are numeric IDs from 'Fetch QMetry Project Info' customListObjs (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
+    "List values are numeric IDs from 'Fetch Custom Lists' (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
   ];
 }

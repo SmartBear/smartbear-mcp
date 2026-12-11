@@ -77,25 +77,47 @@ describe("requirement API clients", () => {
     text: async () => errorText,
   });
 
-  // createRequirement/updateRequirement both call getProjectInfo (GET) first as a
-  // external-integration gate check, then send the actual create/update request.
-  // Tests that don't care about the gate use a "not externally integrated" project info
-  // response for that first call.
+  // createRequirement/updateRequirement both read the integration flags first
+  // (isRQConfigured from applicationContext, the tracker flags from
+  // externalTrackerInfo, in parallel), then send the actual create/update
+  // request. Tests that don't care about the gate use a "not externally
+  // integrated" project.
   const notExternallyIntegratedProjectInfo = {
     isExtTrackerConfigured: false,
     extTrackerType: 0,
     isRQConfigured: false,
   };
 
+  /** Answers the two gate GETs from `flags`, and every other request with `response`. */
+  const routeGate = (
+    flags: {
+      isExtTrackerConfigured?: boolean;
+      extTrackerType?: number;
+      isRQConfigured?: boolean;
+    },
+    response?: any,
+  ) => {
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith("/rest/admin/v1/applicationContext")) {
+        return mockOk({
+          projectInfo: { isRQConfigured: flags.isRQConfigured },
+        });
+      }
+      if (url.endsWith("/rest/admin/project/externalTrackerInfo")) {
+        return mockOk({
+          isExtTrackerConfigured: flags.isExtTrackerConfigured,
+          extTrackerType: flags.extTrackerType,
+        });
+      }
+      if (response === undefined) throw new Error(`unexpected URL ${url}`);
+      return response;
+    });
+  };
+
   const mockGateThenResponse = (
     response: any,
     projectInfo: any = notExternallyIntegratedProjectInfo,
-  ) => {
-    global.fetch = vi
-      .fn()
-      .mockResolvedValueOnce(mockOk(projectInfo))
-      .mockResolvedValueOnce(response);
-  };
+  ) => routeGate(projectInfo, response);
 
   describe("fetchRequirements", () => {
     it("should POST with correct URL and headers", async () => {
@@ -256,13 +278,11 @@ describe("requirement API clients", () => {
 
     describe("external-integration hard gate", () => {
       it("should block create when project is Jira-integrated and Requirement is synced with Jira", async () => {
-        global.fetch = vi.fn().mockResolvedValue(
-          mockOk({
-            isExtTrackerConfigured: true,
-            extTrackerType: 1,
-            isRQConfigured: true,
-          }),
-        );
+        routeGate({
+          isExtTrackerConfigured: true,
+          extTrackerType: 1,
+          isRQConfigured: true,
+        });
 
         await expect(
           createRequirement(token, baseUrl, projectKey, {
@@ -274,18 +294,16 @@ describe("requirement API clients", () => {
             "for this project.",
         );
 
-        // Only the project-info GET should have happened — the create POST must never fire.
-        expect(global.fetch).toHaveBeenCalledTimes(1);
+        // Only the two gate GETs should have happened — the create POST must never fire.
+        expect(global.fetch).toHaveBeenCalledTimes(2);
       });
 
       it("should block create when project is Azure-integrated and Requirement is synced with Azure", async () => {
-        global.fetch = vi.fn().mockResolvedValue(
-          mockOk({
-            isExtTrackerConfigured: true,
-            extTrackerType: 3,
-            isRQConfigured: true,
-          }),
-        );
+        routeGate({
+          isExtTrackerConfigured: true,
+          extTrackerType: 3,
+          isRQConfigured: true,
+        });
 
         await expect(
           createRequirement(token, baseUrl, projectKey, {
@@ -297,8 +315,8 @@ describe("requirement API clients", () => {
             "for this project.",
         );
 
-        // Only the project-info GET should have happened — the create POST must never fire.
-        expect(global.fetch).toHaveBeenCalledTimes(1);
+        // Only the two gate GETs should have happened — the create POST must never fire.
+        expect(global.fetch).toHaveBeenCalledTimes(2);
       });
 
       it("should NOT block when external tracker is configured but it is neither Jira nor Azure (e.g. Rally)", async () => {
@@ -468,13 +486,11 @@ describe("requirement API clients", () => {
 
     describe("external-integration hard gate", () => {
       it("should block update when project is Jira-integrated and Requirement is synced with Jira", async () => {
-        global.fetch = vi.fn().mockResolvedValue(
-          mockOk({
-            isExtTrackerConfigured: true,
-            extTrackerType: 1,
-            isRQConfigured: true,
-          }),
-        );
+        routeGate({
+          isExtTrackerConfigured: true,
+          extTrackerType: 1,
+          isRQConfigured: true,
+        });
 
         await expect(
           updateRequirement(token, baseUrl, projectKey, {
@@ -488,18 +504,16 @@ describe("requirement API clients", () => {
             "for this project.",
         );
 
-        // Only the project-info GET should have happened — the update PUT must never fire.
-        expect(global.fetch).toHaveBeenCalledTimes(1);
+        // Only the two gate GETs should have happened — the update PUT must never fire.
+        expect(global.fetch).toHaveBeenCalledTimes(2);
       });
 
       it("should block update when project is Azure-integrated and Requirement is synced with Azure", async () => {
-        global.fetch = vi.fn().mockResolvedValue(
-          mockOk({
-            isExtTrackerConfigured: true,
-            extTrackerType: 3,
-            isRQConfigured: true,
-          }),
-        );
+        routeGate({
+          isExtTrackerConfigured: true,
+          extTrackerType: 3,
+          isRQConfigured: true,
+        });
 
         await expect(
           updateRequirement(token, baseUrl, projectKey, {
@@ -513,8 +527,8 @@ describe("requirement API clients", () => {
             "for this project.",
         );
 
-        // Only the project-info GET should have happened — the update PUT must never fire.
-        expect(global.fetch).toHaveBeenCalledTimes(1);
+        // Only the two gate GETs should have happened — the update PUT must never fire.
+        expect(global.fetch).toHaveBeenCalledTimes(2);
       });
 
       it("should NOT block when external tracker is configured but it is neither Jira nor Azure (e.g. Rally)", async () => {

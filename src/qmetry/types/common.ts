@@ -239,8 +239,8 @@ export const CommonFields = {
     .describe(
       "Test Suite folder ID. CRITICAL: the parameter name is 'tsFolderID' — do NOT use 'testSuiteFolderId', 'folderId', 'folderID', or other variants. " +
         "Accepts a string or number. " +
-        "Get from project info response → rootFolders.TS.id. " +
-        "Use FETCH_PROJECT_INFO tool first if not provided by user.",
+        "Get from project info response → projectInfo.rootFolders.TS.id. " +
+        "Use 'Fetch QMetry Project Info' first if not provided by user.",
     ),
   tsID: z.coerce
     .number()
@@ -378,9 +378,17 @@ export const ProjectListArgsSchema = z.object({
 export const ProjectArgsSchema = z.object({
   projectKey: CommonFields.projectKeyOptional.describe(
     "Optional. Leave it out ONLY when the user asks for the project currently selected in the QMetry UI; " +
-      "QMetry then returns that project (currentProjectId, currentProjectName). " +
+      "QMetry then returns that project (projectInfo.currentProjectId, projectInfo.currentProjectName). " +
       "Pass a key to read that project's configuration.",
   ),
+});
+
+export const ExecutionStatusesArgsSchema = z.object({
+  projectKey: CommonFields.projectKeyRequired,
+});
+
+export const CustomListsArgsSchema = z.object({
+  projectKey: CommonFields.projectKeyRequired,
 });
 
 export const ApiQuotaStatusArgsSchema = z.object({
@@ -399,7 +407,7 @@ export const ReleasesCyclesArgsSchema = z.object({
     .number()
     .optional()
     .describe(
-      "Optional NUMERIC ID of the project whose releases and cycles to return (currentProjectId from Fetch QMetry Project Info). " +
+      "Optional NUMERIC ID of the project whose releases and cycles to return (projectInfo.currentProjectId from Fetch QMetry Project Info). " +
         "Not the projectKey. If omitted, the server looks it up from projectKey. Ignored when allProjects is true.",
     ),
   allProjects: z
@@ -446,13 +454,13 @@ export const CreateReleaseArgsSchema = z.object({
       .string()
       .optional()
       .describe(
-        "Release start date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+        "Release start date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
       ),
     targetDate: z
       .string()
       .optional()
       .describe(
-        "Release target/end date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+        "Release target/end date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
       ),
     projectID: z
       .number()
@@ -486,13 +494,13 @@ export const CreateCycleArgsSchema = z.object({
       .string()
       .optional()
       .describe(
-        "Cycle start date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+        "Cycle start date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
       ),
     targetDate: z
       .string()
       .optional()
       .describe(
-        "Cycle target/end date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+        "Cycle target/end date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
       ),
     projectID: z
       .number()
@@ -535,13 +543,13 @@ export const UpdateCycleArgsSchema = z.object({
         .string()
         .optional()
         .describe(
-          "Cycle start date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+          "Cycle start date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
         ),
       targetDate: z
         .string()
         .optional()
         .describe(
-          "Cycle target/end date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+          "Cycle target/end date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
         ),
     })
     .refine(
@@ -591,13 +599,13 @@ export const UpdateReleaseArgsSchema = z.object({
         .string()
         .optional()
         .describe(
-          "Release start date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+          "Release start date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
         ),
       targetDate: z
         .string()
         .optional()
         .describe(
-          "Release target/end date in format DD-MM-YYYY or MM-DD-YYYY (depends on QMetry instance date format configuration)",
+          "Release target/end date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
         ),
     })
     .refine(
@@ -716,7 +724,7 @@ export const CreateTestCaseArgsSchema = z.object({
     .describe(
       "Test Case folder ID - SYSTEM AUTOMATICALLY RESOLVES THIS. " +
         "Leave empty unless you have a specific folder ID. " +
-        "System will fetch project info using the projectKey and extract rootFolders.TC.id automatically. " +
+        "System will fetch project info using the projectKey and extract projectInfo.rootFolders.TC.id automatically. " +
         "Manual folder ID only needed if you want to target a specific sub-folder.",
     ),
   skipSteps: z
@@ -760,14 +768,12 @@ export const CreateTestCaseArgsSchema = z.object({
   priority: z.coerce
     .number()
     .optional()
-    .describe(
-      "Priority ID: customListObjs.priority[].id from 'Fetch QMetry Project Info'",
-    ),
+    .describe("Priority ID: priority[].id from 'Fetch Custom Lists'"),
   component: z
     .array(z.number())
     .optional()
     .describe(
-      "Component (label) IDs: customListObjs.component[].id from 'Fetch QMetry Project Info'",
+      "Component (label) IDs: component[].id from 'Fetch Custom Lists'",
     ),
   testcaseOwner: z.coerce
     .number()
@@ -779,15 +785,13 @@ export const CreateTestCaseArgsSchema = z.object({
     .number()
     .optional()
     .describe(
-      "State (status) ID: customListObjs.testCaseState[].id from 'Fetch QMetry Project Info'. " +
+      "State (status) ID: testCaseState[].id from 'Fetch Custom Lists'. " +
         "If omitted, the server sets the first non-archived state.",
     ),
   testCaseType: z.coerce
     .number()
     .optional()
-    .describe(
-      "Test case type ID: customListObjs.testCaseType[].id from 'Fetch QMetry Project Info'",
-    ),
+    .describe("Test case type ID: testCaseType[].id from 'Fetch Custom Lists'"),
   estimatedTime: z
     .number()
     .optional()
@@ -797,9 +801,7 @@ export const CreateTestCaseArgsSchema = z.object({
   testingType: z.coerce
     .number()
     .optional()
-    .describe(
-      "Testing type ID: customListObjs.testingType[].id from 'Fetch QMetry Project Info'",
-    ),
+    .describe("Testing type ID: testingType[].id from 'Fetch Custom Lists'"),
   description: z.string().optional().describe("Test case description"),
   associateRelCyc: z
     .boolean()
@@ -893,11 +895,13 @@ export const UpdateTestCaseArgsSchema = z.object({
   priority: z
     .number()
     .optional()
-    .describe("Priority ID (customListObjs.priority[].id)."),
+    .describe("Priority ID (priority[].id from 'Fetch Custom Lists')."),
   component: z
     .array(z.number())
     .optional()
-    .describe("Component (label) IDs (customListObjs.component[].id)."),
+    .describe(
+      "Component (label) IDs (component[].id from 'Fetch Custom Lists').",
+    ),
   testcaseOwner: z
     .number()
     .optional()
@@ -905,11 +909,11 @@ export const UpdateTestCaseArgsSchema = z.object({
   testCaseState: z
     .number()
     .optional()
-    .describe("State ID (customListObjs.testCaseState[].id)."),
+    .describe("State ID (testCaseState[].id from 'Fetch Custom Lists')."),
   testCaseType: z
     .number()
     .optional()
-    .describe("Type ID (customListObjs.testCaseType[].id)."),
+    .describe("Type ID (testCaseType[].id from 'Fetch Custom Lists')."),
   estimatedTime: z
     .number()
     .optional()
@@ -921,7 +925,7 @@ export const UpdateTestCaseArgsSchema = z.object({
   testingType: z
     .number()
     .optional()
-    .describe("Testing type ID (customListObjs.testingType[].id)."),
+    .describe("Testing type ID (testingType[].id from 'Fetch Custom Lists')."),
   description: z.string().optional().describe("Test case description."),
   updateOnlyMetadata: z
     .boolean()
@@ -1067,14 +1071,12 @@ export const CreateRequirementArgsSchema = z.object({
   priority: z.coerce
     .number()
     .optional()
-    .describe(
-      "Priority ID: customListObjs.priority[].id from 'Fetch QMetry Project Info'.",
-    ),
+    .describe("Priority ID: priority[].id from 'Fetch Custom Lists'."),
   component: z
     .array(z.number())
     .optional()
     .describe(
-      "Component (Label) IDs: customListObjs.component[].id from 'Fetch QMetry Project Info'.",
+      "Component (Label) IDs: component[].id from 'Fetch Custom Lists'.",
     ),
   requirementOwner: z.coerce
     .number()
@@ -1086,7 +1088,7 @@ export const CreateRequirementArgsSchema = z.object({
     .number()
     .optional()
     .describe(
-      "State ID of the requirement, from the requirement state list in 'Fetch QMetry Project Info' customListObjs (match by name).",
+      "State ID of the requirement, from the requirementState list in 'Fetch Custom Lists' (match by name).",
     ),
   releaseCycleMapping: z
     .array(
@@ -1125,7 +1127,7 @@ export const CreateRequirementArgsSchema = z.object({
     .describe(
       "Requirement folder ID - SYSTEM AUTOMATICALLY RESOLVES THIS. " +
         "Leave empty unless you have a specific folder ID. " +
-        "System will fetch project info using the projectKey and extract rootFolders.RQ.id automatically. " +
+        "System will fetch project info using the projectKey and extract projectInfo.rootFolders.RQ.id automatically. " +
         "Manual folder ID only needed if you want to target a specific sub-folder.",
     ),
   scope: z
@@ -1411,7 +1413,7 @@ export const CreateTestSuiteArgsSchema = z.object({
     .describe(
       "Test Suite parent folder ID - SYSTEM AUTOMATICALLY RESOLVES THIS. " +
         "Leave empty unless you have a specific folder ID. " +
-        "System will fetch project info using the projectKey and extract rootFolders.TS.id automatically. " +
+        "System will fetch project info using the projectKey and extract projectInfo.rootFolders.TS.id automatically. " +
         "Manual folder ID only needed if you want to target a specific sub-folder.",
     ),
   name: z.string().describe("Test suite name"),
@@ -1432,7 +1434,7 @@ export const CreateTestSuiteArgsSchema = z.object({
     .number()
     .optional()
     .describe(
-      "State ID: customListObjs.testSuiteState[].id from 'Fetch QMetry Project Info' (match by name). " +
+      "State ID: testSuiteState[].id from 'Fetch Custom Lists' (match by name). " +
         "If omitted, the server sets the first non-archived state.",
     ),
   associateRelCyc: z
@@ -1485,7 +1487,7 @@ export const UpdateTestSuiteArgsSchema = z.object({
     .describe(
       "Folder ID where Test Suite resides - SYSTEM AUTOMATICALLY RESOLVES THIS. " +
         "Leave empty unless you have a specific folder ID. " +
-        "System will fetch project info using the projectKey and extract rootFolders.TS.id automatically. " +
+        "System will fetch project info using the projectKey and extract projectInfo.rootFolders.TS.id automatically. " +
         "Manual folder ID only needed if you want to override the automatic resolution.",
     ),
   entityKey: z
@@ -1502,7 +1504,7 @@ export const UpdateTestSuiteArgsSchema = z.object({
   testSuiteState: z
     .number()
     .optional()
-    .describe("State ID (customListObjs.testSuiteState[].id)."),
+    .describe("State ID (testSuiteState[].id from 'Fetch Custom Lists')."),
   udfFields: UdfFieldsSchema,
   UDF: z
     .record(z.string(), UdfWrapperFieldSchema)
@@ -1717,7 +1719,7 @@ export const CreateIssueArgsSchema = z.object({
     .optional()
     .describe(
       "Issue status ID. Optional by default — QMetry allows admins to make this mandatory at the project level. " +
-        "Get valid IDs from project info → customListObjs.issueState[index].id. " +
+        "Get valid IDs from 'Fetch Custom Lists' → issueState[index].id. " +
         "Common values: Open, Reopened, Resolved, Closed.",
     ),
   udfFields: UdfFieldsSchema,
@@ -1937,8 +1939,8 @@ export const BulkUpdateExecutionStatusArgsSchema = z.object({
     .number()
     .describe(
       "Id of the execution status to set (required). " +
-        "To get the runStatusID - Call API 'Admin/Project GET info Service' " +
-        "From the response, get value of following attribute -> allstatus[<index>].id " +
+        "To get the runStatusID - Call 'Fetch Execution Statuses' with the same projectKey " +
+        "and use the id of the status whose displayName matches (e.g. 'Failed'). " +
         "Common statuses: Pass, Fail, Not Run, Blocked, WIP, etc.",
     ),
   dropID: z

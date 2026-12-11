@@ -396,7 +396,7 @@ export type UdfLayout = Awaited<ReturnType<typeof fetchUdfLayout>>;
 export interface QMetryHandlerContext {
   /** The entity's "ADD" UDF layout, fetched by the date-normalization preflight. */
   udfLayout?: UdfLayout;
-  /** getinfo response already fetched by this call (integration gate), reused to avoid a second request. */
+  /** Project context + tracker flags already fetched by this call (integration gate), reused to avoid a second request. */
   projectInfo?: Record<string, unknown>;
 }
 
@@ -569,7 +569,7 @@ export async function fetchUdfLayout(
     diagnostics._systemFields_note =
       "QMetry API returned no system field definitions (qmSDF missing or empty). " +
       "Treat 'name' (Summary) and 'testCaseState' (Status) as always mandatory. " +
-      "Use customListObjs.testCaseState from project info for Status options.";
+      "Use the testCaseState list from 'Fetch Custom Lists' for Status options.";
   }
   if (Object.keys(defaultValues).length === 0) {
     diagnostics._defaultValues_note =

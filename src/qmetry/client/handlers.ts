@@ -20,6 +20,8 @@ import {
   createRelease,
   getApiQuotaStatus,
   getBuilds,
+  getCustomLists,
+  getExecutionStatuses,
   getPlatforms,
   getProjectInfo,
   getProjects,
@@ -93,6 +95,8 @@ type QMetryHandler = (
 export const QMETRY_HANDLER_MAP: Record<string, QMetryHandler> = {
   [QMetryToolsHandlers.FETCH_PROJECTS]: getProjects,
   [QMetryToolsHandlers.FETCH_PROJECT_INFO]: getProjectInfo,
+  [QMetryToolsHandlers.FETCH_EXECUTION_STATUSES]: getExecutionStatuses,
+  [QMetryToolsHandlers.FETCH_CUSTOM_LISTS]: getCustomLists,
   [QMetryToolsHandlers.FETCH_RELEASES_CYCLES]: getReleasesCycles,
   [QMetryToolsHandlers.FETCH_BUILDS]: getBuilds,
   [QMetryToolsHandlers.FETCH_PLATFORMS]: getPlatforms,

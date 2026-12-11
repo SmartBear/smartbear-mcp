@@ -1,3 +1,5 @@
+import { QMETRY_DATE_TIME_FORMATS } from "../config/constants";
+
 const MONTH_ABBR = [
   "Jan",
   "Feb",
@@ -68,7 +70,7 @@ export function parseDateFlexible(
 
 /**
  * Formats a parsed date into the project's configured date format string.
- * uniqueValue comes from projectInfo.dateTimeFormatNew[].unique_value.
+ * uniqueValue comes from QMETRY_DATE_TIME_FORMATS[].unique_value.
  */
 export function formatDateToProjectFormat(
   parsed: ParsedDate,
@@ -94,14 +96,62 @@ export function formatDateToProjectFormat(
 }
 
 /**
- * Resolves the project's date format unique_value from project info response.
+ * Returns the date format unique_value for the project context's
+ * `dateTimeFormatID` (the user's format, from applicationContext `userInfo`),
+ * or undefined when the ID is missing or not one of QMETRY_DATE_TIME_FORMATS.
+ */
+export function findDateFormat(projectInfo: any): string | undefined {
+  const formatId = Number(projectInfo?.dateTimeFormatID);
+  return QMETRY_DATE_TIME_FORMATS.find((f) => f.id === formatId)?.unique_value;
+}
+
+/**
+ * Resolves the date format unique_value for the project context's
+ * `dateTimeFormatID` (the user's format, from applicationContext `userInfo`)
+ * using the fixed QMETRY_DATE_TIME_FORMATS list.
  * Falls back to ISO (yyyy-MM-dd) if not determinable.
  */
 export function resolveProjectDateFormat(projectInfo: any): string {
-  const formatId = projectInfo?.dateTimeFormatID;
-  const formats: Array<{ id: number; unique_value: string }> =
-    projectInfo?.dateTimeFormatNew ?? [];
-  return formats.find((f) => f.id === formatId)?.unique_value ?? "yyyy-MM-dd";
+  return findDateFormat(projectInfo) ?? "yyyy-MM-dd";
+}
+
+/** Release and cycle date fields, which QMetry reads in the user's date format. */
+export const RELEASE_CYCLE_DATE_FIELDS = ["startDate", "targetDate"] as const;
+
+/** True when the parts name a real calendar day (rejects 2026-02-30, month 13). */
+function isRealDate(p: ParsedDate): boolean {
+  const d = new Date(Date.UTC(p.year, p.month - 1, p.day));
+  return (
+    d.getUTCFullYear() === p.year &&
+    d.getUTCMonth() === p.month - 1 &&
+    d.getUTCDate() === p.day
+  );
+}
+
+/**
+ * Converts the named date fields of `entity` to `targetFormat` in place.
+ * Accepts any format parseDateFlexible reads (ISO 'YYYY-MM-DD' is the one
+ * callers are told to send). Non-string and blank values are left as they
+ * are. Returns the names of fields whose value is not a real date; those are
+ * left unchanged so the caller can refuse the request.
+ */
+export function convertDateFields(
+  entity: Record<string, any>,
+  fields: readonly string[],
+  targetFormat: string,
+): string[] {
+  const invalid: string[] = [];
+  for (const field of fields) {
+    const value = entity[field];
+    if (typeof value !== "string" || value.trim() === "") continue;
+    const parsed = parseDateFlexible(value, targetFormat);
+    if (!parsed || !isRealDate(parsed)) {
+      invalid.push(field);
+      continue;
+    }
+    entity[field] = formatDateToProjectFormat(parsed, targetFormat);
+  }
+  return invalid;
 }
 
 /**

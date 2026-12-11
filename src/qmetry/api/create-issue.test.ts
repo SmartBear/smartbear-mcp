@@ -22,7 +22,7 @@ const mockOk = (data: any) => ({
 const required = { issueType: 11, issuePriority: 22, summary: "Login Issue" };
 
 // Project info for an internal (not Jira/Azure-integrated) Issue module, passed
-// as context so the integration gate needs no getinfo request in these tests.
+// as context so the integration gate needs no tracker request in these tests.
 const internal = { projectInfo: { isExtTrackerConfigured: false } };
 
 const layout = (overrides: Record<string, any> = {}) => ({
