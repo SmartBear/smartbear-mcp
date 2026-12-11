@@ -1,0 +1,95 @@
+name: Pact SFT Contract Tests (POC)
+
+# Publishes the Swagger Functional Testing environments contract
+# (smartbear-mcp -> aqa-mgmtapp) to the trial PactFlow broker. This is separate
+# from pact.yml, which publishes to SmartBear's own PactFlow and stays untouched.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/swagger/**'
+      - 'vitest.pact.config.ts'
+      - '.github/workflows/pact-sft.yml'
+  pull_request:
+    paths:
+      - 'src/swagger/**'
+      - 'vitest.pact.config.ts'
+      - '.github/workflows/pact-sft.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: '1'
+  CLICOLOR: '1'
+  STABLE_NODE_VERSION: '22'
+
+jobs:
+  pact-sft:
+    name: Publish SFT pact & can-i-deploy
+    runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
+
+    env:
+      PACT_BROKER_BASE_URL: https://pact-onboard.pactflow.io
+      # POC only: paste the token on the POC branch, revoke after the POC, never merge a real token.
+      PACT_BROKER_TOKEN: ${{ secrets.PACT_SFT_BROKER_TOKEN || '74KIu6Y7uoQfT2VQM7s1hw' }}
+      # 12-char short sha of the PR head commit (or of the pushed commit).
+      COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # Full history so the PR head commit (not the merge commit) can be resolved.
+          fetch-depth: 0
+
+      - name: Setup Node.js ${{ env.STABLE_NODE_VERSION }}
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.STABLE_NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run SFT pact consumer test
+        run: npx vitest run --config vitest.pact.config.ts src/swagger/functional-testing/environments.pact.test.ts
+
+      - name: Setup mise (pact CLI)
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: github:pact-foundation/pact-cli
+
+      - name: Install pact CLI tools
+        run: ./scripts/ci/pact-install-cli
+
+      - name: Compute consumer version
+        run: echo "CONSUMER_VERSION=$(git rev-parse --short=12 "$COMMIT_SHA")" >> "$GITHUB_ENV"
+
+      - name: Publish pact to PactFlow
+        run: |
+          pact-broker publish ./pacts-sft \
+            --consumer-app-version="$CONSUMER_VERSION" \
+            --branch="$BRANCH_NAME" \
+            --verbose
+
+      # Informational only: the aqa pact-ci workflow verifies new pacts as pending,
+      # and smartbear-mcp deployments are not recorded, so this does not block.
+      - name: Can I deploy? (smartbear-mcp -> production)
+        continue-on-error: true
+        run: |
+          {
+            echo '### can-i-deploy: smartbear-mcp to production'
+            echo '```'
+            pact-broker can-i-deploy \
+              --pacticipant smartbear-mcp \
+              --version "$CONSUMER_VERSION" \
+              --to-environment production \
+              --dry-run \
+              --retry-while-unknown 6 \
+              --retry-interval 10 2>&1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
