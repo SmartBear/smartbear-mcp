@@ -36,8 +36,8 @@ import {
   withRequestHeaders,
 } from "./request-context";
 import { SmartBearMcpServer } from "./server";
-import { attachSkills } from "./skills";
 import { isDraining, registerShutdownHandler } from "./shutdown";
+import { attachSkills } from "./skills";
 import { getEnvVarName } from "./transport-stdio";
 import { getTypeDescription, isOptionalType } from "./zod-utils";
 

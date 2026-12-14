@@ -11,8 +11,8 @@ import { USER_AGENT } from "./info";
 import { extractModernClientMeta, handleInitializeMessage } from "./initialize";
 import type { ProtocolEra } from "./request-context";
 import { SmartBearMcpServer } from "./server";
-import { attachSkills } from "./skills";
 import { registerShutdownHandler } from "./shutdown";
+import { attachSkills } from "./skills";
 import { getTypeDescription, isOptionalType } from "./zod-utils";
 
 /**
