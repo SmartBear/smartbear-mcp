@@ -30,6 +30,7 @@ const outputFile = `smartbear-mcp-${packageJson.version}.mcpb`;
 
 // Copy the build output
 fs.cpSync("dist", `${buildDir}/server`, { recursive: true });
+fs.cpSync("skills", `${buildDir}/skills`, { recursive: true });
 fs.cpSync("node_modules", `${buildDir}/node_modules`, { recursive: true });
 
 // Pack and strip the MCPB

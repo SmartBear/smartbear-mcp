@@ -3,5 +3,7 @@
 /src/common                      @SmartBear/bugsnag-dev
 /src/bugsnag                     @SmartBear/bugsnag-dev
 /src/pactflow                    @SmartBear/pactflow
+/skills                          @SmartBear/bugsnag-dev
+/skills/pactflow                 @SmartBear/pactflow
 /src/swagger                     @SmartBear/mcp-swagger-maintainers
 /src/swagger/functional-testing  @SmartBear/mcp-swagger-functional-testing-maintainers

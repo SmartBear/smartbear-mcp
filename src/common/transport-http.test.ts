@@ -126,6 +126,9 @@ function createTestClient(
   return client;
 }
 
+// Skills are covered in skills.test.ts; keep them off the mocked servers here
+vi.mock("./skills", () => ({ attachSkills: vi.fn() }));
+
 // Mock SmartBearMcpServer
 vi.mock("./server.js", () => ({
   SmartBearMcpServer: vi.fn().mockImplementation(() => ({

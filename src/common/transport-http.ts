@@ -36,6 +36,7 @@ import {
   withRequestHeaders,
 } from "./request-context";
 import { SmartBearMcpServer } from "./server";
+import { attachSkills } from "./skills";
 import { isDraining, registerShutdownHandler } from "./shutdown";
 import { getEnvVarName } from "./transport-stdio";
 import { getTypeDescription, isOptionalType } from "./zod-utils";
@@ -1271,6 +1272,7 @@ async function buildConfiguredServer(
 ): Promise<SmartBearMcpServer | null> {
   const enabledToolsets = getConfig("smartbear", "toolsets") || undefined;
   const server = new SmartBearMcpServer(enabledToolsets, era);
+  await attachSkills(server);
   // Products skipped because their configuration broke the outbound URL
   // policy (e.g. a blocked or non-allowlisted URL). They don't stop the other
   // products from working.

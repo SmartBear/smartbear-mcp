@@ -1,0 +1,20 @@
+{
+  "sources": {
+    "pactflow": {
+      "repo": "https://github.com/pactflow/pactflow-agent-skills.git",
+      "ref": "v1.4.0",
+      "commit": "a51492cfdfb5c3fbf38ebcef738ae0c06d9a2cda",
+      "skills": [
+        "pactflow"
+      ]
+    },
+    "contract-testing-flywheel": {
+      "repo": "https://github.com/pactflow/pactflow-agent-skills.git",
+      "ref": "v1.4.0",
+      "commit": "a51492cfdfb5c3fbf38ebcef738ae0c06d9a2cda",
+      "skills": [
+        "contract-testing-flywheel"
+      ]
+    }
+  }
+}

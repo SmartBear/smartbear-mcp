@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Common] The server now serves agent skills over the MCP skills extension (`skills/list`, `resources/read` at `skill://<team>/<skill>/SKILL.md`). Skills live in `skills/<team>/` and any team can add their own; nothing in the server is product-specific. The PactFlow and `contract-testing-flywheel` skills are bundled and synced weekly from the latest release of [pactflow-agent-skills](https://github.com/pactflow/pactflow-agent-skills) with `npm run skills:sync`. Set `MCP_SKILLS_DISABLED=true` to turn it off. [#PR](https://github.com/SmartBear/smartbear-mcp/pull/PR)
 - [Swagger] `swagger_run_test` accepts an optional `environmentName` to run the test with an environment profile. The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if the environment does not exist or was deleted. If it is deleted after the run was queued, the run fails at start. [#814](https://github.com/SmartBear/smartbear-mcp/pull/814)
 
 ## [0.47.0] - 2026-12-14
