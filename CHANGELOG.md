@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [Swagger] `swagger_run_test` accepts an optional `environmentName` to run the test with an environment profile. The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if the environment does not exist or was deleted. If it is deleted after the run was queued, the run fails at start. [#814](https://github.com/SmartBear/smartbear-mcp/pull/814)
-- [Swagger] `swagger_run_suite` accepts an optional `environmentName` to run the suite with an environment profile for this run only; the suite's saved environment is not changed. The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if the environment does not exist or was deleted. It can be combined with `tunnelAgentName`.
+- [Swagger] `swagger_run_test` accepts an optional `environmentName` to run the test with an environment profile. [#814](https://github.com/SmartBear/smartbear-mcp/pull/814)
+- [Swagger] `swagger_run_suite` accepts an optional `environmentName` to run the suite with an environment profile for this run only; the suite's saved environment is not changed. It can be combined with `tunnelAgentName`.
 
 ## [0.47.0] - 2026-12-14
 

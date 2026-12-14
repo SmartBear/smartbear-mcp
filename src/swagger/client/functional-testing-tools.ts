@@ -55,7 +55,7 @@ export const FUNCTIONAL_TESTING_TOOLS: SwaggerToolParams[] = [
       "Runs a specific API test in your Swagger Functional Testing workspace. " +
       "The execution is asynchronous — it returns an executionId, not the result directly. " +
       "Use `swagger_get_test_status` with that executionId to track progress and retrieve the final result. " +
-      "Optionally accepts `environmentName` to run the test with that environment profile (name matched ignoring case); an error is returned if the environment does not exist or was deleted. " +
+      "Optionally accepts `environmentName` to run the test with that environment profile. " +
       "Environment profiles are only available for Swagger Functional Testing (API Hub) accounts.",
     inputSchema: RunFunctionalTestingTestParamsSchema,
     handler: "runFunctionalTestingTest",
@@ -151,7 +151,7 @@ export const FUNCTIONAL_TESTING_TOOLS: SwaggerToolParams[] = [
       "The execution is asynchronous — it returns an executionId, not results directly. " +
       "Use `swagger_get_suite_status` with your slug and executionId to track progress and retrieve the final per-test results. " +
       "Optionally accepts a `tunnelAgentName` argument to override the suite's saved tunnel for this run. " +
-      "Optionally accepts `environmentName` to run the suite with that environment profile for this run only (name matched ignoring case); an error is returned if the environment does not exist or was deleted. " +
+      "Optionally accepts `environmentName` to run the suite with that environment profile for this run only. " +
       "Do not use this tool to run a single test — use `swagger_run_test` instead.",
     inputSchema: RunFunctionalTestingSuiteParamsSchema,
     handler: "runFunctionalTestingSuite",

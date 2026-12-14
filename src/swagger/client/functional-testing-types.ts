@@ -14,7 +14,7 @@ export const RunFunctionalTestingTestParamsSchema = z.object({
   environmentName: z
     .string()
     .describe(
-      "Optional name of the environment profile to use for this run (see `swagger_list_environments`). The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if no environment with this name exists.",
+      "Optional name of the environment profile to use for this run (see `swagger_list_environments`).",
     )
     .trim()
     .min(1)
@@ -154,7 +154,7 @@ export const RunFunctionalTestingSuiteParamsSchema = z.object({
   environmentName: z
     .string()
     .describe(
-      "Optional name of the environment profile to use for this run only (see `swagger_list_environments`). The name is matched ignoring case. The suite's saved environment is not changed. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if no environment with this name exists.",
+      "Optional name of the environment profile to use for this run only (see `swagger_list_environments`). The suite's saved environment is not changed.",
     )
     .trim()
     .min(1)
