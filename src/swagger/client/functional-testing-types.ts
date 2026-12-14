@@ -151,6 +151,14 @@ export const RunFunctionalTestingSuiteParamsSchema = z.object({
     .describe("Slug of the Functional Testing suite to run.")
     .trim()
     .min(1),
+  environmentName: z
+    .string()
+    .describe(
+      "Optional name of the environment profile to use for this run only (see `swagger_list_environments`). The name is matched ignoring case. The suite's saved environment is not changed. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if no environment with this name exists.",
+    )
+    .trim()
+    .min(1)
+    .optional(),
   tunnelAgentName: z
     .string()
     .describe(

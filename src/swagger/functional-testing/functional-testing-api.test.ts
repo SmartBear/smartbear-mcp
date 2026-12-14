@@ -1678,6 +1678,112 @@ describe("FunctionalTestingAPI", () => {
       );
     });
 
+    it("should look up the environment and send its id in the overrides", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce(JSON.stringify(executionMock));
+
+      await api.runSuite({ slug: "nightly", environmentName: "staging" });
+
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        "https://api.reflect.run/v1/environments",
+      );
+      const [url, init] = fetchMock.mock.calls[1];
+      expect(url).toBe("https://api.reflect.run/v1/suites/nightly/executions");
+      expect((init as RequestInit).body).toBe(
+        JSON.stringify({ overrides: { environmentProfile: 12 } }),
+      );
+    });
+
+    it("should send the environment and the tunnel agent in one overrides object", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce(JSON.stringify(executionMock));
+
+      await api.runSuite({
+        slug: "nightly",
+        environmentName: "Staging",
+        tunnelAgentName: "office",
+      });
+
+      const [, init] = fetchMock.mock.calls[1];
+      expect((init as RequestInit).body).toBe(
+        JSON.stringify({
+          overrides: { agent: { name: "office" }, environmentProfile: 12 },
+        }),
+      );
+    });
+
+    it("should make no environment lookup when environmentName is omitted", async () => {
+      fetchMock.mockResponseOnce(JSON.stringify(executionMock));
+
+      await api.runSuite({ slug: "nightly" });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("should throw and not run the suite when the environment does not exist", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+
+      await expect(
+        api.runSuite({ slug: "nightly", environmentName: "Prod2" }),
+      ).rejects.toThrow('Environment profile "Prod2" was not found');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("should explain a 409 ENVIRONMENT_DELETED as a deleted environment", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          message: "deleted",
+          errorId: "e1",
+          errors: [{ code: "ENVIRONMENT_DELETED", environmentId: 12 }],
+        }),
+        { status: 409 },
+      );
+
+      await expect(
+        api.runSuite({ slug: "nightly", environmentName: "Staging" }),
+      ).rejects.toThrow(
+        'Environment profile "Staging" was deleted before the run could be queued',
+      );
+    });
+
+    it("should explain a 409 ENVIRONMENT_DELETED of the saved environment when none was sent", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          message: "deleted",
+          errorId: "e2",
+          errors: [{ code: "ENVIRONMENT_DELETED", environmentId: 15 }],
+        }),
+        { status: 409 },
+      );
+
+      await expect(api.runSuite({ slug: "nightly" })).rejects.toThrow(
+        "environment profile saved on the suite was deleted",
+      );
+    });
+
+    it("should keep the generic error for another 409", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ environments: [{ id: 12, name: "Staging" }] }),
+      );
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ message: "Other", errorId: "e3" }),
+        { status: 409 },
+      );
+
+      await expect(
+        api.runSuite({ slug: "nightly", environmentName: "Staging" }),
+      ).rejects.toThrow("Failed to run suite: 409");
+    });
+
     it("should return parsed JSON response with suiteId renamed to slug", async () => {
       fetchMock.mockResponseOnce(JSON.stringify(executionMock));
 
