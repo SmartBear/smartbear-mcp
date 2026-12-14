@@ -65,6 +65,7 @@ export class ZephyrClient implements Client {
   capabilityPrefix = "zephyr";
   configPrefix = "Zephyr";
   config = ConfigurationSchema;
+  operatorUrlEnvVars = ["ZEPHYR_CUSTOM_BASE_URL"];
 
   async configure(
     _server: any,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { looseObject } from "./schema-utils";
 
 // Zod schemas for SwaggerHub User Management API validation
 
@@ -62,7 +63,7 @@ export const OrganizationsListOutputSchema = z.object({
   page: z.number().optional(),
   items: z
     .array(
-      z.looseObject({
+      looseObject({
         id: z.string().optional(),
         name: z.string().optional(),
         description: z.string().optional(),

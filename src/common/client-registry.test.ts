@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { clientRegistry } from "./client-registry";
+import { clientRegistry, isUrlConfigType } from "./client-registry";
+import {
+  assertSafeOutboundUrl,
+  clearTrustedOutboundOrigins,
+  installOutboundFetchGuard,
+  OutboundUrlError,
+  trustOutboundOrigin,
+} from "./outbound-url";
 import type { SmartBearMcpServer } from "./server";
 import type { Client } from "./types";
 
@@ -635,6 +642,460 @@ describe("ClientRegistry", () => {
       expect(added[0].endpoint).toBe("https://first.example.com");
       expect(added[1].endpoint).toBe("https://second.example.com");
       expect(original.endpoint).toBeUndefined();
+    });
+  });
+
+  describe("isUrlConfigType", () => {
+    it("detects z.url() and z.string().url() (zod v4 ZodString format)", () => {
+      expect(isUrlConfigType(z.url())).toBe(true);
+      expect(isUrlConfigType(z.url().optional())).toBe(true);
+      expect(isUrlConfigType(z.string().url().optional())).toBe(true);
+      expect(
+        isUrlConfigType(z.string().url().optional().default("https://x.com")),
+      ).toBe(true);
+      expect(isUrlConfigType(z.string())).toBe(false);
+      expect(isUrlConfigType(z.string().email())).toBe(false);
+    });
+  });
+
+  describe("allowlist applies to z.string().url() config", () => {
+    // Dot-free host: the allowlist entry is an exact match, not a regex.
+    const allowed = "http://allowed-host:8080";
+
+    it("rejects disallowed URL for z.string().url() fields", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = allowed;
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ endpoint: z.string().url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "http://169.254.169.254/"),
+      ).rejects.toThrow("is not allowed");
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+
+    it("accepts an allowlisted URL for z.string().url() fields", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = allowed;
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ endpoint: z.string().url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => allowed),
+      ).resolves.toBe(1);
+    });
+  });
+
+  describe("SSRF protection when the outbound fetch guard is installed", () => {
+    const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    it.each([
+      "http://169.254.169.254/latest/meta-data/iam/security-credentials/?",
+      "http://127.0.0.1:2375",
+      "http://localhost:2375",
+      "https://api.example.com/?",
+      "file:///etc/passwd",
+    ])("rejects unsafe base URL %s", async (value) => {
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ endpoint: z.string().url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => value),
+      ).rejects.toThrow();
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+
+    it("does not check non-URL config values", async () => {
+      mockClient = createMockClient(
+        "test-client",
+        z.object({ token: z.string() }),
+      );
+      clientRegistry.register(mockClient);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "http://127.0.0.1"),
+      ).resolves.toBe(1);
+    });
+  });
+
+  describe("on-premise: operator-configured endpoints", () => {
+    const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      clearTrustedOutboundOrigins();
+    });
+
+    it("trusts URL env vars and exact allowlist entries, not regex entries or non-URL options", () => {
+      clientRegistry.register(
+        createMockClient(
+          "Onprem",
+          z.object({ base_url: z.url(), token: z.string() }),
+        ),
+      );
+      const trusted = clientRegistry.trustOperatorConfiguredEndpoints({
+        ONPREM_BASE_URL: "http://10.1.2.3:8080",
+        ONPREM_TOKEN: "http://192.168.0.9",
+        MCP_ALLOWED_ENDPOINTS:
+          "https://broker.internal, /^https:\\/\\/.*\\.corp$/",
+      });
+      expect(trusted.sort()).toEqual([
+        "http://10.1.2.3:8080",
+        "https://broker.internal",
+      ]);
+    });
+
+    it("does not trust invalid operator base URLs and warns by variable name", () => {
+      clientRegistry.register({
+        ...createMockClient(
+          "Zephyr",
+          z.object({ base_url: z.url().optional() }),
+        ),
+        operatorUrlEnvVars: ["ZEPHYR_CUSTOM_BASE_URL"],
+      });
+      expect(
+        clientRegistry.trustOperatorConfiguredEndpoints({
+          ZEPHYR_CUSTOM_BASE_URL: "http://zephyr.internal/api?tenant=1",
+          ZEPHYR_BASE_URL: "http://user:secret@zephyr.internal/api",
+        }),
+      ).toEqual([]);
+      const warnings = consoleWarnSpy.mock.calls.map((c: unknown[]) =>
+        String(c[0]),
+      );
+      expect(warnings).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("ZEPHYR_CUSTOM_BASE_URL"),
+          expect.stringContaining("ZEPHYR_BASE_URL"),
+        ]),
+      );
+      expect(warnings.join("\n")).not.toContain("secret");
+    });
+
+    it("trusts extra base-URL env vars a client declares (e.g. ZEPHYR_CUSTOM_BASE_URL)", () => {
+      clientRegistry.register({
+        ...createMockClient(
+          "Zephyr",
+          z.object({ base_url: z.url().optional() }),
+        ),
+        operatorUrlEnvVars: ["ZEPHYR_CUSTOM_BASE_URL"],
+      });
+      expect(
+        clientRegistry.trustOperatorConfiguredEndpoints({
+          ZEPHYR_CUSTOM_BASE_URL: "http://zephyr.corp.local/v2",
+        }),
+      ).toEqual(["http://zephyr.corp.local"]);
+    });
+
+    it("configures a client whose env var base URL is on a private network", async () => {
+      mockClient = createMockClient("Onprem", z.object({ base_url: z.url() }));
+      clientRegistry.register(mockClient);
+      clientRegistry.trustOperatorConfiguredEndpoints({
+        ONPREM_BASE_URL: "http://10.1.2.3:8080",
+      });
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "http://10.1.2.3:8080"),
+      ).resolves.toBe(1);
+      expect(mockClient.configure).toHaveBeenCalled();
+    });
+
+    it("still rejects a caller-supplied private URL on a different host", async () => {
+      mockClient = createMockClient("Onprem", z.object({ base_url: z.url() }));
+      clientRegistry.register(mockClient);
+      clientRegistry.trustOperatorConfiguredEndpoints({
+        ONPREM_BASE_URL: "http://10.1.2.3:8080",
+      });
+
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          () => "http://169.254.169.254/latest/",
+        ),
+      ).rejects.toThrow();
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("caller-supplied URLs with the operator's credentials", () => {
+    const originalFetch = globalThis.fetch;
+    const saved = { ...process.env };
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+      process.env.SECURED_AUTH_TOKEN = "operator-secret";
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      clearTrustedOutboundOrigins();
+      process.env = { ...saved };
+    });
+
+    function register() {
+      mockClient = createMockClient(
+        "Secured",
+        z.object({ auth_token: z.string(), endpoint: z.url().optional() }),
+      );
+      clientRegistry.register(mockClient);
+    }
+
+    // Simulates HTTP-mode lookup: request value first, then the env var.
+    const lookup =
+      (request: Record<string, string>) => (_client: Client, key: string) =>
+        request[key] ?? process.env[`SECURED_${key.toUpperCase()}`] ?? null;
+
+    it("rejects a caller endpoint when the token comes from the environment", async () => {
+      register();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8" }),
+        ),
+      ).rejects.toThrow(/cannot be overridden by the request/);
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+
+    it("allows a caller endpoint when the caller brings their own token", async () => {
+      register();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8", auth_token: "caller-token" }),
+        ),
+      ).resolves.toBe(1);
+    });
+
+    it("allows the operator's own endpoint with the operator's token", async () => {
+      process.env.SECURED_ENDPOINT = "http://8.8.8.8";
+      register();
+      await expect(
+        clientRegistry.configure(mockServer, lookup({})),
+      ).resolves.toBe(1);
+    });
+
+    it("allows a caller endpoint that is an exact MCP_ALLOWED_ENDPOINTS entry", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "http://8.8.8.8";
+      register();
+      clientRegistry.trustOperatorConfiguredEndpoints();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8" }),
+        ),
+      ).resolves.toBe(1);
+    });
+
+    it("rejects a caller endpoint that only matches a regex allowlist entry", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "/^http:\\/\\/8\\.8\\.8\\.\\d+$/";
+      register();
+      clientRegistry.trustOperatorConfiguredEndpoints();
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          lookup({ endpoint: "http://8.8.8.8" }),
+        ),
+      ).rejects.toThrow(/cannot be overridden by the request/);
+      expect(mockClient.configure).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("operator URLs are scoped to their own product", () => {
+    const originalFetch = globalThis.fetch;
+    const saved = { ...process.env };
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      clearTrustedOutboundOrigins();
+      process.env = { ...saved };
+    });
+
+    it("rejects a caller URL that points at another product's private server", async () => {
+      process.env.COLLAB_BASE_URL = "http://10.0.0.5:8080";
+      process.env.BUG_AUTH_TOKEN = "operator-secret";
+      clientRegistry.register(
+        createMockClient("Collab", z.object({ base_url: z.url() })),
+      );
+      const bug = createMockClient(
+        "Bug",
+        z.object({ auth_token: z.string(), endpoint: z.url().optional() }),
+      );
+      clientRegistry.register(bug);
+      clientRegistry.trustOperatorConfiguredEndpoints();
+
+      const request: Record<string, string> = {
+        "Bug.endpoint": "http://10.0.0.5:8080",
+      };
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          (client, key) =>
+            request[`${client.configPrefix}.${key}`] ??
+            process.env[
+              `${client.configPrefix.toUpperCase()}_${key.toUpperCase()}`
+            ] ??
+            null,
+        ),
+      ).rejects.toThrow(/10\.0\.0\.5/);
+      expect(bug.configure).not.toHaveBeenCalled();
+    });
+
+    it("does not check the operator's own URL against MCP_ALLOWED_ENDPOINTS", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "https://caller-endpoint.example";
+      process.env.COLLAB_BASE_URL = "http://10.0.0.5:8080";
+      clientRegistry.register(
+        createMockClient("Collab", z.object({ base_url: z.url() })),
+      );
+      clientRegistry.trustOperatorConfiguredEndpoints();
+
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          () => process.env.COLLAB_BASE_URL ?? null,
+        ),
+      ).resolves.toBe(1);
+    });
+
+    it("still checks a caller URL against MCP_ALLOWED_ENDPOINTS", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "https://caller-endpoint.example";
+      process.env.COLLAB_BASE_URL = "http://10.0.0.5:8080";
+      clientRegistry.register(
+        createMockClient("Collab", z.object({ base_url: z.url() })),
+      );
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "https://other.example"),
+      ).rejects.toThrow("is not allowed");
+    });
+  });
+
+  describe("onRejected (per-product URL policy errors)", () => {
+    afterEach(() => {
+      delete process.env.MCP_ALLOWED_ENDPOINTS;
+    });
+
+    it("skips the rejected product, reports it, and configures the rest", async () => {
+      process.env.MCP_ALLOWED_ENDPOINTS = "https://allowed.example";
+      const bad = createMockClient(
+        "Bad",
+        z.object({ endpoint: z.url().optional() }),
+      );
+      const good = createMockClient("Good", z.object({ token: z.string() }));
+      clientRegistry.register(bad);
+      clientRegistry.register(good);
+      const onRejected = vi.fn();
+
+      await expect(
+        clientRegistry.configure(
+          mockServer,
+          (client) =>
+            client.name === "Bad" ? "https://evil.example" : "token",
+          false,
+          onRejected,
+        ),
+      ).resolves.toBe(1);
+
+      expect(bad.configure).not.toHaveBeenCalled();
+      expect(good.configure).toHaveBeenCalled();
+      expect(onRejected).toHaveBeenCalledTimes(1);
+      expect(onRejected.mock.calls[0][0].name).toBe("Bad");
+      expect(onRejected.mock.calls[0][1]).toBeInstanceOf(OutboundUrlError);
+    });
+
+    it("does not skip a product whose registration fails part-way", async () => {
+      const client = createMockClient("Half", z.object({ token: z.string() }));
+      clientRegistry.register(client);
+      vi.mocked(mockServer.addClient).mockRejectedValue(
+        new OutboundUrlError("Requests to 10.0.0.5 are not allowed"),
+      );
+      const onRejected = vi.fn();
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "token", false, onRejected),
+      ).rejects.toThrow(OutboundUrlError);
+      expect(onRejected).not.toHaveBeenCalled();
+    });
+
+    it("still throws errors that are not URL policy errors", async () => {
+      const broken = createMockClient(
+        "Broken",
+        z.object({ token: z.string() }),
+      );
+      vi.mocked(broken.configure).mockRejectedValue(new Error("boom"));
+      clientRegistry.register(broken);
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "token", false, vi.fn()),
+      ).rejects.toThrow("boom");
+    });
+  });
+
+  describe("registration runs inside the product's outbound scope", () => {
+    const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      installOutboundFetchGuard();
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      clearTrustedOutboundOrigins();
+    });
+
+    it("does not let registration reach another product's private origin", async () => {
+      trustOutboundOrigin("http://10.0.0.5:8080/", "Other");
+      clientRegistry.register(
+        createMockClient("Registering", z.object({ token: z.string() })),
+      );
+      // e.g. PactFlow's registerTools entitlement check
+      vi.mocked(mockServer.addClient).mockImplementation(async () => {
+        await assertSafeOutboundUrl("http://10.0.0.5:8080/");
+      });
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "token"),
+      ).rejects.toThrow(OutboundUrlError);
+    });
+
+    it("lets registration reach the product's own private origin", async () => {
+      trustOutboundOrigin("http://10.0.0.5:8080/", "Registering");
+      clientRegistry.register(
+        createMockClient("Registering", z.object({ token: z.string() })),
+      );
+      vi.mocked(mockServer.addClient).mockImplementation(async () => {
+        await assertSafeOutboundUrl("http://10.0.0.5:8080/");
+      });
+
+      await expect(
+        clientRegistry.configure(mockServer, () => "token"),
+      ).resolves.toBe(1);
     });
   });
 });

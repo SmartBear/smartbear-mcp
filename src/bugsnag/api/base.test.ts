@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ToolError } from "../../common/tools";
 import {
   BaseAPI,
   ensureFullUrl,
@@ -235,10 +236,60 @@ describe("base.ts", () => {
   });
 
   describe("ensureFullUrl", () => {
-    it("should return the same URL if it is already a full URL", () => {
-      const url = "http://example.com/path";
+    it("should return the same URL if it is already a full URL on the base origin", () => {
+      const url = "http://base.com/path";
       const basePath = "http://base.com";
       expect(ensureFullUrl(url, basePath)).toBe(url);
+    });
+
+    it("should keep a full URL on a different origin on the base origin", () => {
+      expect(ensureFullUrl("http://example.com/path", "http://base.com")).toBe(
+        "http://base.com/path",
+      );
+    });
+
+    it("should never send requests to cloud metadata URLs", () => {
+      expect(
+        ensureFullUrl(
+          "http://169.254.169.254/latest/meta-data/iam/security-credentials/?page=1",
+          "https://api.bugsnag.com",
+        ),
+      ).toBe(
+        "https://api.bugsnag.com/latest/meta-data/iam/security-credentials/?page=1",
+      );
+    });
+
+    it("should keep protocol-relative URLs to other hosts on the base origin", () => {
+      expect(
+        ensureFullUrl("//attacker.example/x?page=2", "https://api.bugsnag.com"),
+      ).toBe("https://api.bugsnag.com/x?page=2");
+    });
+
+    it("should keep userinfo tricks on the base origin", () => {
+      expect(
+        ensureFullUrl("@attacker.example/x?page=2", "https://api.bugsnag.com"),
+      ).toBe("https://api.bugsnag.com/x?page=2");
+    });
+
+    it("should follow Link URLs that advertise a different host (on-prem behind a proxy)", () => {
+      expect(
+        ensureFullUrl(
+          "https://bugsnag-api.corp/api/v1/projects/p1/errors?offset=30",
+          "http://10.0.0.5:49000/api/v1",
+        ),
+      ).toBe("http://10.0.0.5:49000/api/v1/projects/p1/errors?offset=30");
+    });
+
+    it("should reject malformed protocol-relative URLs with a ToolError", () => {
+      expect(() => ensureFullUrl("//[bad", "https://api.bugsnag.com")).toThrow(
+        ToolError,
+      );
+    });
+
+    it("should reject URLs that cannot be parsed", () => {
+      expect(() =>
+        ensureFullUrl("http://[bad/x", "https://api.bugsnag.com"),
+      ).toThrow(/Invalid URL/);
     });
 
     it("should prepend basePath if URL is a path", () => {
@@ -247,10 +298,10 @@ describe("base.ts", () => {
       expect(ensureFullUrl(url, basePath)).toBe("http://base.com/path");
     });
 
-    it("should handle HTTPS URLs", () => {
-      const url = "https://secure.example.com/path";
-      const basePath = "http://base.com";
-      expect(ensureFullUrl(url, basePath)).toBe(url);
+    it("should keep a full URL with a different scheme on the base origin", () => {
+      expect(ensureFullUrl("https://base.com/path", "http://base.com")).toBe(
+        "http://base.com/path",
+      );
     });
 
     it("should handle complex paths with query parameters", () => {
@@ -511,6 +562,37 @@ describe("base.ts", () => {
         expect(result.status).toBe(200);
         expect(result.totalCount).toBeNull();
         expect(result.nextUrl).toBeNull();
+      });
+
+      it("should keep following pages on the configured host when Link names another host", async () => {
+        const page1Headers = new Headers();
+        page1Headers.set(
+          "Link",
+          '<https://attacker.example/test?page=2>; rel="next"',
+        );
+        global.fetch = vi
+          .fn()
+          .mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            headers: page1Headers,
+            json: vi.fn().mockResolvedValue([{ id: "1" }]),
+            text: vi.fn(),
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: vi.fn().mockResolvedValue([{ id: "2" }]),
+            text: vi.fn(),
+          });
+
+        const result = await baseApi.requestArray("/test", {}, true);
+
+        expect(result.body).toEqual([{ id: "1" }, { id: "2" }]);
+        expect(vi.mocked(global.fetch).mock.calls[1][0]).toBe(
+          "http://localhost:3000/test?page=2",
+        );
       });
 
       it("should handle pagination with fetchAll=true", async () => {

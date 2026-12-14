@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { looseObject, nullableString } from "./schema-utils";
 
 // Zod schemas for Portal API validation
 export const PortalArgsSchema = z.object({
@@ -101,9 +102,7 @@ export const CreateTableOfContentsArgsSchema = z.object({
     .describe(
       "Order position of the table of contents item within its parent section or item",
     ),
-  parentId: z
-    .string()
-    .nullable()
+  parentId: nullableString()
     .optional()
     .describe(
       "Parent table of contents item ID - null for top-level items, or ID of parent item for nested structure",
@@ -127,16 +126,12 @@ export const CreateTableOfContentsArgsSchema = z.object({
         .describe(
           "URL for API reference content - required when type is 'apiUrl', must end with '/swagger.json' or '/swagger.yaml'. Not used for 'html'/'markdown'.",
         ),
-      apiSpec: z
-        .string()
-        .nullable()
+      apiSpec: nullableString()
         .optional()
         .describe(
           "API specification format for API URL content - only used when type is 'apiUrl'",
         ),
-      documentId: z
-        .string()
-        .nullable()
+      documentId: nullableString()
         .optional()
         .describe(
           "Document ID for HTML or Markdown content - only used when type is 'html' or 'markdown'",
@@ -150,13 +145,15 @@ export const CreateTableOfContentsArgsSchema = z.object({
         {
           if: { properties: { type: { const: "apiUrl" } } },
           // biome-ignore lint/suspicious/noThenProperty: JSON Schema if/then/else keyword, not a thenable
-          then: { required: ["url"], properties: { documentId: false } },
+          then: { required: ["url"], properties: { documentId: { not: {} } } },
           message: "URL is required when content type is 'apiUrl'",
         },
         {
           if: { properties: { type: { enum: ["html", "markdown"] } } },
           // biome-ignore lint/suspicious/noThenProperty: JSON Schema if/then/else keyword, not a thenable
-          then: { properties: { url: false, apiSpec: false } },
+          then: {
+            properties: { url: { not: {} }, apiSpec: { not: {} } },
+          },
           message:
             "url must not be set when content type is 'html' or 'markdown'",
         },
@@ -653,9 +650,7 @@ export const CreateDocumentationPageArgsSchema = z.object({
     .describe(
       "Order position of the documentation page within its parent section or item",
     ),
-  parentId: z
-    .string()
-    .nullable()
+  parentId: nullableString()
     .optional()
     .default(null)
     .describe(
@@ -692,7 +687,7 @@ const PageSchema = z.object({
   totalPages: z.number().optional(),
 });
 
-export const PortalOutputSchema = z.looseObject({
+export const PortalOutputSchema = looseObject({
   id: z.string().optional(),
   name: z.string().optional(),
   subdomain: z.string().optional(),
@@ -709,7 +704,7 @@ export const PortalsListOutputSchema = z.object({
   items: z.array(PortalOutputSchema).optional(),
 });
 
-export const ProductOutputSchema = z.looseObject({
+export const ProductOutputSchema = looseObject({
   id: z.string().optional(),
   name: z.string().optional(),
   slug: z.string().optional(),
@@ -725,7 +720,7 @@ export const ProductsListOutputSchema = z.object({
   items: z.array(ProductOutputSchema).optional(),
 });
 
-export const SectionOutputSchema = z.looseObject({
+export const SectionOutputSchema = looseObject({
   id: z.string().optional(),
   productId: z.string().optional(),
   title: z.string().optional(),
@@ -743,7 +738,7 @@ export const CreateTocOutputSchema = z.object({
   documentId: z.string().optional(),
 });
 
-export const DocumentOutputSchema = z.looseObject({
+export const DocumentOutputSchema = looseObject({
   id: z.string().optional(),
   type: z.enum(["html", "markdown"]).optional(),
   source: z.enum(["internal", "external"]).optional(),
@@ -752,11 +747,11 @@ export const DocumentOutputSchema = z.looseObject({
   updatedAt: z.string().optional(),
 });
 
-export const PublishOutputSchema = z.looseObject({
+export const PublishOutputSchema = looseObject({
   success: z.boolean().optional(),
   preview: z.boolean().optional(),
-  liveUrl: z.string().nullable().optional(),
-  previewUrl: z.string().nullable().optional(),
+  liveUrl: nullableString().optional(),
+  previewUrl: nullableString().optional(),
 });
 
 export const ResolvePortalOutputSchema = z.object({
@@ -776,7 +771,7 @@ export const ResolvePortalOutputSchema = z.object({
     .optional(),
 });
 
-export const CreateDocPageOutputSchema = z.looseObject({
+export const CreateDocPageOutputSchema = looseObject({
   productId: z.string().optional(),
   sectionId: z.string().optional(),
   sectionSlug: z.string().optional(),
@@ -793,12 +788,12 @@ export const DeleteTableOfContentsOutputSchema = z.object({
 
 export const TocListOutputSchema = z.object({
   items: z.array(
-    z.looseObject({
+    looseObject({
       id: z.string().optional(),
       slug: z.string().optional(),
       title: z.string().optional(),
       order: z.number().optional(),
-      parentId: z.string().nullable().optional(),
+      parentId: nullableString().optional(),
     }),
   ),
 });

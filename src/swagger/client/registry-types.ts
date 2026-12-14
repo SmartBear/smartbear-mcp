@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { looseObject, nullableString } from "./schema-utils";
 
 // Zod schemas for SwaggerHub Registry API validation
 export const ApiSearchParamsSchema = z.object({
@@ -78,9 +79,8 @@ export const CreateApiParamsSchema = z.object({
     .describe(
       "API definition content (OpenAPI/AsyncAPI specification in JSON or YAML format). Format is automatically detected. On create, private visibility, automock disabled, and no project assignment are always used. On update, the API's existing visibility is preserved. The version is taken from the version parameter if provided, otherwise from this definition's info.version field — include a non-empty info.version if you omit the version parameter, or the request fails.",
     ),
-  version: z
-    .string()
-    .nullish()
+  version: nullableString()
+    .optional()
     .describe(
       "API version to create or update (e.g. '1.0.0'). If omitted, the version is taken from the definition's info.version field, which must then be a non-empty value or the request fails with a 400 error.",
     ),
@@ -166,15 +166,14 @@ export const CreateApiFromPromptParamsSchema = z.object({
       "openapi30x",
       "openapi31x",
       "asyncapi2xx",
-      "asyncapi30x",
+      "asyncapi3xx",
     ])
     .default("openapi30x")
     .describe(
-      "Specification type for the generated API definition. Use: 'openapi20' for OpenAPI 2.0, 'openapi30x' for OpenAPI 3.0.x (default), 'openapi31x' for OpenAPI 3.1.x, 'asyncapi2xx' for AsyncAPI 2.x, 'asyncapi30x' for AsyncAPI 3.0.x",
+      "Specification type for the generated API definition. Use: 'openapi20' for OpenAPI 2.0, 'openapi30x' for OpenAPI 3.0.x (default), 'openapi31x' for OpenAPI 3.1.x, 'asyncapi2xx' for AsyncAPI 2.x, 'asyncapi3xx' for AsyncAPI 3.x",
     ),
-  version: z
-    .string()
-    .nullish()
+  version: nullableString()
+    .optional()
     .describe(
       "API version to save the AI-generated definition as (e.g. '1.0.0'). If omitted, the version is taken from the generated definition's info.version field.",
     ),
@@ -399,7 +398,7 @@ export interface StandardizeApiResponse {
 }
 
 // Output schemas for MCP tool responses — all fields optional to tolerate partial API responses
-export const CreateApiOutputSchema = z.looseObject({
+export const CreateApiOutputSchema = looseObject({
   owner: z.string().optional(),
   apiName: z.string().optional(),
   version: z.string().optional(),
@@ -407,7 +406,7 @@ export const CreateApiOutputSchema = z.looseObject({
   operation: z.enum(["create", "update"]).optional(),
 });
 
-export const CreateApiFromPromptOutputSchema = z.looseObject({
+export const CreateApiFromPromptOutputSchema = looseObject({
   owner: z.string().optional(),
   apiName: z.string().optional(),
   specType: z.string().optional(),
@@ -422,7 +421,7 @@ const StandardizationErrorSchema = z.object({
   severity: z.string().optional(),
 });
 
-export const ApidomValidationFindingSchema = z.looseObject({
+export const ApidomValidationFindingSchema = looseObject({
   line: z.number().describe("Line number where the issue was found (1-based)"),
   column: z
     .number()
@@ -433,7 +432,7 @@ export const ApidomValidationFindingSchema = z.looseObject({
     .describe("Severity of the finding"),
   message: z.string().describe("Human-readable validation message"),
   code: z
-    .union([z.number(), z.string()])
+    .union([z.number(), z.string().min(0)]) // min(0) stops Zod collapsing the union into a `type` array
     .optional()
     .describe("Rule or lint code (string or number)"),
   source: z
@@ -444,7 +443,7 @@ export const ApidomValidationFindingSchema = z.looseObject({
     ),
 });
 
-export const ApidomValidationOutputSchema = z.looseObject({
+export const ApidomValidationOutputSchema = looseObject({
   valid: z
     .boolean()
     .optional()
@@ -455,43 +454,40 @@ export const ApidomValidationOutputSchema = z.looseObject({
     .describe(
       "True if the spec was recognized as OpenAPI, AsyncAPI or an A2A Agent Card",
     ),
-  spec: z
-    .looseObject({
-      namespace: z.string().optional().describe("Detected spec namespace"),
-      version: z.string().optional().describe("Detected spec version"),
-      format: z.string().optional().describe("Detected format (JSON or YAML)"),
-      mediaType: z.string().optional().describe("Detected media type"),
-    })
+  spec: looseObject({
+    namespace: z.string().optional().describe("Detected spec namespace"),
+    version: z.string().optional().describe("Detected spec version"),
+    format: z.string().optional().describe("Detected format (JSON or YAML)"),
+    mediaType: z.string().optional().describe("Detected media type"),
+  })
     .optional()
     .describe("Detected specification info"),
   findings: z
     .array(ApidomValidationFindingSchema)
     .optional()
     .describe("List of validation findings"),
-  summary: z
-    .looseObject({
-      errors: z.number().optional(),
-      warnings: z.number().optional(),
-      total: z.number().optional(),
-      durationMs: z.number().optional(),
-    })
-    .optional(),
+  summary: looseObject({
+    errors: z.number().optional(),
+    warnings: z.number().optional(),
+    total: z.number().optional(),
+    durationMs: z.number().optional(),
+  }).optional(),
 });
 
-export const ScanOutputSchema = z.looseObject({
+export const ScanOutputSchema = looseObject({
   count: z.number().optional(),
   countsBySeverity: z.record(z.string(), z.number()).optional(),
   validation: z.array(StandardizationErrorSchema).optional(),
 });
 
-export const ScanFromRegistryOutputSchema = z.looseObject({
+export const ScanFromRegistryOutputSchema = looseObject({
   count: z.number().optional(),
   countsBySeverity: z.record(z.string(), z.number()).optional(),
   validation: z.array(StandardizationErrorSchema).optional(),
   url: z.string().optional(),
 });
 
-export const StandardizeOutputSchema = z.looseObject({
+export const StandardizeOutputSchema = looseObject({
   message: z.string().optional(),
   errorsFound: z.number().optional(),
   fixedDefinition: z.string().optional(),
@@ -505,7 +501,7 @@ export const ApiDefinitionOutputSchema = z.object({
 
 export const SearchApisOutputSchema = z.object({
   items: z.array(
-    z.looseObject({
+    looseObject({
       owner: z.string().optional(),
       name: z.string().optional(),
       version: z.string().optional(),
@@ -527,7 +523,7 @@ export const PatchApiFailedEditSchema = z.object({
     .describe("How many times search matched (0 for no_match)"),
 });
 
-export const PatchApiOutputSchema = z.looseObject({
+export const PatchApiOutputSchema = looseObject({
   failed: z
     .array(PatchApiFailedEditSchema)
     .optional()

@@ -26,6 +26,7 @@ import { clientRegistry } from "./client-registry";
 import { getHeaderName } from "./config-names";
 import { MCP_SERVER_VERSION } from "./info";
 import { extractModernClientMeta, handleInitializeMessage } from "./initialize";
+import { installOutboundFetchGuard } from "./outbound-url";
 import {
   type ModernClientMeta,
   type ProtocolEra,
@@ -383,6 +384,19 @@ export async function runHttpMode() {
   const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",") || [
     "http://localhost:3000",
   ];
+
+  // SSRF protection: in HTTP mode, client base URLs can be supplied by the
+  // caller (headers / query string), so block outbound requests to private,
+  // loopback, link-local (e.g. cloud metadata) and other internal addresses.
+  installOutboundFetchGuard();
+  // On-premise deployments: hosts the operator configured (env vars or exact
+  // MCP_ALLOWED_ENDPOINTS entries) may be on private networks.
+  const trustedOrigins = clientRegistry.trustOperatorConfiguredEndpoints();
+  if (trustedOrigins.length > 0) {
+    console.log(
+      `[MCP HTTP Server] Private-network access allowed for operator-configured origins: ${trustedOrigins.join(", ")}`,
+    );
+  }
 
   // Store transports by session ID
   const transports = new Map<string, SessionEntry>();
@@ -1257,6 +1271,10 @@ async function buildConfiguredServer(
 ): Promise<SmartBearMcpServer | null> {
   const enabledToolsets = getConfig("smartbear", "toolsets") || undefined;
   const server = new SmartBearMcpServer(enabledToolsets, era);
+  // Products skipped because their configuration broke the outbound URL
+  // policy (e.g. a blocked or non-allowlisted URL). They don't stop the other
+  // products from working.
+  const rejected: string[] = [];
   try {
     // Run configuration within request context so that client getAuthToken()
     // methods can access request headers via AsyncLocalStorage
@@ -1267,6 +1285,7 @@ async function buildConfiguredServer(
           return getConfig(client.configPrefix, key);
         },
         true, // ignoreMissingRequiredConfigs
+        (client, error) => rejected.push(`${client.name}: ${error.message}`),
       ),
     );
 
@@ -1274,23 +1293,35 @@ async function buildConfiguredServer(
       `Configured ${configuredCount} clients for new server instance`,
     );
 
+    // Check if any configured client actually has auth credentials for this request.
+    // Some clients (e.g., Bugsnag, Reflect) configure successfully with optional auth
+    // and resolve tokens per-request. If none of them have auth, trigger OAuth flow.
+    const hasAuth =
+      configuredCount > 0 &&
+      withRequestHeaders(headers, () =>
+        server.getClients().some((client) => {
+          // Client doesn't support dynamic auth — auth was provided at config time
+          if (!client.getAuthToken) return true;
+          // Client supports dynamic auth — check if a token is available
+          return client.getAuthToken() !== null;
+        }),
+      );
+
+    // The session can't be used because of a URL policy problem, not missing
+    // credentials: answer 400 with the reasons, without an OAuth challenge.
+    if (rejected.length > 0 && !hasAuth) {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end(
+        `Configuration rejected:\n${rejected.map((reason) => ` - ${reason}`).join("\n")}`,
+      );
+      return null;
+    }
+
     if (configuredCount === 0) {
       throw new Error(
         "No clients successfully configured. Missing authentication headers.",
       );
     }
-
-    // Check if any configured client actually has auth credentials for this request.
-    // Some clients (e.g., Bugsnag, Reflect) configure successfully with optional auth
-    // and resolve tokens per-request. If none of them have auth, trigger OAuth flow.
-    const hasAuth = withRequestHeaders(headers, () =>
-      server.getClients().some((client) => {
-        // Client doesn't support dynamic auth — auth was provided at config time
-        if (!client.getAuthToken) return true;
-        // Client supports dynamic auth — check if a token is available
-        return client.getAuthToken() !== null;
-      }),
-    );
 
     if (!hasAuth) {
       throw new Error(

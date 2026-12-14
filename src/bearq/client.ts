@@ -29,7 +29,7 @@ import { StopWorkflowRun } from "./tool/workflows/stop-workflow-run";
 const ConfigurationSchema = z.object({
   api_token: z.string().describe("BearQ workspace API token (Bearer)."),
   api_base_url: z
-    .string()
+    .url()
     .optional()
     .describe(
       "Override the BearQ public API base URL. Defaults to https://api.bearq.smartbear.com",
