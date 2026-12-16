@@ -94,6 +94,12 @@ const updatePlugin = (newVersion) => {
     mcpJson.replace(/@smartbear\/mcp@[^"]+/, `@smartbear/mcp@${newVersion}`),
   );
   console.log(`Updated Claude plugin version`);
+  const serverJsonPath = path.join(ROOT_DIR, "server.json");
+  const serverJson = JSON.parse(fs.readFileSync(serverJsonPath, "utf-8"));
+  serverJson.version = newVersion;
+  serverJson.packages[0].version = newVersion;
+  fs.writeFileSync(serverJsonPath, JSON.stringify(serverJson, null, 2) + "\n");
+  console.log("Updated server.json");
 };
 
 const main = async () => {
@@ -155,7 +161,7 @@ const main = async () => {
   // 5. Commit Changes
   console.log("Committing changes...");
   runCommand(
-    "git add package.json package-lock.json CHANGELOG.md plugin/.claude-plugin/plugin.json plugin/.mcp.json",
+    "git add package.json package-lock.json CHANGELOG.md plugin/.claude-plugin/plugin.json plugin/.mcp.json server.json",
   );
   runCommand(`git commit -m "release: v${newVersion}"`);
 
