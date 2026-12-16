@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.48.0] - 2026-12-16
+
 - [Zephyr] Added priority on environment variables for setting the ZEPHYR base url.
 
 ### Added
