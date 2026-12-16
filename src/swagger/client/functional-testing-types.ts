@@ -584,7 +584,9 @@ export const CreateFunctionalTestingTestStepSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      'Name of the API that this step\'s baseUrl belongs to, e.g. "Petstore". ',
+      "Name of the API that this step's baseUrl belongs to: the API Hub API name (the identifier in its " +
+        'URL, e.g. "petstore-api"), NOT the OpenAPI `info.title`. Two APIs can share a title, so the ' +
+        "name is what keeps their generated base URL parameters distinct.",
     ),
   httpMethod: z
     .enum(HTTP_METHODS)
