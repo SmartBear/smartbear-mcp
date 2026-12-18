@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- [Swagger] `swagger_create_test` creates a separate base URL parameter for each API, so two APIs with the same title or names that sanitize the same no longer share one parameter. Parameter names follow the UI (`baseURL` + API Hub name).
+- [Swagger] `swagger_create_test` creates a separate base URL parameter for each API, so two APIs with the same title or names that sanitize the same no longer share one parameter. Parameter names follow the UI (`baseURL` + API Hub name). Steps accept an optional `apiOwner` so same-named APIs of different owners are kept apart.
 
 ### Added
 

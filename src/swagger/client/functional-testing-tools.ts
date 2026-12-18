@@ -38,7 +38,7 @@ export const FUNCTIONAL_TESTING_TOOLS: SwaggerToolParams[] = [
       "and assertions: expected HTTP status code ranges, and expected response body assertions (exact match or field-level rules matched by path). " +
       "Top-level `parameters` are path parameters, not request body parameters. " +
       "Every step MUST set `baseUrl` to that endpoint's server URL,so it is extracted into a shared parameter. " +
-      "Whenever `baseUrl` is set, also set `apiName` to the API Hub name of the API it belongs to (the `apiName` field from swagger_search_apis_and_domains, not the `name`/OpenAPI `info.title`). " +
+      "Whenever `baseUrl` is set, also set `apiName` to the API Hub name of the API it belongs to (the `apiName` field from swagger_search_apis_and_domains, not the `name`/OpenAPI `info.title`), and `apiOwner` to its `owner`. " +
       "If a `{pathParam}` placeholder appears in more than one step's URL, you MUST define a matching entry in `parameters` so its value is shared across all steps. " +
       "Returns the ID and the URL to definition of the newly created test; the ID can be used with `swagger_run_test` to run it " +
       "or grouped with other test IDs into a Suite via `swagger_create_suite`.",

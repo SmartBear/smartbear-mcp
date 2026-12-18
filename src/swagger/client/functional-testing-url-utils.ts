@@ -82,7 +82,7 @@ export function generateUniqueParamName(
 
 export type TemplatedFunctionalTestingTestStep = Omit<
   CreateFunctionalTestingTestStep,
-  "baseUrl" | "apiName"
+  "baseUrl" | "apiName" | "apiOwner"
 >;
 
 interface BaseUrlTemplatingResult {
@@ -91,8 +91,9 @@ interface BaseUrlTemplatingResult {
 }
 
 /**
- * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter, one per API and
- * base URL (falling back to one per base URL named `baseURL<Host>` when `apiName` is not set), templates it into the step's `url`, and converts any
+ * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter, one per API (owner and
+ * name) and base URL (falling back to one per base URL named `baseURL<Host>` when `apiName` is not set),
+ * templates it into the step's `url`, and converts any
  * remaining `{pathParam}` placeholders into `${var(pathParam)}` definition-level parameters.
  */
 export function applyBaseUrlTemplating(
@@ -132,7 +133,7 @@ export function applyBaseUrlTemplating(
   };
 
   const resultSteps = steps?.map((step) => {
-    const { baseUrl, apiName, url, ...rest } = step;
+    const { baseUrl, apiName, apiOwner, url, ...rest } = step;
 
     let prefix = "";
     let remainder = url;
@@ -144,10 +145,11 @@ export function applyBaseUrlTemplating(
           `Step url "${url}" must start with its baseUrl "${baseUrl}"`,
         );
       }
-      // One parameter per API (like the UI), so APIs that share a server URL,
-      // e.g. ones created from the same template, still get separate parameters.
+      // One parameter per API (owner and name, like the UI), so APIs that share
+      // a server URL, e.g. ones created from the same template, still get
+      // separate parameters. JSON keeps the key unambiguous whatever the values.
       const key = apiName
-        ? `api:${apiName}:${split.normalizedBase}`
+        ? `api:${JSON.stringify([apiOwner ?? "", apiName, split.normalizedBase])}`
         : `baseUrl:${split.normalizedBase}`;
       const paramName = getOrCreateParamName(
         key,

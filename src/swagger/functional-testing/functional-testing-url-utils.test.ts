@@ -263,6 +263,39 @@ describe("applyBaseUrlTemplating", () => {
     ]);
   });
 
+  it("creates a separate parameter for same-named APIs of different owners", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgA",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgB",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetstore)}/pet",
+      "${var(baseURLPetstore2)}/pet",
+    ]);
+    expect(result.steps?.[0]).not.toHaveProperty("apiOwner");
+    expect(result.parameters).toEqual([
+      { name: "baseURLPetstore", value: baseUrl },
+      { name: "baseURLPetstore2", value: baseUrl },
+    ]);
+  });
+
   it("reuses one parameter for steps of the same API", () => {
     const baseUrl = "https://petstore.swagger.io/v2";
     const result = applyBaseUrlTemplating(

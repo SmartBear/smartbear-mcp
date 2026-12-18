@@ -590,6 +590,16 @@ export const CreateFunctionalTestingTestStepSchema = z.object({
         "`info.title`): two APIs can share a title, so the API Hub name is what keeps their generated base " +
         "URL parameters distinct.",
     ),
+  apiOwner: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Owner (organization or user) of the API that this step's baseUrl belongs to: the `owner` field " +
+        "of swagger_search_apis_and_domains results. Set it together with apiName: API Hub names are " +
+        "unique only per owner, so it keeps same-named APIs of different owners in separate parameters.",
+    ),
   httpMethod: z
     .enum(HTTP_METHODS)
     .describe("HTTP method for the API call (defaults to GET server-side)")
