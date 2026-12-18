@@ -225,6 +225,41 @@ function redirectTrustFrom(origin: string): TrustMode {
   return allowlistOrigins.has(origin) ? "allowlist" : "none";
 }
 
+/**
+ * Whether `value` matches an entry of the operator's MCP_ALLOWED_ENDPOINTS
+ * list: an exact URL, or a regex pattern wrapped in slashes (e.g.
+ * `/^https:\/\/.*\.example\.com$/`). Returns false when the list is not set.
+ */
+export function matchesAllowedEndpoints(
+  value: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  for (const entry of env.MCP_ALLOWED_ENDPOINTS?.split(",") ?? []) {
+    const trimmed = entry.trim();
+    if (!trimmed) {
+      continue;
+    }
+    if (
+      trimmed.length > 1 &&
+      trimmed.startsWith("/") &&
+      trimmed.endsWith("/")
+    ) {
+      try {
+        if (new RegExp(trimmed.slice(1, -1)).test(value)) {
+          return true;
+        }
+      } catch (error) {
+        console.warn(
+          `Invalid regex pattern in MCP_ALLOWED_ENDPOINTS: ${trimmed}, error: ${error}`,
+        );
+      }
+    } else if (value === trimmed) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Remove all trusted origins (for tests). */
 export function clearTrustedOutboundOrigins(): void {
   allowlistOrigins.clear();
