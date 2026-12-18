@@ -91,17 +91,19 @@ interface BaseUrlTemplatingResult {
 }
 
 /**
- * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter (falling back to
- * `baseURL<Host>` when `apiName` is not set), templates it into the step's `url`, and converts any
+ * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter, one per API and
+ * base URL (falling back to one per base URL named `baseURL<Host>` when `apiName` is not set), templates it into the step's `url`, and converts any
  * remaining `{pathParam}` placeholders into `${var(pathParam)}` definition-level parameters.
  */
 export function applyBaseUrlTemplating(
   steps: CreateFunctionalTestingTestStep[] | undefined,
   callerParameters: CreateFunctionalTestingTestParameter[] | undefined,
 ): BaseUrlTemplatingResult {
-  const usedNames = new Set<string>(
-    (callerParameters ?? []).map((p) => p.name),
-  );
+  const callerNames = (callerParameters ?? []).map((p) => p.name);
+  const usedNames = new Set<string>(callerNames);
+  // Caller-supplied parameters not yet bound to a base URL / path param. Each
+  // can be bound once; generated names are never reused for another key.
+  const unboundCallerNames = new Set<string>(callerNames);
   const paramNamesByKey = new Map<string, string>();
   const generatedParams: CreateFunctionalTestingTestParameter[] = [];
 
@@ -114,9 +116,10 @@ export function applyBaseUrlTemplating(
     if (paramName) {
       return paramName;
     }
-    if (usedNames.has(desiredName)) {
+    if (unboundCallerNames.has(desiredName)) {
       // A caller-supplied parameter already carries this exact name (and its
       // value) — bind the step to it instead of minting an empty duplicate.
+      unboundCallerNames.delete(desiredName);
       paramName = desiredName;
       paramNamesByKey.set(key, paramName);
       return paramName;
@@ -141,8 +144,13 @@ export function applyBaseUrlTemplating(
           `Step url "${url}" must start with its baseUrl "${baseUrl}"`,
         );
       }
+      // One parameter per API (like the UI), so APIs that share a server URL,
+      // e.g. ones created from the same template, still get separate parameters.
+      const key = apiName
+        ? `api:${apiName}:${split.normalizedBase}`
+        : `baseUrl:${split.normalizedBase}`;
       const paramName = getOrCreateParamName(
-        `baseUrl:${split.normalizedBase}`,
+        key,
         baseUrlParamName(baseUrl, apiName),
         split.normalizedBase,
       );

@@ -250,7 +250,7 @@ export const TOOLS: SwaggerToolParams[] = [
     title: "Search APIs and Domains",
     toolset: "Registry API",
     summary:
-      "Search for APIs and Domains in SwaggerHub Registry using the comprehensive /specs endpoint and retrieve metadata including owner, name, description, summary, version, and specification.",
+      "Search for APIs and Domains in SwaggerHub Registry using the comprehensive /specs endpoint and retrieve metadata including owner, apiName (the API Hub name), name (the display title), description, summary, version, and specification.",
     inputSchema: ApiSearchParamsSchema,
     outputSchema: SearchApisOutputSchema,
     formatResponse: (result: unknown[]) => ({ items: result }),

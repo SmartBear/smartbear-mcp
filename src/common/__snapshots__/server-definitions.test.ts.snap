@@ -13658,7 +13658,7 @@ None",
       "readOnlyHint": true,
       "title": "Swagger: Search APIs and Domains",
     },
-    "description": "Search for APIs and Domains in SwaggerHub Registry using the comprehensive /specs endpoint and retrieve metadata including owner, name, description, summary, version, and specification.
+    "description": "Search for APIs and Domains in SwaggerHub Registry using the comprehensive /specs endpoint and retrieve metadata including owner, apiName (the API Hub name), name (the display title), description, summary, version, and specification.
 
 **Toolset:** Registry API
 
