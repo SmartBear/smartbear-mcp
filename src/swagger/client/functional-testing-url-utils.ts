@@ -91,6 +91,38 @@ interface BaseUrlTemplatingResult {
 }
 
 /**
+ * Steps of one API may set `apiOwner` inconsistently. When all steps that set
+ * it for the same `apiName` and base URL agree, the steps without it take that
+ * owner, so the API still gets one parameter. With conflicting owners nothing
+ * is filled in.
+ */
+function fillMissingApiOwners(
+  steps: CreateFunctionalTestingTestStep[] | undefined,
+): CreateFunctionalTestingTestStep[] | undefined {
+  const apiKeyFor = (step: CreateFunctionalTestingTestStep): string | null => {
+    if (!step.baseUrl || !step.apiName) return null;
+    const split = splitUrlByBaseUrl(step.url, step.baseUrl);
+    return split ? JSON.stringify([step.apiName, split.normalizedBase]) : null;
+  };
+
+  const ownersByApi = new Map<string, Set<string>>();
+  for (const step of steps ?? []) {
+    const apiKey = apiKeyFor(step);
+    if (!apiKey || !step.apiOwner) continue;
+    const owners = ownersByApi.get(apiKey) ?? new Set<string>();
+    owners.add(step.apiOwner);
+    ownersByApi.set(apiKey, owners);
+  }
+
+  return steps?.map((step) => {
+    if (step.apiOwner) return step;
+    const apiKey = apiKeyFor(step);
+    const owners = apiKey ? ownersByApi.get(apiKey) : undefined;
+    return owners?.size === 1 ? { ...step, apiOwner: [...owners][0] } : step;
+  });
+}
+
+/**
  * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter, one per API (owner and
  * name) and base URL (falling back to one per base URL named `baseURL<Host>` when `apiName` is not set),
  * templates it into the step's `url`, and converts any
@@ -132,25 +164,8 @@ export function applyBaseUrlTemplating(
     return paramName;
   };
 
-  // Steps of one API may set apiOwner inconsistently. When all steps that set
-  // it for an API name and base URL agree, the others take that owner, so the
-  // API still gets one parameter. With conflicting owners nothing is filled in.
-  const ownersByApi = new Map<string, Set<string>>();
-  const apiKeyFor = (apiName: string, normalizedBase: string) =>
-    JSON.stringify([apiName, normalizedBase]);
-  for (const step of steps ?? []) {
-    if (!step.baseUrl || !step.apiName || !step.apiOwner) continue;
-    const split = splitUrlByBaseUrl(step.url, step.baseUrl);
-    if (split === null) continue;
-    const apiKey = apiKeyFor(step.apiName, split.normalizedBase);
-    const owners = ownersByApi.get(apiKey) ?? new Set<string>();
-    owners.add(step.apiOwner);
-    ownersByApi.set(apiKey, owners);
-  }
-
-  const resultSteps = steps?.map((step) => {
-    const { baseUrl, apiName, apiOwner: stepOwner, url, ...rest } = step;
-    let apiOwner = stepOwner;
+  const resultSteps = fillMissingApiOwners(steps)?.map((step) => {
+    const { baseUrl, apiName, apiOwner, url, ...rest } = step;
 
     let prefix = "";
     let remainder = url;
@@ -165,14 +180,6 @@ export function applyBaseUrlTemplating(
       // One parameter per API (owner and name, like the UI), so APIs that share
       // a server URL, e.g. ones created from the same template, still get
       // separate parameters. JSON keeps the key unambiguous whatever the values.
-      if (apiName && !apiOwner) {
-        const owners = ownersByApi.get(
-          apiKeyFor(apiName, split.normalizedBase),
-        );
-        if (owners?.size === 1) {
-          [apiOwner] = owners;
-        }
-      }
       const key = apiName
         ? `api:${JSON.stringify([apiOwner ?? "", apiName, split.normalizedBase])}`
         : `baseUrl:${split.normalizedBase}`;
