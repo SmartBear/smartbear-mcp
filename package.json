@@ -29,6 +29,7 @@
   "files": [
     "dist",
     "assets",
+    "skills",
     "**/README.md"
   ],
   "config": {
@@ -52,14 +53,15 @@
     "test:drift": "node scripts/drift-verify.mjs",
     "drift:generate": "node scripts/drift-generate-definition.mjs && biome format --write src/pactflow/drift",
     "coverage:check": "vitest --coverage --reporter=verbose",
-    "bump": "node scripts/bump.js"
+    "bump": "node scripts/bump.js",
+    "skills:sync": "node scripts/sync-skills.mjs"
   },
   "dependencies": {
     "@amplitude/analytics-node": "^1.5.71",
     "@bugsnag/js": "^8.8.1",
-    "@modelcontextprotocol/node": "^2.0.0-beta.5",
-    "@modelcontextprotocol/server": "^2.0.0-beta.5",
-    "@modelcontextprotocol/server-legacy": "^2.0.0-beta.5",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@modelcontextprotocol/server-legacy": "^2.5.0",
     "js-yaml": "^4.2.0",
     "node-cache": "^5.1.2",
     "swagger-client": "^3.37.1",

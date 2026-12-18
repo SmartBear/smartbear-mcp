@@ -1,0 +1,22 @@
+{
+  "$comment": "Registry of skill sources. Each entry is synced into skills/<dest>/ by `npm run skills:sync`. Add your own entry to publish your team's skills through the MCP server; nothing here is specific to any product.",
+  "sources": [
+    {
+      "dest": "pactflow",
+      "repo": "https://github.com/pactflow/pactflow-agent-skills.git",
+      "release": "latest",
+      "path": "plugins/swagger-contract-testing/skills",
+      "include": ["pactflow"],
+      "exclude": ["evals"],
+      "dropFrontmatter": ["compatibility"]
+    },
+    {
+      "dest": "contract-testing-flywheel",
+      "repo": "https://github.com/pactflow/pactflow-agent-skills.git",
+      "release": "latest",
+      "path": "plugins/contract-testing-flywheel/skills",
+      "include": ["contract-testing-flywheel"],
+      "exclude": ["evals"]
+    }
+  ]
+}

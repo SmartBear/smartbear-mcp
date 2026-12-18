@@ -29,6 +29,7 @@ RUN apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder /app/dist /app/dist
+COPY skills/ /app/skills/
 COPY --from=prod-deps /app/package.json /app/package.json
 COPY --from=prod-deps /app/package-lock.json /app/package-lock.json
 COPY --from=prod-deps /app/node_modules /app/node_modules

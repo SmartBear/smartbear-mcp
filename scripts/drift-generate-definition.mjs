@@ -254,6 +254,7 @@ const child = spawn("node", ["dist/index.js"], {
     ...process.env,
     PACT_BROKER_BASE_URL: `http://127.0.0.1:${port}`,
     PACT_BROKER_TOKEN: "drift",
+    MCP_SKILLS_DISABLED: "true",
   },
   stdio: ["pipe", "pipe", "inherit"],
 });

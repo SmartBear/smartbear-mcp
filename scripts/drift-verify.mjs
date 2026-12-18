@@ -72,6 +72,8 @@ const { server, port } = await startMock();
 const serverUrl = `stdio:///env?${[
   `PACT_BROKER_BASE_URL=http://127.0.0.1:${port}`,
   "PACT_BROKER_TOKEN=drift",
+  // The definition covers the PactFlow tools and prompt only; skills are not part of it.
+  "MCP_SKILLS_DISABLED=true",
   "node",
   `${root}dist/index.js`,
 ]
