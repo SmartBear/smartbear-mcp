@@ -285,6 +285,8 @@ export interface ApisJsonResponse {
 // Processed API metadata for easier consumption
 export interface ApiMetadata {
   owner: string;
+  /** API Hub name (the identifier in the API's URL), as opposed to `name` which is its title */
+  apiName: string;
   name: string;
   description: string;
   summary: string;
@@ -503,7 +505,18 @@ export const SearchApisOutputSchema = z.object({
   items: z.array(
     looseObject({
       owner: z.string().optional(),
-      name: z.string().optional(),
+      apiName: z
+        .string()
+        .optional()
+        .describe(
+          "API Hub name: the identifier in the API's URL. Use this wherever an API name is required (e.g. swagger_get_api_definition, or a swagger_create_test step's apiName).",
+        ),
+      name: z
+        .string()
+        .optional()
+        .describe(
+          "Display title of the API (its OpenAPI info.title). Not unique and not the API name.",
+        ),
       version: z.string().optional(),
       description: z.string().optional(),
       specification: z.string().optional(),

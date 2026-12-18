@@ -202,6 +202,194 @@ describe("applyBaseUrlTemplating", () => {
     ]);
   });
 
+  it("creates a separate parameter for each API sharing the same baseUrl", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "PetStoreCopy",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetStore)}/pet",
+      "${var(baseURLPetStoreCopy)}/pet",
+    ]);
+    expect(result.parameters).toEqual([
+      { name: "baseURLPetStore", value: baseUrl },
+      { name: "baseURLPetStoreCopy", value: baseUrl },
+    ]);
+  });
+
+  it("suffixes the parameter of a different API whose name sanitizes the same", () => {
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl:
+            "https://virtserver.swaggerhub.com/KindCloud97/Simple-API/1.0.0",
+          url: "https://virtserver.swaggerhub.com/KindCloud97/Simple-API/1.0.0/api/v1/users",
+          httpMethod: "GET",
+          apiName: "Simple-API",
+        },
+        {
+          baseUrl:
+            "https://virtserver.swaggerhub.com/Abed_Al_Lateef/SimpleAPI/1.0.0",
+          url: "https://virtserver.swaggerhub.com/Abed_Al_Lateef/SimpleAPI/1.0.0/users",
+          httpMethod: "GET",
+          apiName: "SimpleAPI",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLSimpleAPI)}/api/v1/users",
+      "${var(baseURLSimpleAPI2)}/users",
+    ]);
+    expect(result.parameters.map((p) => p.name)).toEqual([
+      "baseURLSimpleAPI",
+      "baseURLSimpleAPI2",
+    ]);
+  });
+
+  it("creates a separate parameter for same-named APIs of different owners", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgA",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgB",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetstore)}/pet",
+      "${var(baseURLPetstore2)}/pet",
+    ]);
+    expect(result.steps?.[0]).not.toHaveProperty("apiOwner");
+    expect(result.parameters).toEqual([
+      { name: "baseURLPetstore", value: baseUrl },
+      { name: "baseURLPetstore2", value: baseUrl },
+    ]);
+  });
+
+  it("fills a missing apiOwner from other steps of the same API", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/store`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+          apiOwner: "acme",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetStore)}/pet",
+      "${var(baseURLPetStore)}/store",
+    ]);
+    expect(result.parameters).toEqual([
+      { name: "baseURLPetStore", value: baseUrl },
+    ]);
+  });
+
+  it("does not guess the owner when steps of the same API name disagree", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgA",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgB",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/store`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetstore)}/pet",
+      "${var(baseURLPetstore2)}/pet",
+      "${var(baseURLPetstore3)}/store",
+    ]);
+  });
+
+  it("reuses one parameter for steps of the same API", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/store`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetStore)}/pet",
+      "${var(baseURLPetStore)}/store",
+    ]);
+    expect(result.parameters).toEqual([
+      { name: "baseURLPetStore", value: baseUrl },
+    ]);
+  });
+
   it("converts {pathParam} placeholders to ${var(name)} when the step has no baseUrl", () => {
     const result = applyBaseUrlTemplating(
       [

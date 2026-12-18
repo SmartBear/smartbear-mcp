@@ -591,6 +591,37 @@ describe("SwaggerAPI", () => {
     });
   });
 
+  describe("searchApis", () => {
+    it("returns the API Hub name separately from the display title", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          apis: [
+            {
+              name: "Swagger Petstore",
+              description: "",
+              properties: [
+                {
+                  type: "Swagger",
+                  url: "https://api.swaggerhub.com/apis/acme/PetStoreCopy/1.0.0",
+                },
+                { type: "X-Version", value: "1.0.0" },
+              ],
+            },
+          ],
+        }),
+      );
+
+      const result = await api.searchApis({ query: "petstore" });
+
+      expect(result[0]).toMatchObject({
+        owner: "acme",
+        apiName: "PetStoreCopy",
+        name: "Swagger Petstore",
+        version: "1.0.0",
+      });
+    });
+  });
+
   describe("validateApi", () => {
     const mockValidationResult = {
       valid: false,
