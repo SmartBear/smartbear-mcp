@@ -2,6 +2,11 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { CacheService } from "../common/cache";
 import { getUserAgent } from "../common/info";
+import {
+  isTrustedOrigin,
+  matchesAllowedEndpoints,
+  OutboundUrlError,
+} from "../common/outbound-url";
 import { getRequestContext, getRequestHeader } from "../common/request-context";
 import type { SmartBearMcpServer } from "../common/server";
 import { ToolError } from "../common/tools";
@@ -49,6 +54,12 @@ const HUB_PREFIX = "00000";
 const DEFAULT_DOMAIN = "bugsnag.com";
 const HUB_DOMAIN = "bugsnag.smartbear.com";
 const BUGSNAG_CACHE_TTL_SECONDS = 60;
+
+// True if hostname is the domain itself or one of its subdomains. A plain
+// endsWith() would also accept look-alikes such as "evilbugsnag.com".
+function isOnDomain(hostname: string, domain: string): boolean {
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
 
 const cacheKeys = {
   ORG: "bugsnag_org",
@@ -188,6 +199,7 @@ export class BugsnagClient implements Client {
     _server: SmartBearMcpServer,
     config: z.infer<typeof ConfigurationSchema>,
   ): Promise<void> {
+    this.assertEndpointAllowed(config.endpoint);
     this._endpoint = config.endpoint;
     this._appEndpoint = this.getEndpoint(
       "app",
@@ -206,6 +218,44 @@ export class BugsnagClient implements Client {
 
     // Initialize APIs even if auth_token is missing, to allow request-level auth
     await this.initializeApis(config);
+  }
+
+  // SSRF / credential-leak protection (DASH-10306). In HTTP mode the endpoint
+  // can come from the caller (Bugsnag-Endpoint header or bugsnagEndpoint query
+  // parameter), and every API request sends the caller's auth token to it and
+  // reads the response back. A caller-supplied endpoint is therefore accepted
+  // only when it is on a BugSnag domain (normalized to the fixed API host by
+  // getEndpoint) or was approved by the operator: the server's own
+  // BUGSNAG_ENDPOINT, or an MCP_ALLOWED_ENDPOINTS entry. This is a positive
+  // allow-list that applies even when MCP_ALLOWED_ENDPOINTS is not set.
+  private assertEndpointAllowed(endpoint: string | undefined): void {
+    if (!endpoint || !getRequestContext()) {
+      return; // default endpoint, or stdio mode (operator configuration)
+    }
+    if (endpoint === process.env.BUGSNAG_ENDPOINT) {
+      return;
+    }
+    let hostname: string;
+    try {
+      hostname = new URL(endpoint).hostname.toLowerCase();
+    } catch {
+      throw new OutboundUrlError("Bugsnag endpoint is not a valid URL");
+    }
+    if (
+      isOnDomain(hostname, HUB_DOMAIN) ||
+      isOnDomain(hostname, DEFAULT_DOMAIN)
+    ) {
+      return;
+    }
+    if (
+      isTrustedOrigin(endpoint, this.name) ||
+      matchesAllowedEndpoints(endpoint)
+    ) {
+      return;
+    }
+    throw new OutboundUrlError(
+      `Bugsnag endpoint ${hostname} is not allowed. Only ${DEFAULT_DOMAIN} and ${HUB_DOMAIN} endpoints can be supplied by the request; ask the server operator to add other endpoints to MCP_ALLOWED_ENDPOINTS.`,
+    );
   }
 
   // A session identifier is not a credential, so a token a caller presented while
@@ -338,13 +388,13 @@ export class BugsnagClient implements Client {
       }
     } else {
       // check if the endpoint matches either the HUB_DOMAIN or DEFAULT_DOMAIN
-      const url = new URL(endpoint);
+      const hostname = new URL(endpoint).hostname.toLowerCase();
       if (
-        url.hostname.endsWith(HUB_DOMAIN) ||
-        url.hostname.endsWith(DEFAULT_DOMAIN)
+        isOnDomain(hostname, HUB_DOMAIN) ||
+        isOnDomain(hostname, DEFAULT_DOMAIN)
       ) {
         // For known domains (Hub or Bugsnag), always use HTTPS and standard format
-        if (url.hostname.endsWith(HUB_DOMAIN)) {
+        if (isOnDomain(hostname, HUB_DOMAIN)) {
           subDomainEndpoint = `https://${subdomain}.${HUB_DOMAIN}`;
         } else {
           subDomainEndpoint = `https://${subdomain}.${DEFAULT_DOMAIN}`;
