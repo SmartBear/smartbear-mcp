@@ -10,3 +10,4 @@ build/
 pacts/
 .superpowers/
 drift-results/
+pacts-sft/
