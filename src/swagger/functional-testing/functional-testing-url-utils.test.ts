@@ -296,6 +296,71 @@ describe("applyBaseUrlTemplating", () => {
     ]);
   });
 
+  it("fills a missing apiOwner from other steps of the same API", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/store`,
+          httpMethod: "GET",
+          apiName: "PetStore",
+          apiOwner: "acme",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetStore)}/pet",
+      "${var(baseURLPetStore)}/store",
+    ]);
+    expect(result.parameters).toEqual([
+      { name: "baseURLPetStore", value: baseUrl },
+    ]);
+  });
+
+  it("does not guess the owner when steps of the same API name disagree", () => {
+    const baseUrl = "https://petstore.swagger.io/v2";
+    const result = applyBaseUrlTemplating(
+      [
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgA",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/pet`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+          apiOwner: "orgB",
+        },
+        {
+          baseUrl,
+          url: `${baseUrl}/store`,
+          httpMethod: "GET",
+          apiName: "Petstore",
+        },
+      ],
+      undefined,
+    );
+
+    expect(result.steps?.map((s) => s.url)).toEqual([
+      "${var(baseURLPetstore)}/pet",
+      "${var(baseURLPetstore2)}/pet",
+      "${var(baseURLPetstore3)}/store",
+    ]);
+  });
+
   it("reuses one parameter for steps of the same API", () => {
     const baseUrl = "https://petstore.swagger.io/v2";
     const result = applyBaseUrlTemplating(
