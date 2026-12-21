@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [Swagger] `swagger_search_apis_and_domains` results include `apiName`, the API Hub name of each API (`name` is its display title).
+- [Swagger] Pact contract test for `swagger_list_environments` (`GET /v1/environments`) against the Swagger Functional Testing API (provider `aqa-mgmtapp`). [#826](https://github.com/SmartBear/smartbear-mcp/pull/826)
 
 ## [0.48.0] - 2026-12-16
 
