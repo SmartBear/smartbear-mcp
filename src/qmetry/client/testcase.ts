@@ -320,7 +320,6 @@ export async function fetchTestCaseStepsWithUdf(
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
     body,
-    extraHeaders: { action: "fetch-steps", screenname: "EXECUTION RUN" },
   });
 }
 
@@ -425,10 +424,6 @@ export async function fetchTestCaseExecutions(
       project: resolvedProject,
       baseUrl: resolvedBaseUrl,
       body: { entityType: "TCR" },
-      extraHeaders: {
-        action: "fetch-steps",
-        screenname: "EXECUTION RUN",
-      },
     });
     fieldDefs = meta.qmUDF?.TCR ?? {};
   } catch {

@@ -299,7 +299,6 @@ export async function bulkUpdateTestRunUdfs(
 
 /**
  * Fetches the child values of a CASCADINGLIST UDF field for a given parent item ID.
- * Required headers: action: fetch-cascade-children, screenname: EXECUTION RUN.
  * Response is an object keyed by the parent item name, containing an array of child items.
  * Normalizes the response into a flat { parentName, children } shape for easy LLM consumption.
  */
@@ -340,10 +339,6 @@ export async function fetchCascadeChildValues(
     body: {
       id: payload.id,
       isArchReq: payload.isArchReq ?? false,
-    },
-    extraHeaders: {
-      action: "fetch-cascade-children",
-      screenname: "EXECUTION RUN",
     },
   });
 
@@ -428,17 +423,6 @@ export async function fetchUdfLayout(
 
   const pageName = payload.pageName ?? "ADD";
 
-  // screenname per entity type, confirmed from browser network calls
-  const ENTITY_SCREEN: Record<string, string> = {
-    TC: "TESTCASE",
-    IS: "ISSUE",
-    // TS: no screenname header sent by browser
-  };
-  const extraHeaders: Record<string, string> = { action: "udf-view" };
-  if (ENTITY_SCREEN[payload.entityType]) {
-    extraHeaders.screenname = ENTITY_SCREEN[payload.entityType];
-  }
-
   const raw = await qmetryRequest<{
     qmUDF?: Record<string, Record<string, any>>;
     qmTCSUDF?: { TCS?: Record<string, any> };
@@ -459,7 +443,6 @@ export async function fetchUdfLayout(
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
     body: { entityType: payload.entityType, pageName },
-    extraHeaders,
   });
 
   // UDF fields — allowBlank=false means the field is mandatory
@@ -598,8 +581,6 @@ export async function fetchUdfLayout(
  * and lookup list options (for LOOKUPLIST, MULTILOOKUPLIST, CASCADINGLIST fields).
  * The `projectUserFieldID` in the response is the `fieldID` required by
  * the 'Bulk Update Test Run UDFs' tool.
- * Extra headers `action: fetch-steps` and `screenname: EXECUTION RUN` are
- * required by this endpoint.
  */
 export async function fetchTestRunUdfMetadata(
   token: string,
@@ -623,10 +604,6 @@ export async function fetchTestRunUdfMetadata(
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
     body: { entityType: "TCR" },
-    extraHeaders: {
-      action: "fetch-steps",
-      screenname: "EXECUTION RUN",
-    },
   });
 
   // Normalize qmUDF.TCR into a flat array for easy LLM consumption
@@ -732,10 +709,6 @@ export async function fetchTestRunUdfValues(
       project: resolvedProject,
       baseUrl: resolvedBaseUrl,
       body: { entityType: "TCR" },
-      extraHeaders: {
-        action: "fetch-steps",
-        screenname: "EXECUTION RUN",
-      },
     });
     fieldDefs = meta.qmUDF?.TCR ?? {};
     lookupOptions = meta.qmUDFList ?? {};

@@ -863,6 +863,5 @@ export async function fetchTestSuiteDetails(
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
     body: { scope: payload.scope ?? "project", id: payload.id },
-    extraHeaders: { action: "detail-tab", screenname: "TESTSUITE" },
   });
 }

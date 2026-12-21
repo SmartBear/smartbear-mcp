@@ -351,10 +351,6 @@ export async function fetchIssueExecutions(
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
     body,
-    extraHeaders: {
-      action: "link-tc-list-view",
-      screenname: "ISSUE",
-    },
   });
 
   if (result.hasTcRunUdf === false) {
@@ -381,10 +377,6 @@ export async function fetchIssueExecutions(
       project: resolvedProject,
       baseUrl: resolvedBaseUrl,
       body: { entityType: "TCR" },
-      extraHeaders: {
-        action: "fetch-steps",
-        screenname: "EXECUTION RUN",
-      },
     });
     fieldDefs = meta.qmUDF?.TCR ?? {};
     lookupOptions = meta.qmUDFList ?? {};
@@ -618,10 +610,8 @@ export async function fetchIssueDetails(
   }
   const url = QMETRY_PATHS.ISSUES.GET_ISSUE_DETAIL + payload.defectId;
   const extraHeaders: Record<string, string> = {
-    action: "detail",
-    screenname: "ISSUE",
+    "Content-Type": "application/json",
   };
-  extraHeaders["Content-Type"] = "application/json";
   return qmetryRequest<unknown>({
     method: "GET",
     path: url,

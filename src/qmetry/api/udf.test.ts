@@ -213,7 +213,7 @@ describe("UDF API clients", () => {
       qmUDFList: {},
     };
 
-    it("should POST to metadata endpoint with entityType=TCR and special headers", async () => {
+    it("should POST to metadata endpoint with entityType=TCR ", async () => {
       global.fetch = vi.fn().mockResolvedValue(mockOk(mockMetaResponse));
 
       await fetchTestRunUdfMetadata(token, baseUrl, projectKey);
@@ -223,8 +223,8 @@ describe("UDF API clients", () => {
       expect(url).toContain("/rest/admin/udf/metadata");
       expect(opts.method).toBe("POST");
       expect(JSON.parse(opts.body)).toMatchObject({ entityType: "TCR" });
-      expect(opts.headers.action).toBe("fetch-steps");
-      expect(opts.headers.screenname).toBe("EXECUTION RUN");
+      expect(opts.headers.action).toBeUndefined();
+      expect(opts.headers.screenname).toBeUndefined();
       expect(opts.headers.scope).toBeUndefined();
     });
 
