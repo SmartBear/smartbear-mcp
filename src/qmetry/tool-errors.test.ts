@@ -288,7 +288,7 @@ describe("QMetry tool errors through the common tool wrapper", () => {
     expect(result.isError).toBe(true);
     const text = result.content[0].text;
     expect(text).toContain(
-      "Could not reach QMetry at https://qmetry.example/rest/admin/v1/applicationContext",
+      "Could not reach QMetry at https://qmetry.example/rest/api/1/client/data",
     );
     expect(text).toContain("ENOTFOUND");
     expect(text).toContain(

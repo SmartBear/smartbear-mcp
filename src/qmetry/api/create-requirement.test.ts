@@ -34,15 +34,15 @@ const layout = (overrides: Record<string, any> = {}) => ({
 
 /**
  * Answers the gate's applicationContext (isRQConfigured) and
- * externalTrackerInfo (tracker flags) GETs from `flags`; every other request
+ * externaltracker (tracker flags) GETs from `flags`; every other request
  * gets `{ id: 2073 }`.
  */
 const routeFetch = (flags: typeof notSynced) => {
   global.fetch = vi.fn().mockImplementation(async (url: string) => {
-    if (url.endsWith("/rest/admin/v1/applicationContext")) {
+    if (url.endsWith("/rest/api/1/client/data")) {
       return mockOk({ projectInfo: { isRQConfigured: flags.isRQConfigured } });
     }
-    if (url.endsWith("/rest/admin/project/externalTrackerInfo")) {
+    if (url.endsWith("/rest/api/1/project/externaltracker")) {
       return mockOk({
         isExtTrackerConfigured: flags.isExtTrackerConfigured,
         extTrackerType: flags.extTrackerType,

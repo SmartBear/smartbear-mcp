@@ -2557,7 +2557,7 @@ describe("QmetryClient tools", () => {
       (project.getProjectContext as any).mockRejectedValue(
         new QMetryApiError({
           kind: "client",
-          url: "https://qmetry.example/rest/admin/v1/applicationContext",
+          url: "https://qmetry.example/rest/api/1/client/data",
           status: 403,
           code: "CO.ACCESS_DENIED",
         }),

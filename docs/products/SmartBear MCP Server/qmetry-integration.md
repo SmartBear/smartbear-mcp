@@ -17,7 +17,7 @@ Every project-scoped response reports the project it ran against (`{"project": {
 ### `get_qmetry_project`
 
 -   Purpose: Fetch a QMetry project's configuration for the given `projectKey`. Without `projectKey`, returns the project currently selected in QMetry (`currentProjectId`, `currentProjectName`); use that only when the user asks for it.
--   Returns: The project's application context, built from two QMetry calls (`/rest/admin/v1/applicationContext` and `/rest/admin/project/externalTrackerInfo`): the `userInfo`, `clientConfigInfo`, `projectInfo`, `modules` and `tcRunTimer` sections (root folders, `isRQConfigured`, `currentProjectId`, `currentProjectName` and `projectKey` are under `projectInfo`), the external tracker flags `isExtTrackerConfigured` and `extTrackerType`, the user's `dateTimeFormatID`, and the `dateTimeFormatNew` list of supported date formats.
+-   Returns: The project's application context, built from two QMetry calls (`/rest/api/1/client/data` and `/rest/api/1/project/externaltracker`): the `userInfo`, `clientConfigInfo`, `projectInfo`, `modules` and `tcRunTimer` sections (root folders, `isRQConfigured`, `currentProjectId`, `currentProjectName` and `projectKey` are under `projectInfo`), the external tracker flags `isExtTrackerConfigured` and `extTrackerType`, the user's `dateTimeFormatID`, and the `dateTimeFormatNew` list of supported date formats.
 -   Use case: Find out which project will be used, or retrieve a project's configuration. It does not change the selected project. Execution statuses and custom list values are no longer part of this response; use `Fetch Execution Statuses` and `Fetch Custom Lists`.
 
 ### `fetch_execution_statuses`
@@ -29,9 +29,9 @@ Every project-scoped response reports the project it ran against (`{"project": {
 
 ### `fetch_custom_lists`
 
--   Purpose: Fetch every custom list of a project with its values (`/rest/admin/project/list/allListWithValues`).
+-   Purpose: Fetch every custom list of a project with its values (`/rest/api/1/project/listfieldvalues`).
 -   Parameters: Project key (`projectKey`, required).
--   Returns: The full response, one entry per list (for example `testCaseState`, `testCasePriority`, `component`, `issueType`, `issuePriority`), each value as `{ id, name, uniqueLabel, isArchived }`.
+-   Returns: The full response, one entry per list (for example `priority`, `testCaseState`, `component`, `issueType`, `issuePriority`, and the project's user-defined lists), each value as `{ id, name, uniqueLabel, isArchived }`, plus the project's users under `user` as `{ id, name, igConfigurationID, isActive }`.
 -   Use case: Resolve a named value (priority, status, type, component, ...) to the ID a create or update tool needs.
 
 ### `list_qmetry_project_list`

@@ -172,7 +172,7 @@ function omitProjectFields(
 }
 
 /**
- * Retrieves the application context (`/rest/admin/v1/applicationContext`):
+ * Retrieves the application context (`/rest/api/1/client/data`):
  * `userInfo`, `clientConfigInfo`, `projectInfo`, `modules` and `tcRunTimer`.
  *
  * With project `"default"` QMetry answers for the project currently selected
@@ -225,7 +225,7 @@ export interface ExternalTrackerInfo {
 
 /**
  * Retrieves the project's external tracker flags
- * (`/rest/admin/project/externalTrackerInfo`). Only `isExtTrackerConfigured`
+ * (`/rest/api/1/project/externaltracker`). Only `isExtTrackerConfigured`
  * and `extTrackerType` are kept; the ATG field lists and authentication info
  * are dropped.
  */
@@ -381,10 +381,10 @@ export async function getExecutionStatuses(
 
 /**
  * Fetches every custom list of the project with its values
- * (`/rest/admin/project/list/allListWithValues`): system lists such as
- * priority, testCaseState, issueType and user, and UDF lists. Each value is
- * `{ id, name, uniqueLabel, isArchived }` (some lists add `description` or
- * `igConfigurationID`).
+ * (`/rest/api/1/project/listfieldvalues`): system lists such as priority,
+ * testCaseState and issueType, user-defined lists, and the project's user
+ * roster under `user`. Each value is `{ id, name, uniqueLabel, isArchived }`
+ * (some lists add `description`, `igConfigurationID` or `trackerListId`).
  */
 export async function getCustomLists(
   token: string,

@@ -79,7 +79,7 @@ describe("requirement API clients", () => {
 
   // createRequirement/updateRequirement both read the integration flags first
   // (isRQConfigured from applicationContext, the tracker flags from
-  // externalTrackerInfo, in parallel), then send the actual create/update
+  // externaltracker, in parallel), then send the actual create/update
   // request. Tests that don't care about the gate use a "not externally
   // integrated" project.
   const notExternallyIntegratedProjectInfo = {
@@ -98,12 +98,12 @@ describe("requirement API clients", () => {
     response?: any,
   ) => {
     global.fetch = vi.fn().mockImplementation(async (url: string) => {
-      if (url.endsWith("/rest/admin/v1/applicationContext")) {
+      if (url.endsWith("/rest/api/1/client/data")) {
         return mockOk({
           projectInfo: { isRQConfigured: flags.isRQConfigured },
         });
       }
-      if (url.endsWith("/rest/admin/project/externalTrackerInfo")) {
+      if (url.endsWith("/rest/api/1/project/externaltracker")) {
         return mockOk({
           isExtTrackerConfigured: flags.isExtTrackerConfigured,
           extTrackerType: flags.extTrackerType,

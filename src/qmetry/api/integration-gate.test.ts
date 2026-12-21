@@ -102,17 +102,17 @@ describe("assertModuleNotIntegrated", () => {
       "updated",
     );
     expect(requestUrls()).toEqual([
-      `${baseUrl}/rest/admin/project/externalTrackerInfo`,
+      `${baseUrl}/rest/api/1/project/externaltracker`,
     ]);
   });
 
-  /** Answers applicationContext with `projectInfo` and externalTrackerInfo with `tracker`. */
+  /** Answers applicationContext with `projectInfo` and externaltracker with `tracker`. */
   const routeGateFetch = (
     projectInfo: Record<string, unknown>,
     tracker: Record<string, unknown> | Error,
   ) =>
     vi.fn().mockImplementation(async (url: string) => {
-      if (url.endsWith("/rest/admin/v1/applicationContext")) {
+      if (url.endsWith("/rest/api/1/client/data")) {
         return mockOk({ projectInfo });
       }
       if (tracker instanceof Error) {
@@ -139,8 +139,8 @@ describe("assertModuleNotIntegrated", () => {
       ),
     ).rejects.toThrow(INTEGRATION_BLOCKED_CODE);
     expect(requestUrls().sort()).toEqual([
-      `${baseUrl}/rest/admin/project/externalTrackerInfo`,
-      `${baseUrl}/rest/admin/v1/applicationContext`,
+      `${baseUrl}/rest/api/1/client/data`,
+      `${baseUrl}/rest/api/1/project/externaltracker`,
     ]);
   });
 
@@ -192,7 +192,7 @@ describe("issue create/update integration gate", () => {
     ).rejects.toThrow(
       `[updateIssue] Blocked: The Issue module of this project is integrated with ${tracker}.`,
     );
-    // Only the externalTrackerInfo request — no PUT.
+    // Only the externaltracker request — no PUT.
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -213,7 +213,7 @@ describe("issue create/update integration gate", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("updates an internal issue: externalTrackerInfo then PUT", async () => {
+  it("updates an internal issue: externaltracker then PUT", async () => {
     global.fetch = vi
       .fn()
       .mockResolvedValueOnce(mockOk(notIntegrated))
@@ -248,7 +248,7 @@ describe("issue create/update integration gate", () => {
     expect((global.fetch as any).mock.calls[0][1].method).toBe("PUT");
   });
 
-  it("fails closed when externalTrackerInfo fails", async () => {
+  it("fails closed when externaltracker fails", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 500,

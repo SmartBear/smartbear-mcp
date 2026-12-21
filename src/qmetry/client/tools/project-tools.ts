@@ -214,7 +214,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "Resolve issueType, issuePriority, issueState or resolution names to IDs for issues",
       "Resolve component (label) names to IDs",
       "Find user IDs (user list) for owner/assignee fields",
-      "Get the values of a UDF list (e.g. TC_Type_list)",
+      "Get the values of a user-defined list (its key is the list's name in that project)",
     ],
     examples: [
       {
@@ -227,13 +227,14 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     hints: [
       "projectKey is required: pass the key of the project to read",
       "Look up the list by name (e.g. 'priority', 'testCaseState', 'issueType'), then the value whose 'name' matches what the user said (case-insensitive), and use its 'id'",
-      "Skip values whose isArchived is true",
+      "Skip values whose isArchived is true, and users whose isActive is false",
+      "User-defined list names differ between projects and instances: read the response's keys rather than assuming a name",
       "List value IDs differ between projects: always fetch them for the same projectKey as the create/update call",
       "Call this once per task and reuse the result; it returns every list of the project",
       "If a value the user named isn't in the list, call again (it may have just been added in QMetry); if it's still missing, leave that field out and tell the user",
     ],
     outputDescription:
-      "JSON object keyed by list name; each value is an array of list values { id, name, uniqueLabel, isArchived } (some lists add description or igConfigurationID; the 'user' list has { id, name, igConfigurationID, isActive })",
+      "JSON object keyed by list name; each value is an array of list values { id, name, uniqueLabel, isArchived } (some lists add description, igConfigurationID or trackerListId; the 'user' list has { id, name, igConfigurationID, isActive })",
     readOnly: true,
     idempotent: true,
     openWorld: false,

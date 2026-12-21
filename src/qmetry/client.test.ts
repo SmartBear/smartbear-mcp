@@ -266,7 +266,7 @@ describe("QmetryClient", () => {
       return handler(tool.inputSchema.parse(args), {});
     };
     const isAppContext = (url: unknown) =>
-      String(url).includes("/rest/admin/v1/applicationContext");
+      String(url).includes("/rest/api/1/client/data");
     const sentProjectHeaders = () =>
       fetchMock.mock.calls.map(
         ([, init]) => (init?.headers as Record<string, string>)?.project,

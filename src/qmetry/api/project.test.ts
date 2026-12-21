@@ -24,8 +24,8 @@ import {
   UpdateReleaseArgsSchema,
 } from "../types/common.js";
 
-const APP_CONTEXT_PATH = "/rest/admin/v1/applicationContext";
-const TRACKER_INFO_PATH = "/rest/admin/project/externalTrackerInfo";
+const APP_CONTEXT_PATH = "/rest/api/1/client/data";
+const TRACKER_INFO_PATH = "/rest/api/1/project/externaltracker";
 
 /** applicationContext response shaped like QMetry's (trimmed). */
 const appContextResponse = {
@@ -189,7 +189,7 @@ describe("getExternalTrackerInfo", () => {
     vi.resetAllMocks();
   });
 
-  it("GETs externalTrackerInfo and keeps only the tracker flags", async () => {
+  it("GETs externaltracker and keeps only the tracker flags", async () => {
     routeFetch({ [TRACKER_INFO_PATH]: trackerInfoResponse });
 
     const result = await getExternalTrackerInfo(
@@ -211,7 +211,7 @@ describe("getProjectInfo", () => {
     vi.resetAllMocks();
   });
 
-  it("combines applicationContext and externalTrackerInfo, dropping omitted fields", async () => {
+  it("combines applicationContext and externaltracker, dropping omitted fields", async () => {
     routeFetch({
       [APP_CONTEXT_PATH]: appContextResponse,
       [TRACKER_INFO_PATH]: trackerInfoResponse,
@@ -259,7 +259,7 @@ describe("getProjectInfo", () => {
     expect(callsTo(TRACKER_INFO_PATH)[0][1].headers.project).toBe("default");
   });
 
-  it("fails when externalTrackerInfo fails", async () => {
+  it("fails when externaltracker fails", async () => {
     routeFetch({
       [APP_CONTEXT_PATH]: appContextResponse,
       [TRACKER_INFO_PATH]: new Error("Server error"),
@@ -393,7 +393,7 @@ describe("getExecutionStatuses", () => {
 });
 
 describe("getCustomLists", () => {
-  const LIST_PATH = "/rest/admin/project/list/allListWithValues";
+  const LIST_PATH = "/rest/api/1/project/listfieldvalues";
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -408,6 +408,12 @@ describe("getCustomLists", () => {
           uniqueLabel: "Blocker",
           isArchived: false,
         },
+        {
+          id: 5232999,
+          name: "Legacy",
+          uniqueLabel: "Legacy",
+          isArchived: true,
+        },
       ],
       user: [
         {
@@ -415,6 +421,12 @@ describe("getCustomLists", () => {
           name: "jane.doe",
           igConfigurationID: "0",
           isActive: true,
+        },
+        {
+          id: "6143",
+          name: "john.roe",
+          igConfigurationID: "0",
+          isActive: false,
         },
       ],
     };

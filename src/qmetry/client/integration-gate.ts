@@ -34,7 +34,7 @@ interface IntegrationFlags {
 
 /**
  * Pure check on the project's integration flags (`isExtTrackerConfigured` and
- * `extTrackerType` from externalTrackerInfo, `isRQConfigured` from the
+ * `extTrackerType` from externaltracker, `isRQConfigured` from the
  * application context's projectInfo). Returns the external tracker's name when
  * the module is synced with it (so create/update must be refused), else null.
  *
