@@ -82,7 +82,7 @@ export function generateUniqueParamName(
 
 export type TemplatedFunctionalTestingTestStep = Omit<
   CreateFunctionalTestingTestStep,
-  "baseUrl" | "apiName"
+  "baseUrl" | "apiName" | "apiOwner"
 >;
 
 interface BaseUrlTemplatingResult {
@@ -91,17 +91,52 @@ interface BaseUrlTemplatingResult {
 }
 
 /**
- * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter (falling back to
- * `baseURL<Host>` when `apiName` is not set), templates it into the step's `url`, and converts any
+ * Steps of one API may set `apiOwner` inconsistently. When all steps that set
+ * it for the same `apiName` and base URL agree, the steps without it take that
+ * owner, so the API still gets one parameter. With conflicting owners nothing
+ * is filled in.
+ */
+function fillMissingApiOwners(
+  steps: CreateFunctionalTestingTestStep[] | undefined,
+): CreateFunctionalTestingTestStep[] | undefined {
+  const apiKeyFor = (step: CreateFunctionalTestingTestStep): string | null => {
+    if (!step.baseUrl || !step.apiName) return null;
+    const split = splitUrlByBaseUrl(step.url, step.baseUrl);
+    return split ? JSON.stringify([step.apiName, split.normalizedBase]) : null;
+  };
+
+  const ownersByApi = new Map<string, Set<string>>();
+  for (const step of steps ?? []) {
+    const apiKey = apiKeyFor(step);
+    if (!apiKey || !step.apiOwner) continue;
+    const owners = ownersByApi.get(apiKey) ?? new Set<string>();
+    owners.add(step.apiOwner);
+    ownersByApi.set(apiKey, owners);
+  }
+
+  return steps?.map((step) => {
+    if (step.apiOwner) return step;
+    const apiKey = apiKeyFor(step);
+    const owners = apiKey ? ownersByApi.get(apiKey) : undefined;
+    return owners?.size === 1 ? { ...step, apiOwner: [...owners][0] } : step;
+  });
+}
+
+/**
+ * Extracts each step's `baseUrl` into a definition-level `baseURL<ApiName>` parameter, one per API (owner and
+ * name) and base URL (falling back to one per base URL named `baseURL<Host>` when `apiName` is not set),
+ * templates it into the step's `url`, and converts any
  * remaining `{pathParam}` placeholders into `${var(pathParam)}` definition-level parameters.
  */
 export function applyBaseUrlTemplating(
   steps: CreateFunctionalTestingTestStep[] | undefined,
   callerParameters: CreateFunctionalTestingTestParameter[] | undefined,
 ): BaseUrlTemplatingResult {
-  const usedNames = new Set<string>(
-    (callerParameters ?? []).map((p) => p.name),
-  );
+  const callerNames = (callerParameters ?? []).map((p) => p.name);
+  const usedNames = new Set<string>(callerNames);
+  // Caller-supplied parameters not yet bound to a base URL / path param. Each
+  // can be bound once; generated names are never reused for another key.
+  const unboundCallerNames = new Set<string>(callerNames);
   const paramNamesByKey = new Map<string, string>();
   const generatedParams: CreateFunctionalTestingTestParameter[] = [];
 
@@ -114,9 +149,10 @@ export function applyBaseUrlTemplating(
     if (paramName) {
       return paramName;
     }
-    if (usedNames.has(desiredName)) {
+    if (unboundCallerNames.has(desiredName)) {
       // A caller-supplied parameter already carries this exact name (and its
       // value) — bind the step to it instead of minting an empty duplicate.
+      unboundCallerNames.delete(desiredName);
       paramName = desiredName;
       paramNamesByKey.set(key, paramName);
       return paramName;
@@ -128,8 +164,8 @@ export function applyBaseUrlTemplating(
     return paramName;
   };
 
-  const resultSteps = steps?.map((step) => {
-    const { baseUrl, apiName, url, ...rest } = step;
+  const resultSteps = fillMissingApiOwners(steps)?.map((step) => {
+    const { baseUrl, apiName, apiOwner, url, ...rest } = step;
 
     let prefix = "";
     let remainder = url;
@@ -141,8 +177,14 @@ export function applyBaseUrlTemplating(
           `Step url "${url}" must start with its baseUrl "${baseUrl}"`,
         );
       }
+      // One parameter per API (owner and name, like the UI), so APIs that share
+      // a server URL, e.g. ones created from the same template, still get
+      // separate parameters. JSON keeps the key unambiguous whatever the values.
+      const key = apiName
+        ? `api:${JSON.stringify([apiOwner ?? "", apiName, split.normalizedBase])}`
+        : `baseUrl:${split.normalizedBase}`;
       const paramName = getOrCreateParamName(
-        `baseUrl:${split.normalizedBase}`,
+        key,
         baseUrlParamName(baseUrl, apiName),
         split.normalizedBase,
       );

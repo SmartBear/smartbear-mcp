@@ -1201,6 +1201,7 @@ export class SwaggerAPI {
 
       return {
         owner: urlMatch?.[2] || "",
+        apiName: urlMatch?.[3] || "",
         name: spec.name || "",
         description: spec.description || "",
         summary: spec.summary || "",

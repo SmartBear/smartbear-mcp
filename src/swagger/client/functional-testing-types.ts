@@ -151,6 +151,14 @@ export const RunFunctionalTestingSuiteParamsSchema = z.object({
     .describe("Slug of the Functional Testing suite to run.")
     .trim()
     .min(1),
+  environmentName: z
+    .string()
+    .describe(
+      "Optional name of the environment profile to use for this run only. The suite's saved environment is not changed. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if no environment with this name exists.",
+    )
+    .trim()
+    .min(1)
+    .optional(),
   tunnelAgentName: z
     .string()
     .describe(
@@ -584,7 +592,21 @@ export const CreateFunctionalTestingTestStepSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      'Name of the API that this step\'s baseUrl belongs to, e.g. "Petstore". ',
+      "Name of the API that this step's baseUrl belongs to: the API Hub name (the identifier in its " +
+        'URL, e.g. "petstore-api"; the `apiName` field of swagger_search_apis_and_domains results), ' +
+        "copied exactly with its case. NOT the display title (`name` in search results, the OpenAPI " +
+        "`info.title`): two APIs can share a title, so the API Hub name is what keeps their generated base " +
+        "URL parameters distinct.",
+    ),
+  apiOwner: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Owner (organization or user) of the API that this step's baseUrl belongs to: the `owner` field " +
+        "of swagger_search_apis_and_domains results. Set it together with apiName: API Hub names are " +
+        "unique only per owner, so it keeps same-named APIs of different owners in separate parameters.",
     ),
   httpMethod: z
     .enum(HTTP_METHODS)

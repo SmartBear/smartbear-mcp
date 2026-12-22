@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [BugSnag] In HTTP mode, the `Bugsnag-Endpoint` header and `bugsnagEndpoint` query parameter accept only `bugsnag.com` and `bugsnag.smartbear.com` endpoints, the server's own `BUGSNAG_ENDPOINT`, or an entry in `MCP_ALLOWED_ENDPOINTS`. This applies even when `MCP_ALLOWED_ENDPOINTS` is not set. Other endpoints are rejected before their host is looked up, so the server no longer sends the caller's auth token to arbitrary hosts or reveals which internal hostnames exist. Look-alike domains such as `evilbugsnag.com` are no longer treated as BugSnag domains. stdio mode is unchanged. **Behavior change:** users of a hosted server who pass a custom `Bugsnag-Endpoint` must ask the operator to add it to `MCP_ALLOWED_ENDPOINTS`. (DASH-10306)
 - [BugSnag] Errors from the BugSnag API no longer include the raw response body. Only the status code and BugSnag's own error messages (truncated) are returned. A response that is not valid JSON is reported by status only. (DASH-10306)
 - [Common] Clients can declare a `validateCallerUrl` policy for caller-supplied URL options. The client registry applies it before the URL's host is resolved. (DASH-10306)
+### Fixed
+
+- [Swagger] `swagger_create_test` creates a separate base URL parameter for each API, so two APIs with the same title or names that sanitize the same no longer share one parameter. Parameter names follow the UI (`baseURL` + API Hub name). Steps accept an optional `apiOwner` so same-named APIs of different owners are kept apart.
+
+### Added
+
+- [Swagger] `swagger_search_apis_and_domains` results include `apiName`, the API Hub name of each API (`name` is its display title).
 
 ## [0.48.0] - 2026-12-16
 
@@ -22,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [Swagger] `swagger_run_test` accepts an optional `environmentName` to run the test with an environment profile. The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if the environment does not exist or was deleted. If it is deleted after the run was queued, the run fails at start. [#814](https://github.com/SmartBear/smartbear-mcp/pull/814)
+- [Swagger] `swagger_run_suite` accepts an optional `environmentName` to run the suite with an environment profile for this run only; the suite's saved environment is not changed. The name is matched ignoring case. Only available for Swagger Functional Testing (API Hub) accounts. An error is returned if the environment does not exist or was deleted. It can be combined with `tunnelAgentName`.
 
 ## [0.47.0] - 2026-12-14
 

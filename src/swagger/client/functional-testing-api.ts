@@ -178,7 +178,7 @@ export class FunctionalTestingAPI {
         body,
       },
       environment
-        ? runTestWithEnvironmentFailure(environment.name)
+        ? runWithEnvironmentFailure("run test", environment.name)
         : errorMessageFor(`run test`),
     );
 
@@ -381,11 +381,15 @@ export class FunctionalTestingAPI {
   async runSuite(args: RunFunctionalTestingSuiteParams): Promise<unknown> {
     if (!args.slug) throw new ToolError("slug argument is required");
 
-    const body = args.tunnelAgentName
-      ? JSON.stringify({
-          overrides: { agent: { name: args.tunnelAgentName } },
-        })
-      : undefined;
+    const environment = await this.resolveEnvironment(args.environmentName);
+    const overrides = {
+      ...(args.tunnelAgentName && { agent: { name: args.tunnelAgentName } }),
+      ...(environment && { environmentProfile: environment.id }),
+    };
+    const body =
+      Object.keys(overrides).length > 0
+        ? JSON.stringify({ overrides })
+        : undefined;
 
     const response = await this.ftFetch(
       `suites/${args.slug}/executions`,
@@ -394,7 +398,7 @@ export class FunctionalTestingAPI {
         headers: this.getFtHeaders(),
         body,
       },
-      errorMessageFor("run suite"),
+      runWithEnvironmentFailure("run suite", environment?.name),
     );
 
     return renameSuiteIdToSlug(
@@ -482,20 +486,23 @@ function handleStatus(
 }
 
 /**
- * Error handler for running a test with an environment profile. The backend answers 409 with the error code
- * ENVIRONMENT_DELETED when the profile was deleted after the name was looked up. Other 409s (for example a
- * conflict unrelated to the environment) must not be reported as a deleted environment, so the body is checked.
+ * Error handler for running a test or a suite. The backend answers 409 with the error code ENVIRONMENT_DELETED when
+ * the profile was deleted after the name was looked up, or (suite only) when the suite's saved profile was deleted.
+ * Other 409s (for example a conflict unrelated to the environment) must not be reported as a deleted environment,
+ * so the body is checked.
  */
-function runTestWithEnvironmentFailure(
-  environmentName: string,
+function runWithEnvironmentFailure(
+  operation: string,
+  environmentName: string | undefined,
 ): ErrorMessageFn {
-  const generic = errorMessageFor("run test");
+  const generic = errorMessageFor(operation);
   return async (response) => {
     if (response.status === 409 && (await isEnvironmentDeleted(response))) {
-      return (
-        `Environment profile "${environmentName}" was deleted before the run could be queued. ` +
-        "Use `swagger_list_environments` to see available environments."
-      );
+      return environmentName
+        ? `Environment profile "${environmentName}" was deleted before the run could be queued. ` +
+            "Use `swagger_list_environments` to see available environments."
+        : "The environment profile saved on the suite was deleted. " +
+            "Pass `environmentName` (see `swagger_list_environments`) to run with another environment.";
     }
     return generic(response);
   };
