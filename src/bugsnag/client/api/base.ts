@@ -83,6 +83,62 @@ export function ensureFullUrl(url: string, basePath: string) {
   return base.href;
 }
 
+const MAX_ERROR_DETAIL_LENGTH = 500;
+
+// Build the message for a failed API response without echoing the raw body
+// back to the MCP client (DASH-10306): only the status code and the messages
+// from a BugSnag-style JSON error body ({"errors": [...]} or {"error": "..."})
+// are kept, and they are truncated. Anything else (HTML pages, unrelated JSON,
+// responses from other services) is dropped, so a misdirected request cannot
+// be used to read arbitrary content through tool errors.
+export async function describeFailedResponse(
+  response: Response,
+): Promise<string> {
+  const prefix = `Request failed with status ${response.status}`;
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    return prefix;
+  }
+  const messages: string[] = [];
+  if (body && typeof body === "object") {
+    const { errors, error } = body as { errors?: unknown; error?: unknown };
+    if (Array.isArray(errors)) {
+      messages.push(
+        ...errors.filter((e): e is string => typeof e === "string"),
+      );
+    } else if (typeof errors === "string") {
+      messages.push(errors);
+    }
+    if (typeof error === "string") {
+      messages.push(error);
+    }
+  }
+  if (messages.length === 0) {
+    return prefix;
+  }
+  let detail = messages.join("; ");
+  if (detail.length > MAX_ERROR_DETAIL_LENGTH) {
+    detail = `${detail.slice(0, MAX_ERROR_DETAIL_LENGTH)}…`;
+  }
+  return `${prefix}: ${detail}`;
+}
+
+// Parse a successful response's JSON body. A body that is not JSON (e.g. an
+// HTML page) makes JSON.parse throw a SyntaxError quoting the start of the
+// body, which would reach the MCP client in the tool error; report only the
+// status instead (DASH-10306).
+export async function parseJsonResponse<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ToolError(
+      `Response from the BugSnag API was not valid JSON (status ${response.status})`,
+    );
+  }
+}
+
 // Merge nextUrl query parameters with options query parameters (usually filters)
 export function getQueryParams(
   nextUrl?: string | null,
@@ -138,16 +194,13 @@ export class BaseAPI {
       },
     );
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `Request failed with status ${response.status}: ${errorText}`,
-      );
+      throw new Error(await describeFailedResponse(response));
     }
 
     const apiResponse = {
       status: response.status,
       headers: response.headers,
-      body: await response.json(),
+      body: await parseJsonResponse<any>(response),
     };
 
     if (fields) {
@@ -199,13 +252,10 @@ export class BaseAPI {
         },
       });
       if (!response.ok) {
-        const errorText = await response.text();
-        throw new ToolError(
-          `Request failed with status ${response.status}: ${errorText}`,
-        );
+        throw new ToolError(await describeFailedResponse(response));
       }
 
-      const data: T = await response.json();
+      const data = await parseJsonResponse<T>(response);
       nextUrl = getNextUrlPathFromHeader(
         response.headers,
         this.configuration.basePath,

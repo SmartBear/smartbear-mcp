@@ -1,7 +1,11 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USER_AGENT } from "../common/info.js";
-import { withRequestContext } from "../common/request-context";
+import { OutboundUrlError } from "../common/outbound-url";
+import {
+  withRequestContext,
+  withRequestHeaders,
+} from "../common/request-context";
 import { ToolError } from "../common/tools.js";
 import type {
   ErrorApiView,
@@ -451,6 +455,85 @@ describe("BugsnagClient", () => {
     });
   });
 
+  describe("caller-supplied endpoint allow-list (DASH-10306)", () => {
+    const configureInRequest = (endpoint: string) =>
+      withRequestHeaders({ "bugsnag-auth-token": "caller-token" }, () =>
+        new BugsnagClient().configure({ getCache: () => mockCache } as any, {
+          auth_token: "caller-token",
+          endpoint,
+        }),
+      );
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it.each([
+      "https://httpbin.org",
+      "http://169.254.169.254",
+      "http://127.0.0.1:3000",
+      "http://kubernetes.default.svc:443",
+      "https://evilbugsnag.com",
+      "https://bugsnag.com.attacker.example",
+    ])("rejects %s supplied by the request", async (endpoint) => {
+      await expect(configureInRequest(endpoint)).rejects.toThrow(
+        OutboundUrlError,
+      );
+    });
+
+    it.each([
+      "https://api.bugsnag.com",
+      "https://app.bugsnag.smartbear.com",
+      "https://bugsnag.com",
+    ])("accepts BugSnag domain %s", async (endpoint) => {
+      await expect(configureInRequest(endpoint)).resolves.toBeUndefined();
+    });
+
+    it("accepts the operator's own BUGSNAG_ENDPOINT", async () => {
+      vi.stubEnv("BUGSNAG_ENDPOINT", "https://bugsnag.internal.example.com");
+      await expect(
+        configureInRequest("https://bugsnag.internal.example.com"),
+      ).resolves.toBeUndefined();
+    });
+
+    it("accepts endpoints listed in MCP_ALLOWED_ENDPOINTS", async () => {
+      vi.stubEnv(
+        "MCP_ALLOWED_ENDPOINTS",
+        "https://exact.example.com,/^https:\\/\\/[a-z]+\\.onprem\\.example\\.com$/",
+      );
+      await expect(
+        configureInRequest("https://exact.example.com"),
+      ).resolves.toBeUndefined();
+      await expect(
+        configureInRequest("https://bugsnag.onprem.example.com"),
+      ).resolves.toBeUndefined();
+      await expect(configureInRequest("https://httpbin.org")).rejects.toThrow(
+        OutboundUrlError,
+      );
+    });
+
+    it("exposes the policy to the registry through validateCallerUrl", () => {
+      const client = new BugsnagClient();
+      withRequestHeaders({}, () => {
+        expect(() =>
+          client.validateCallerUrl("endpoint", "http://kubernetes.default.svc"),
+        ).toThrow(OutboundUrlError);
+        expect(() =>
+          client.validateCallerUrl("endpoint", "https://api.bugsnag.com"),
+        ).not.toThrow();
+        expect(() =>
+          client.validateCallerUrl("other", "https://httpbin.org"),
+        ).not.toThrow();
+      });
+    });
+
+    it("does not restrict the endpoint outside a request (stdio mode)", async () => {
+      await expect(
+        createConfiguredClient("token", undefined, "https://custom.api.com"),
+      ).resolves.toBeInstanceOf(BugsnagClient);
+    });
+  });
+
   describe("getEndpoint method", () => {
     const client = new BugsnagClient();
     describe("without custom endpoint", () => {
@@ -665,6 +748,12 @@ describe("BugsnagClient", () => {
           const customEndpoint = "https://user:pass@custom.domain.com";
           const result = client.getEndpoint("api", "00000key", customEndpoint);
           expect(result).toBe(customEndpoint);
+        });
+
+        it("should not treat look-alike domains as BugSnag domains", async () => {
+          expect(
+            client.getEndpoint("api", "regular-key", "https://evilbugsnag.com"),
+          ).toBe("https://evilbugsnag.com");
         });
 
         it("should normalize known domains even with userinfo", async () => {

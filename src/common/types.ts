@@ -134,6 +134,13 @@ export interface Client {
    */
   operatorUrlEnvVars?: string[];
   /**
+   * Optional policy for URL config values supplied by the caller (HTTP
+   * headers or query string) rather than the operator's environment. Called
+   * by the registry before the URL's host is resolved, so a rejected value
+   * never triggers a DNS lookup. Throw an OutboundUrlError to reject it.
+   */
+  validateCallerUrl?: (configKey: string, value: string) => void;
+  /**
    * Configure the client with the given server and configuration
    */
   configure: (server: SmartBearMcpServer, config: any) => Promise<void>;

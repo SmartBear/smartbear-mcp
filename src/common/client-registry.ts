@@ -5,6 +5,7 @@ import {
   baseUrlProblem,
   isOutboundGuardEnabled,
   isTrustedOrigin,
+  matchesAllowedEndpoints,
   OutboundUrlError,
   runWithOutboundClientScope,
   trustOutboundOrigin,
@@ -106,34 +107,10 @@ class ClientRegistry {
    */
   private validateAllowedEndpoint(zodType: ZodType, value: string): void {
     if (isUrlConfigType(zodType)) {
-      const allowedEndpoints = process.env.MCP_ALLOWED_ENDPOINTS?.split(",");
-      if (allowedEndpoints) {
-        for (const endpoint of allowedEndpoints) {
-          const trimmedEndpoint = endpoint.trim();
-
-          // Check if this is a regex pattern (wrapped in /)
-          if (
-            trimmedEndpoint.startsWith("/") &&
-            trimmedEndpoint.endsWith("/")
-          ) {
-            try {
-              const pattern = trimmedEndpoint.slice(1, -1); // Remove leading/trailing /
-              const regex = new RegExp(pattern);
-              if (regex.test(value)) {
-                return;
-              }
-            } catch (error) {
-              console.warn(
-                `Invalid regex pattern in MCP_ALLOWED_ENDPOINTS: ${trimmedEndpoint}, error: ${error}`,
-              );
-            }
-          } else {
-            // Exact match
-            if (value === trimmedEndpoint) {
-              return;
-            }
-          }
-        }
+      if (
+        process.env.MCP_ALLOWED_ENDPOINTS !== undefined &&
+        !matchesAllowedEndpoints(value)
+      ) {
         throw new OutboundUrlError(`URL ${value} is not allowed`);
       }
     }
@@ -270,6 +247,13 @@ class ClientRegistry {
             // operator's own environment value is not checked against it.
             if (value !== envValue) {
               this.validateAllowedEndpoint(zodType, value);
+              // The product's own policy runs before assertSafeBaseUrl below,
+              // so a rejected URL is never resolved: otherwise the different
+              // DNS outcomes (unresolvable / private / public) would let a
+              // caller map internal hostnames (DASH-10306).
+              if (isUrlConfigType(zodType)) {
+                client.validateCallerUrl?.(configKey, value);
+              }
             }
             if (guarded) {
               if (isUrlConfigType(zodType)) {

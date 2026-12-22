@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolError } from "../../common/tools";
 import {
   BaseAPI,
+  describeFailedResponse,
   ensureFullUrl,
   getNextUrlPathFromHeader,
   getQueryParams,
+  parseJsonResponse,
   pickFields,
   pickFieldsFromArray,
 } from "../client/api/base";
@@ -473,7 +475,7 @@ describe("base.ts", () => {
         const mockResponse = {
           ok: false,
           status: 404,
-          text: vi.fn().mockResolvedValue("Not Found"),
+          text: vi.fn().mockResolvedValue('{"errors":["Not Found"]}'),
         };
         global.fetch = vi.fn().mockResolvedValue(mockResponse);
 
@@ -698,7 +700,7 @@ describe("base.ts", () => {
           status: 404,
           headers: new Headers(),
           json: vi.fn(),
-          text: () => "Not Found",
+          text: () => '{"errors":["Not Found"]}',
         };
         global.fetch = vi.fn().mockResolvedValue(mockResponse);
 
@@ -771,6 +773,60 @@ describe("base.ts", () => {
           { id: "456", name: "Test2", empty: null },
         ]);
       });
+    });
+  });
+  describe("describeFailedResponse", () => {
+    const failed = (status: number, body: string) =>
+      new Response(body, { status });
+
+    it("keeps BugSnag error messages", async () => {
+      expect(
+        await describeFailedResponse(
+          failed(401, '{"errors":["Invalid auth token"]}'),
+        ),
+      ).toBe("Request failed with status 401: Invalid auth token");
+      expect(
+        await describeFailedResponse(failed(400, '{"error":"Bad filter"}')),
+      ).toBe("Request failed with status 400: Bad filter");
+    });
+
+    it("does not echo non-BugSnag response bodies (DASH-10306)", async () => {
+      expect(
+        await describeFailedResponse(
+          failed(404, "<html><body>internal service page</body></html>"),
+        ),
+      ).toBe("Request failed with status 404");
+      expect(
+        await describeFailedResponse(
+          failed(401, '{"Code":"Unauthorized","secret":"value"}'),
+        ),
+      ).toBe("Request failed with status 401");
+    });
+
+    it("truncates long error messages", async () => {
+      const message = await describeFailedResponse(
+        failed(500, JSON.stringify({ errors: ["x".repeat(2000)] })),
+      );
+      expect(message.length).toBeLessThan(600);
+    });
+  });
+  describe("parseJsonResponse", () => {
+    it("returns the parsed JSON body", async () => {
+      expect(
+        await parseJsonResponse(new Response('{"id":"1"}', { status: 200 })),
+      ).toEqual({ id: "1" });
+    });
+
+    it("does not quote a non-JSON body in the error (DASH-10306)", async () => {
+      const result = parseJsonResponse(
+        new Response("<html>internal-secret</html>", { status: 200 }),
+      );
+      await expect(result).rejects.toThrow(ToolError);
+      await expect(result).rejects.toThrow(
+        "Response from the BugSnag API was not valid JSON (status 200)",
+      );
+      const message = await result.catch((e: Error) => e.message);
+      expect(message).not.toMatch(/html|internal-secret/);
     });
   });
 });
