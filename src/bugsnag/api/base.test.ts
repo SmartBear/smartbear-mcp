@@ -6,6 +6,7 @@ import {
   ensureFullUrl,
   getNextUrlPathFromHeader,
   getQueryParams,
+  parseJsonResponse,
   pickFields,
   pickFieldsFromArray,
 } from "../client/api/base";
@@ -807,6 +808,25 @@ describe("base.ts", () => {
         failed(500, JSON.stringify({ errors: ["x".repeat(2000)] })),
       );
       expect(message.length).toBeLessThan(600);
+    });
+  });
+  describe("parseJsonResponse", () => {
+    it("returns the parsed JSON body", async () => {
+      expect(
+        await parseJsonResponse(new Response('{"id":"1"}', { status: 200 })),
+      ).toEqual({ id: "1" });
+    });
+
+    it("does not quote a non-JSON body in the error (DASH-10306)", async () => {
+      const result = parseJsonResponse(
+        new Response("<html>internal-secret</html>", { status: 200 }),
+      );
+      await expect(result).rejects.toThrow(ToolError);
+      await expect(result).rejects.toThrow(
+        "Response from the BugSnag API was not valid JSON (status 200)",
+      );
+      const message = await result.catch((e: Error) => e.message);
+      expect(message).not.toMatch(/html|internal-secret/);
     });
   });
 });

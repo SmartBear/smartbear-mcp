@@ -512,6 +512,21 @@ describe("BugsnagClient", () => {
       );
     });
 
+    it("exposes the policy to the registry through validateCallerUrl", () => {
+      const client = new BugsnagClient();
+      withRequestHeaders({}, () => {
+        expect(() =>
+          client.validateCallerUrl("endpoint", "http://kubernetes.default.svc"),
+        ).toThrow(OutboundUrlError);
+        expect(() =>
+          client.validateCallerUrl("endpoint", "https://api.bugsnag.com"),
+        ).not.toThrow();
+        expect(() =>
+          client.validateCallerUrl("other", "https://httpbin.org"),
+        ).not.toThrow();
+      });
+    });
+
     it("does not restrict the endpoint outside a request (stdio mode)", async () => {
       await expect(
         createConfiguredClient("token", undefined, "https://custom.api.com"),

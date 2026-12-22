@@ -220,6 +220,14 @@ export class BugsnagClient implements Client {
     await this.initializeApis(config);
   }
 
+  // Called by the client registry before the endpoint's host is resolved, so
+  // a rejected endpoint never triggers a DNS lookup (see assertEndpointAllowed).
+  validateCallerUrl(configKey: string, value: string): void {
+    if (configKey === "endpoint") {
+      this.assertEndpointAllowed(value);
+    }
+  }
+
   // SSRF / credential-leak protection (DASH-10306). In HTTP mode the endpoint
   // can come from the caller (Bugsnag-Endpoint header or bugsnagEndpoint query
   // parameter), and every API request sends the caller's auth token to it and

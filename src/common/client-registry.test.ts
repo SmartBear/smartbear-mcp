@@ -732,6 +732,66 @@ describe("ClientRegistry", () => {
         clientRegistry.configure(mockServer, () => "http://127.0.0.1"),
       ).resolves.toBe(1);
     });
+
+    describe("validateCallerUrl (DASH-10306)", () => {
+      afterEach(() => {
+        delete process.env.TEST_CLIENT_ENDPOINT;
+      });
+
+      function clientWithPolicy() {
+        const client = createMockClient(
+          "test-client",
+          z.object({ endpoint: z.url().optional() }),
+        );
+        client.validateCallerUrl = vi.fn(() => {
+          throw new OutboundUrlError("endpoint is not allowed");
+        });
+        clientRegistry.register(client);
+        return client;
+      }
+
+      it("rejects a caller URL before resolving its host", async () => {
+        const client = clientWithPolicy();
+        // .invalid never resolves: if the host were looked up first, the
+        // error would be "Unable to resolve host".
+        await expect(
+          clientRegistry.configure(
+            mockServer,
+            () => "https://internal-service.invalid",
+          ),
+        ).rejects.toThrow("endpoint is not allowed");
+        expect(client.validateCallerUrl).toHaveBeenCalledWith(
+          "endpoint",
+          "https://internal-service.invalid",
+        );
+        expect(client.configure).not.toHaveBeenCalled();
+      });
+
+      it("reports the rejection through onRejected", async () => {
+        clientWithPolicy();
+        const onRejected = vi.fn();
+        await expect(
+          clientRegistry.configure(
+            mockServer,
+            () => "https://internal-service.invalid",
+            false,
+            onRejected,
+          ),
+        ).resolves.toBe(0);
+        expect(onRejected.mock.calls[0][1].message).toBe(
+          "endpoint is not allowed",
+        );
+      });
+
+      it("is not applied to the operator's own environment value", async () => {
+        process.env.TEST_CLIENT_ENDPOINT = "https://8.8.8.8";
+        const client = clientWithPolicy();
+        await expect(
+          clientRegistry.configure(mockServer, () => "https://8.8.8.8"),
+        ).resolves.toBe(1);
+        expect(client.validateCallerUrl).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("on-premise: operator-configured endpoints", () => {

@@ -247,6 +247,13 @@ class ClientRegistry {
             // operator's own environment value is not checked against it.
             if (value !== envValue) {
               this.validateAllowedEndpoint(zodType, value);
+              // The product's own policy runs before assertSafeBaseUrl below,
+              // so a rejected URL is never resolved: otherwise the different
+              // DNS outcomes (unresolvable / private / public) would let a
+              // caller map internal hostnames (DASH-10306).
+              if (isUrlConfigType(zodType)) {
+                client.validateCallerUrl?.(configKey, value);
+              }
             }
             if (guarded) {
               if (isUrlConfigType(zodType)) {

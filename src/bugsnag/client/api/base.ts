@@ -125,6 +125,20 @@ export async function describeFailedResponse(
   return `${prefix}: ${detail}`;
 }
 
+// Parse a successful response's JSON body. A body that is not JSON (e.g. an
+// HTML page) makes JSON.parse throw a SyntaxError quoting the start of the
+// body, which would reach the MCP client in the tool error; report only the
+// status instead (DASH-10306).
+export async function parseJsonResponse<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ToolError(
+      `Response from the BugSnag API was not valid JSON (status ${response.status})`,
+    );
+  }
+}
+
 // Merge nextUrl query parameters with options query parameters (usually filters)
 export function getQueryParams(
   nextUrl?: string | null,
@@ -186,7 +200,7 @@ export class BaseAPI {
     const apiResponse = {
       status: response.status,
       headers: response.headers,
-      body: await response.json(),
+      body: await parseJsonResponse<any>(response),
     };
 
     if (fields) {
@@ -241,7 +255,7 @@ export class BaseAPI {
         throw new ToolError(await describeFailedResponse(response));
       }
 
-      const data: T = await response.json();
+      const data = await parseJsonResponse<T>(response);
       nextUrl = getNextUrlPathFromHeader(
         response.headers,
         this.configuration.basePath,
