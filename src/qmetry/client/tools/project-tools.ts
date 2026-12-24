@@ -5,11 +5,12 @@ import {
   CreateCycleArgsSchema,
   CreateReleaseArgsSchema,
   CustomListsArgsSchema,
+  CycleArgsSchema,
   ExecutionStatusesArgsSchema,
   PlatformArgsSchema,
   ProjectArgsSchema,
   ProjectListArgsSchema,
-  ReleasesCyclesArgsSchema,
+  ReleaseArgsSchema,
   UpdateCycleArgsSchema,
   UpdateReleaseArgsSchema,
 } from "../../types/common";
@@ -240,78 +241,160 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     openWorld: false,
   },
   {
-    title: "Fetch Releases and Cycles",
+    title: "Fetch Releases",
     toolset: "Projects",
     summary:
-      "Fetch QMetry releases and cycles from the project given by projectKey",
-    handler: QMetryToolsHandlers.FETCH_RELEASES_CYCLES,
-    inputSchema: ReleasesCyclesArgsSchema,
+      "List or search the releases (versions or milestones that contain cycles) of a QMetry project, one page at a time",
+    handler: QMetryToolsHandlers.FETCH_RELEASES,
+    inputSchema: ReleaseArgsSchema,
     purpose:
-      "Retrieve release and cycle information from the QMetry project given by projectKey. " +
-      "Releases represent major versions or milestones, while cycles represent test execution phases within releases. " +
-      "This tool provides the hierarchical structure of releases and their associated cycles.",
+      "Find a project's releases and their IDs, for example to create a cycle in a release or to update a release. " +
+      "When a cycle ID is needed too, call 'Fetch Cycles' instead: it returns each cycle with its release.",
     useCases: [
-      "Fetch associated releases and cycles of the project",
-      "Fetch available releases and cycles of the project",
-      "Get release and cycle information for test planning",
-      "List all releases and cycles in a project",
-      "Search for specific releases using release name or ID",
-      "Fetch cycle lists based on release ID",
-      "Search for specific cycles using cycle name or ID",
-      "Get project structure for test planning and execution",
-      "Retrieve release hierarchy for reporting purposes",
+      "Resolve a release name to the releaseId other tools need",
+      "List the active releases of a project, or how many cycles each one has",
+      "Find archived releases, the default release, or releases by date",
+      "Check a release after creating or updating it",
     ],
     examples: [
       {
-        description: "Get active releases and cycles (default behavior)",
+        description: "List the project's active releases",
         parameters: { projectKey: "MAC" },
         expectedOutput:
-          "List of active releases and cycles excluding archived ones (showArchive: false sent in payload)",
+          "First 10 active releases, newest first, each with releaseId and name, plus total and pagination",
       },
       {
-        description: "Get active/unarchived releases and cycles explicitly",
-        parameters: { projectKey: "MAC", showArchive: false },
-        expectedOutput:
-          "List of active releases and cycles excluding archived ones (showArchive: false sent in payload)",
+        description: "Find the ID of a release by name",
+        parameters: { projectKey: "MAC", filter: { name: "Release 1.0" } },
+        expectedOutput: "Active releases whose name contains 'Release 1.0'",
       },
       {
-        description: "Get not active/archived releases and cycles",
-        parameters: { projectKey: "MAC", showArchive: true },
+        description: "Get the following page",
+        parameters: {
+          projectKey: "MAC",
+          next: "<pagination.next of the previous response>",
+          limit: 10,
+        },
         expectedOutput:
-          "List of all releases and cycles including archived ones (showArchive: true sent in payload)",
+          "The next 10 releases, with the filter, sort and fields of the first call",
       },
       {
-        description:
-          "Get releases and cycles of a project whose numeric ID is already known",
-        parameters: { projectKey: "MAC", projectID: 12345 },
-        expectedOutput:
-          "Releases and cycles of project 12345 only (skips the project ID lookup)",
+        description: "Read the details of a release whose ID is known",
+        parameters: {
+          projectKey: "MAC",
+          filter: { releaseId: [512] },
+          fields: [
+            "releaseId",
+            "name",
+            "description",
+            "cycleCount",
+            "startDateUtc",
+            "completionDateUtc",
+          ],
+        },
+        expectedOutput: "Release 512 with the six requested fields",
       },
       {
-        description:
-          "User explicitly asks for releases and cycles of ALL projects",
-        parameters: { allProjects: true },
-        expectedOutput:
-          "Release/cycle tree for every project the user can access",
+        description: "List archived releases by name",
+        parameters: {
+          projectKey: "MAC",
+          filter: { isArchived: true },
+          sort: { name: "ASC" },
+        },
+        expectedOutput: "Archived releases only, A to Z",
       },
     ],
     hints: [
-      "projectKey is required (the project to read). Leave it out only together with allProjects: true",
-      "By default only the CURRENT project's releases and cycles are returned (children has one project node). " +
-        "Set allProjects: true ONLY when the user explicitly asks for every project's releases/cycles",
-      "Pass projectID (numeric projectInfo.currentProjectId from Fetch QMetry Project Info) when you already know it, to skip the server-side lookup; never put the projectKey in projectID",
-      "If the current project can't be determined, the full tree (all projects) is returned: pick the node whose projID matches the project you want",
-      "RESPONSE SHAPE: { children: [ { projID, type: <project name>, children: [ { relID, type: <release name>, scope: 'release', startdate?, targetdate?, children: [ { cyclID, type: <cycle name>, scope: 'cycle' } ] } ] } ] }",
-      "PAYLOAD SCENARIOS:",
-      "- No showArchive parameter → payload: {showArchive: false} → Returns only active releases/cycles",
-      "- showArchive: false → payload: {showArchive: false} → Returns only active/non-archived releases/cycles",
-      "- showArchive: true → payload: {showArchive: true} → Returns all releases/cycles including archived ones",
-      "Default behavior always excludes archived items unless explicitly requested",
-      "Releases contain cycles - use this hierarchy for test execution planning",
-      "Each release can have multiple cycles representing different testing phases",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey and the same limit. There is no page number or offset. To change the filter, sort or fields, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next.",
+      "NAME MATCH: the name filter is a 'contains' match, so check for the exact name in the results (release names are unique in a project). If several releases fit what the user asked for, ask which one.",
+      "ARCHIVED: archived releases are left out unless the filter has isArchived: true, which returns archived ones only. To get both, make two calls: one with isArchived: true and one without it.",
+      "The ID is returned as releaseId. Use its value wherever a tool takes a release ID, whatever that tool calls it (releaseID, releaseId, release).",
+      "DATES: filter dates are yyyy-MM-dd. completionDate is the date the create and update tools call targetDate.",
+      "ONE PROJECT PER CALL: for several projects, make one call for each projectKey.",
+      "A 403 can also mean the user has no access to the project or no right to view releases, or that the QMetry plan does not include this API, not only a bad API key.",
     ],
     outputDescription:
-      "JSON object with project hierarchy containing releases and their associated cycles",
+      "JSON object with data (releases with the requested fields, by default releaseId and name), total (all matches) and pagination { hasMore, next }. " +
+      "createdDate, startDate, completionDate and archivedDate are in the API key user's own date format; startDateUtc and completionDateUtc are in UTC, as yyyy-MM-dd HH:mm:ss.",
+    readOnly: true,
+    idempotent: true,
+    openWorld: false,
+  },
+  {
+    title: "Fetch Cycles",
+    toolset: "Projects",
+    summary:
+      "List or search the cycles (sprints or test phases inside a release) of one release, several releases or a whole QMetry project, one page at a time",
+    handler: QMetryToolsHandlers.FETCH_CYCLES,
+    inputSchema: CycleArgsSchema,
+    purpose:
+      "Find cycles and their IDs, for example to link a test suite, test case or requirement to a release and cycle. " +
+      "Each cycle comes with the ID and name of its release, so one call gives both IDs.",
+    useCases: [
+      "Resolve a cycle name, with or without its release name, to the cycleId and releaseId other tools need",
+      "List the cycles of a release, or of the whole project",
+      "Find archived cycles, default cycles, or cycles by date",
+      "Check a cycle after creating or updating it",
+    ],
+    examples: [
+      {
+        description: "Find a cycle by name in a release known by name",
+        parameters: {
+          projectKey: "MAC",
+          releaseName: "Release 1.0",
+          filter: { name: "Sprint 1" },
+        },
+        expectedOutput:
+          "Active cycles of 'Release 1.0' whose name contains 'Sprint 1', each with cycleId, name, releaseId and associatedRelease",
+      },
+      {
+        description: "Find a cycle by name when its release is not known",
+        parameters: { projectKey: "MAC", filter: { name: "Sprint 1" } },
+        expectedOutput:
+          "Active cycles of every release whose name contains 'Sprint 1', each with its release",
+      },
+      {
+        description: "List the cycles of a release whose ID is known",
+        parameters: { projectKey: "MAC", releaseId: 512, limit: 100 },
+        expectedOutput: "First 100 active cycles of release 512, newest first",
+      },
+      {
+        description: "Get the following page",
+        parameters: {
+          projectKey: "MAC",
+          next: "<pagination.next of the previous response>",
+          limit: 100,
+        },
+        expectedOutput:
+          "The next 100 cycles, with the releases, filter, sort and fields of the first call",
+      },
+      {
+        description: "List the cycles of an archived release",
+        parameters: {
+          projectKey: "MAC",
+          releaseName: "Release 0.9",
+          filter: { isArchived: true },
+        },
+        expectedOutput: "Archived cycles of 'Release 0.9'",
+      },
+    ],
+    hints: [
+      "RELEASE: pass releaseId when you have it, or releaseName when the user gave a name. Do not call 'Fetch Releases' first just to get the ID. Omit both to search the whole project.",
+      "Cycle names can repeat across releases: when the user named no release and several cycles match, show each with its associatedRelease and ask which one.",
+      "NAME MATCH: the name filter is a 'contains' match, so check for the exact name in the results.",
+      "ARCHIVED: archived cycles are left out unless the filter has isArchived: true, which returns archived ones only. Every cycle of an archived release is archived, so that filter is needed to see them. To get both, make two calls. When a result is empty, read its _note before telling the user there are no cycles.",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey and the same limit. There is no page number or offset. To change the release, filter, sort or fields, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next.",
+      "The IDs are returned as cycleId and releaseId. Use cycleId wherever a tool takes a cycle ID, whatever that tool calls it (cycleID, cycleIds, cycle). In 'Update Cycle' and 'Create Test Suite' it is called buildID; that is not a buildId from 'Fetch Builds'.",
+      "RELEASES WITHOUT CYCLES do not appear here. For a full list of releases, also call 'Fetch Releases'.",
+      "DATES: filter dates are yyyy-MM-dd. completionDate is the date the create and update tools call targetDate.",
+      "A 403 can also mean that a releaseId is not in this project (QMetry then refuses the whole request), that the user has no access to the project or no right to view releases or cycles, or that the QMetry plan does not include this API, not only a bad API key.",
+    ],
+    outputDescription:
+      "JSON object with data (cycles with the requested fields, by default cycleId, name, releaseId and associatedRelease), total (all matches), pagination { hasMore, next } " +
+      "and, on some empty results, a _note saying what was not searched. " +
+      "createdDate, startDate, completionDate and archivedDate are in the API key user's own date format; startDateUtc and completionDateUtc are in UTC.",
     readOnly: true,
     idempotent: true,
     openWorld: false,
@@ -380,7 +463,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "NAME MATCH: the name filter is a 'contains' match, so check for the exact name in the results. If several builds fit what the user asked for, ask which one.",
       "ARCHIVED: archived builds are left out unless the filter has isArchived: true, which returns archived ones only. To get both, make two calls: one with isArchived: true and one without it.",
       "The ID is returned as buildId. Use its value for dropID in 'Bulk Update Test Case Execution Status' and for buildID in 'Import Automation Test Results'.",
-      "NOT A CYCLE ID: buildID in 'Update Cycle' and in the releaseCycleMapping of 'Create Test Suite' is a CYCLE ID from 'Fetch Releases and Cycles'. Never pass a buildId from this tool there.",
+      "NOT A CYCLE ID: buildID in 'Update Cycle' and in the releaseCycleMapping of 'Create Test Suite' is a CYCLE ID (cycleId) from 'Fetch Cycles'. Never pass a buildId from this tool there.",
       "There is no filter by buildId. To find a build's name from its ID, page through the builds with limit 500 and match buildId; it may also be archived.",
       "A 403 can also mean the user has no access to the project, or that the QMetry plan does not include this API, not only a bad API key.",
     ],
@@ -598,7 +681,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "Creating a release with a cycle is useful for immediate test planning after release creation",
       "Release hierarchy: Project → Release → Cycle → Test Execution",
       "After creating a release, you can associate test suites and test cases with it",
-      "Use FETCH_RELEASES_CYCLES tool after creation to verify the release was created successfully",
+      "Verify the new release with 'Fetch Releases', and its cycle with 'Fetch Cycles'",
     ],
     outputDescription:
       "JSON object containing the created release ID, release details, and cycle information if provided",
@@ -691,30 +774,10 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     hints: [
       "CRITICAL: cycle.releaseID is REQUIRED - must provide the release ID to associate this cycle with",
       "CRITICAL: cycle.name is REQUIRED - must provide a name for the cycle",
-      "HOW TO GET releaseID:",
-      "1. Call 'Fetch Releases and Cycles' (same projectKey) to get the project's releases and their IDs",
-      "2. From the response, get the release node's relID (path: children[<p>].children[<r>].relID; the release name is in its 'type' field)",
-      "3. Use that numeric relID as the cycle.releaseID parameter",
-      "Example: Release 'Q1 2024' might have releaseID: 12345",
-      "CRITICAL WORKFLOW - IF USER PROVIDES RELEASE NAME:",
-      "1. User says: 'Create cycle Sprint 2 in release Q1 2024'",
-      "2. You MUST first call 'Fetch Releases and Cycles' to get all releases",
-      "3. Search the release nodes for one whose 'type' (name) is 'Q1 2024'",
-      "4. Take that release node's relID",
-      "5. Use that relID as the cycle.releaseID parameter",
-      "6. If release name not found, inform user and list available releases",
-      "Example workflow:",
-      "- User request: 'Create cycle Sprint 2 in Release 2.0'",
-      "- Step 1: Call 'Fetch Releases and Cycles'",
-      "- Step 2: Find the release node where type = 'Release 2.0', get its relID (e.g., 12345)",
-      "- Step 3: Call CREATE_CYCLE with cycle.releaseID = 12345",
-      "RELEASE NAME RESOLUTION:",
-      "- NEVER assume or guess release IDs - always fetch from API",
-      "- Release names are user-defined strings (e.g., 'Q1 2024', 'Release 2.0', 'Sprint 15')",
-      "- Release IDs are numeric identifiers assigned by QMetry (e.g., 12345, 67890)",
-      "- Match release names case-insensitively when searching",
-      "- If multiple releases match the name, ask user to clarify or use the most recent one",
-      "- 'Fetch Releases and Cycles' returns: { children: [ { projID, type: <project name>, children: [ { relID, type: <release name>, children: [ { cyclID, type: <cycle name> } ] } ] } ] }",
+      "HOW TO GET releaseID: call 'Fetch Releases' (same projectKey) with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs. " +
+        "Example: for 'Create cycle Sprint 2 in Release 2.0', find the release named 'Release 2.0' and pass its releaseId as cycle.releaseID",
+      "If the release is not found, tell the user and list the available releases. Do not create the cycle in another release",
+      "If several releases match the name, ask the user which one to use",
       "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "cycle.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID",
       "To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey",
@@ -724,7 +787,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "startDate and targetDate help with sprint planning and milestone tracking",
       "Cycle hierarchy: Project → Release → Cycle → Test Execution",
       "After creating a cycle, you can associate test suites and test cases with it",
-      "Use FETCH_RELEASES_CYCLES tool after creation to verify the cycle was created successfully",
+      "Verify the new cycle with 'Fetch Cycles' (releaseId and filter.name)",
       "DIFFERENCE FROM CREATE_RELEASE: This tool creates a cycle in an EXISTING release, while CREATE_RELEASE can create a release with an optional cycle",
       "If you need to create both a release and a cycle together, use CREATE_RELEASE tool instead",
       "If release doesn't exist yet, create it first with CREATE_RELEASE, then add more cycles with this tool",
@@ -797,15 +860,15 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "CRITICAL: cycle.buildID and cycle.releaseID are REQUIRED",
       "CRITICAL: provide AT LEAST ONE of cycle.name, cycle.startDate, cycle.targetDate",
       "cycle.buildID is the cycle's numeric ID - QMetry calls cycles 'builds'. cycle.releaseID is the ID of the release that contains it",
-      "HOW TO GET THE IDs: call Fetch Releases and Cycles, find the release by name, then the cycle by name WITHIN that release (case-insensitively); never guess IDs",
+      "HOW TO GET THE IDs: call 'Fetch Cycles' with releaseName and filter.name, match the cycle by name (case-insensitively), and pass its cycleId as cycle.buildID and its releaseId as cycle.releaseID; never guess IDs",
       "Cycle names can repeat across releases - if the user did not name the release and several cycles match, ask which one to update",
       "If the cycle is not found, tell the user and list the cycles available in that release",
-      "Before renaming, check the Fetch Releases and Cycles response for another cycle with the same name in that release; if one exists, tell the user instead of calling this tool",
+      "Before renaming, call 'Fetch Cycles' with releaseId and filter.name set to the new name; if that release already has a cycle with exactly that name, tell the user instead of calling this tool",
       "Omit cycle.name when not renaming",
       "Only include the fields you want to change - omitted fields stay unchanged",
       "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "To update the release itself use Update Release; to create a cycle use Create Cycle",
-      "Verify the change afterwards with Fetch Releases and Cycles",
+      "Verify the change afterwards with 'Fetch Cycles' (releaseId and filter.cycleId)",
     ],
     outputDescription:
       "JSON object containing the updated cycle details and confirmation of update",
@@ -875,16 +938,16 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "CRITICAL: release.releaseID is REQUIRED",
       "CRITICAL: provide AT LEAST ONE of release.name, release.description, release.startDate, release.targetDate",
       "release.projectID is the NUMERIC project ID, not the projectKey string. Usually omit it: the server fills it from the project given by projectKey. Pass projectKey for the target project; never put the key in projectID",
-      "HOW TO GET releaseID: call Fetch Releases and Cycles and match the release by name (case-insensitively); never guess IDs",
+      "HOW TO GET releaseID: call 'Fetch Releases' with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs",
       "If several releases match the name, ask the user which one to update",
-      "Release names must be UNIQUE within a project. Before renaming, check the Fetch Releases and Cycles response for an existing release with the same name; " +
-        "if one exists, tell the user instead of calling this tool. QMetry otherwise rejects the update with code AD.RELEASE_DUPLICATE ('Duplicate Release name is not allowed.')",
+      "Release names must be UNIQUE within a project. Before renaming, call 'Fetch Releases' with filter.name set to the new name; " +
+        "if a release with exactly that name exists, tell the user instead of calling this tool. QMetry otherwise rejects the update with code AD.RELEASE_DUPLICATE ('Duplicate Release name is not allowed.')",
       "Omit release.name when not renaming - leaving it out never triggers the duplicate-name check",
       "Only include the fields you want to change - omitted fields stay unchanged",
       "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
       "release.description accepts HTML (e.g. '<p>text</p>')",
       "To update a cycle inside a release use Update Cycle; to create a release use Create Release",
-      "Verify the change afterwards with Fetch Releases and Cycles",
+      "Verify the change afterwards with 'Fetch Releases' (filter.releaseId)",
     ],
     outputDescription:
       "JSON object containing the updated release details and confirmation of update",

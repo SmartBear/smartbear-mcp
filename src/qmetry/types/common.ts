@@ -397,28 +397,6 @@ export const ApiQuotaStatusArgsSchema = z.object({
   ),
 });
 
-export const ReleasesCyclesArgsSchema = z.object({
-  projectKey: CommonFields.projectKeyOptional.describe(
-    "Key of the QMetry project whose releases and cycles to return. REQUIRED unless allProjects is true " +
-      "(then leave it out). See any project-scoped tool's projectKey for how to find the key.",
-  ),
-  showArchive: CommonFields.showArchive,
-  projectID: z.coerce
-    .number()
-    .optional()
-    .describe(
-      "Optional NUMERIC ID of the project whose releases and cycles to return (projectInfo.currentProjectId from Fetch QMetry Project Info). " +
-        "Not the projectKey. If omitted, the server looks it up from projectKey. Ignored when allProjects is true.",
-    ),
-  allProjects: z
-    .boolean()
-    .optional()
-    .describe(
-      "Default false: return releases and cycles of the current project only. " +
-        "Set true ONLY when the user explicitly asks for releases/cycles across ALL projects.",
-    ),
-});
-
 const SortDirectionSchema = z.enum(["ASC", "DESC"]);
 
 /** `next` of the cursor-paged `/rest/api/1/<entity>/search` endpoints. */
@@ -429,6 +407,226 @@ const SearchCursorSchema = z
     "Cursor for the following page: pagination.next of the previous response, unchanged. " +
       "It keeps that call's filter, sort and fields, so pass only projectKey, next and limit with it.",
   );
+
+/** One day, as the search endpoints take it in a filter. */
+const SearchDaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd");
+
+/** A date filter: one day, or an inclusive range open at either end. */
+const SearchDateSchema = z
+  .union([
+    SearchDaySchema,
+    z.strictObject({
+      from: SearchDaySchema.optional(),
+      to: SearchDaySchema.optional(),
+    }),
+  ])
+  .optional();
+
+// Not coerced: null or "" would become 0 and match rows with a zero count.
+const SearchCountSchema = z.number().int().min(0).optional();
+
+const SearchIdSchema = z.coerce.number().int().positive();
+const SearchIdListSchema = z.array(SearchIdSchema).min(1).max(500);
+
+/** Fields `release/search` can return for each release. */
+export const RELEASE_FIELDS = [
+  "releaseId",
+  "name",
+  "description",
+  "cycleCount",
+  "isArchived",
+  "createdDate",
+  "startDate",
+  "completionDate",
+  "archivedDate",
+  "associatedProject",
+  "isDefault",
+  "startDateUtc",
+  "completionDateUtc",
+  "isNonDeletable",
+] as const;
+
+export const ReleaseArgsSchema = z.object({
+  projectKey: CommonFields.projectKeyRequired,
+
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Releases per page, 1 to 500 (default 10).")
+    .default(10),
+  next: SearchCursorSchema,
+  // Strict: a dropped unknown key would return every release as if it matched.
+  filter: z
+    .strictObject({
+      releaseId: SearchIdListSchema.optional().describe(
+        "Any of these release IDs, always a list, even for one ID: [512]",
+      ),
+      name: z
+        .string()
+        .optional()
+        .describe("Name contains this text, ignoring case"),
+      description: z
+        .string()
+        .optional()
+        .describe("Description contains this text, ignoring case"),
+      cycleCount: SearchCountSchema.describe("Exact number of cycles"),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only.",
+        ),
+      isDefault: z
+        .boolean()
+        .optional()
+        .describe("true = the default release only, false = all others"),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
+      startDate: SearchDateSchema.describe(
+        "Start date, in the same forms as createdDate. " +
+          "When startDate and completionDate are both single days, they form a range: starts on or after, completes on or before.",
+      ),
+      completionDate: SearchDateSchema.describe(
+        "Completion (target) date, in the same forms as createdDate",
+      ),
+    })
+    .optional()
+    .describe("Only releases matching every given field are returned."),
+  sort: z
+    .strictObject({
+      releaseId: SortDirectionSchema.optional(),
+      name: SortDirectionSchema.optional(),
+    })
+    .refine(
+      (sort) => (sort.releaseId === undefined) !== (sort.name === undefined),
+      { message: "Sort by exactly one field: 'releaseId' or 'name'." },
+    )
+    .optional()
+    .describe(
+      'Sort by ONE field, e.g. {"name":"ASC"}. Omitted = newest first.',
+    ),
+  fields: z
+    .array(z.enum(RELEASE_FIELDS))
+    .optional()
+    .describe(
+      "Fields to return for each release (default releaseId and name). " +
+        "Only the listed fields come back, so include releaseId and name when you need them.",
+    ),
+});
+
+/** Fields `cycle/search` can return for each cycle. */
+export const CYCLE_FIELDS = [
+  "releaseId",
+  "cycleId",
+  "name",
+  "description",
+  "isArchived",
+  "createdDate",
+  "startDate",
+  "completionDate",
+  "archivedDate",
+  "associatedProject",
+  "associatedRelease",
+  "nonTestingDays",
+  "totalTestingDays",
+  "isDefault",
+  "startDateUtc",
+  "completionDateUtc",
+] as const;
+
+export const CycleArgsSchema = z.object({
+  projectKey: CommonFields.projectKeyRequired,
+
+  // The list comes first: coercion would turn a list of one into a number.
+  releaseId: z
+    .union([SearchIdListSchema, SearchIdSchema])
+    .optional()
+    .describe(
+      "ID of the release whose cycles to return, or a list of 1 to 500 release IDs. Use this or releaseName, not both. " +
+        "Omit both to search the cycles of every release in the project.",
+    ),
+  releaseName: z
+    .string()
+    .regex(/\S/, "'releaseName' must not be blank")
+    .optional()
+    .describe(
+      "Name of the release whose cycles to return, when its ID is not known (case is ignored). " +
+        "A release with exactly this name is used alone; otherwise every release whose name contains the text is searched.",
+    ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Cycles per page, 1 to 500 (default 10).")
+    .default(10),
+  next: SearchCursorSchema,
+  // Strict: a dropped unknown key would return every cycle as if it matched.
+  filter: z
+    .strictObject({
+      cycleId: SearchIdListSchema.optional().describe(
+        "Any of these cycle IDs, always a list, even for one ID: [901]",
+      ),
+      name: z
+        .string()
+        .optional()
+        .describe("Cycle name contains this text, ignoring case"),
+      description: z
+        .string()
+        .optional()
+        .describe("Description contains this text, ignoring case"),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only. " +
+            "Every cycle of an archived release is archived.",
+        ),
+      isDefault: z
+        .boolean()
+        .optional()
+        .describe("true = default cycles only, false = all others"),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
+      startDate: SearchDateSchema.describe(
+        "Start date, in the same forms as createdDate. " +
+          "When startDate and completionDate are both single days, they form a range: starts on or after, completes on or before.",
+      ),
+      completionDate: SearchDateSchema.describe(
+        "Completion (target) date, in the same forms as createdDate",
+      ),
+    })
+    .optional()
+    .describe("Only cycles matching every given field are returned."),
+  sort: z
+    .strictObject({
+      cycleId: SortDirectionSchema.optional(),
+      name: SortDirectionSchema.optional(),
+    })
+    .refine(
+      (sort) => (sort.cycleId === undefined) !== (sort.name === undefined),
+      { message: "Sort by exactly one field: 'cycleId' or 'name'." },
+    )
+    .optional()
+    .describe(
+      'Sort by ONE field, e.g. {"name":"ASC"}. Omitted = newest release first, then newest cycle.',
+    ),
+  fields: z
+    .array(z.enum(CYCLE_FIELDS))
+    .optional()
+    .describe(
+      "Fields to return for each cycle (default cycleId, name, releaseId and associatedRelease, the release's name). " +
+        "Only the listed fields come back, so include cycleId and releaseId when you need them.",
+    ),
+});
 
 /** Fields `build/search` can return for each build. */
 export const BUILD_FIELDS = [
@@ -443,9 +641,6 @@ export const BUILD_FIELDS = [
   "defaultReleaseNames",
   "defaultReleaseCycles",
 ] as const;
-
-// Not coerced: null or "" would become 0 and match builds without any cycle.
-const BuildCountSchema = z.number().int().min(0).optional();
 
 export const BuildArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
@@ -472,10 +667,10 @@ export const BuildArgsSchema = z.object({
         .describe(
           "true = archived only, false = active only. Omitted = active only.",
         ),
-      cycleCount: BuildCountSchema.describe(
+      cycleCount: SearchCountSchema.describe(
         "Exact number of cycles the build is mapped to",
       ),
-      releaseCount: BuildCountSchema.describe(
+      releaseCount: SearchCountSchema.describe(
         "Exact number of distinct releases of its cycles",
       ),
       associatedReleaseNames: z
@@ -530,10 +725,6 @@ export const PLATFORM_FIELDS = [
   "platformAttributes",
 ] as const;
 
-const PlatformFilterDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd");
-
 export const PlatformArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
@@ -575,18 +766,9 @@ export const PlatformArgsSchema = z.object({
         .describe(
           "true = archived only, false = active only. Omitted = active only.",
         ),
-      createdDate: z
-        .union([
-          PlatformFilterDateSchema,
-          z.strictObject({
-            from: PlatformFilterDateSchema.optional(),
-            to: PlatformFilterDateSchema.optional(),
-          }),
-        ])
-        .optional()
-        .describe(
-          "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
-        ),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
     })
     .optional()
     .describe("Only platforms matching every given field are returned."),
@@ -694,13 +876,13 @@ export const UpdateCycleArgsSchema = z.object({
         .number()
         .describe(
           "Cycle ID (required) identifying the cycle to update - QMetry calls cycles 'builds', so the key is 'buildID'. " +
-            "Get it from 'Fetch Releases and Cycles' by matching the cycle name within its release.",
+            "Get it from 'Fetch Cycles': the cycleId of the row whose name and release match.",
         ),
       releaseID: z.coerce
         .number()
         .describe(
           "Release ID (required) of the release the cycle belongs to. " +
-            "Get it from 'Fetch Releases and Cycles' by matching the release name.",
+            "It is the releaseId of the same 'Fetch Cycles' row.",
         ),
       name: z
         .string()
@@ -748,7 +930,7 @@ export const UpdateReleaseArgsSchema = z.object({
         .number()
         .describe(
           "Release ID (required) identifying the release to update. " +
-            "Get it from 'Fetch Releases and Cycles' by matching the release name.",
+            "Get it from 'Fetch Releases' by matching the release name.",
         ),
       name: z
         .string()
@@ -1264,12 +1446,12 @@ export const CreateRequirementArgsSchema = z.object({
         release: z
           .number()
           .describe(
-            "Release ID - from the user or 'Fetch Releases and Cycles' (match the release by name).",
+            "Release ID - from the user, or the releaseId of the cycle's row in 'Fetch Cycles'.",
           ),
         cycle: z
           .array(z.number())
           .describe(
-            "Cycle IDs that belong to this release - from the user or 'Fetch Releases and Cycles' (match each cycle by name within the release).",
+            "Cycle IDs that belong to this release - from the user, or the cycleId of each row in 'Fetch Cycles' (pass releaseName and match each cycle by name).",
           ),
         version: z.number().describe("Always 1."),
       }),
@@ -1366,14 +1548,14 @@ export const LinkReleaseCycleWithRequirementArgsSchema = z.object({
         releaseId: z.coerce
           .number()
           .describe(
-            "ID of a release to link. If the user gives a release name, resolve it with 'Fetch Releases and Cycles' (release names are unique in a project).",
+            "ID of a release to link. If the user gives a release name, use the releaseId of its rows in 'Fetch Cycles' (release names are unique in a project).",
           ),
         cycleIds: z
           .array(z.coerce.number())
           .min(1)
           .describe(
             "One or more cycle IDs (at least one) that belong to THIS release. " +
-              "If the user gives cycle names, resolve them with 'Fetch Releases and Cycles' under this release (cycle names are unique within a release). " +
+              "If the user gives cycle names, resolve them with 'Fetch Cycles' and this release's releaseName -> data[].cycleId (cycle names are unique within a release). " +
               "CRITICAL: the parameter name is 'cycleIds' - do NOT use 'buildIds' or 'cycle'.",
           ),
       }),
@@ -1421,14 +1603,14 @@ export const LinkReleaseCycleWithTestCaseArgsSchema = z.object({
         releaseId: z.coerce
           .number()
           .describe(
-            "ID of a release to link. If the user gives a release name, resolve it with 'Fetch Releases and Cycles' (release names are unique in a project).",
+            "ID of a release to link. If the user gives a release name, use the releaseId of its rows in 'Fetch Cycles' (release names are unique in a project).",
           ),
         cycleIds: z
           .array(z.coerce.number())
           .min(1)
           .describe(
             "One or more cycle IDs (at least one) that belong to THIS release. " +
-              "If the user gives cycle names, resolve them with 'Fetch Releases and Cycles' under this release (cycle names are unique within a release). " +
+              "If the user gives cycle names, resolve them with 'Fetch Cycles' and this release's releaseName -> data[].cycleId (cycle names are unique within a release). " +
               "CRITICAL: the parameter name is 'cycleIds' - do NOT use 'buildIds' or 'cycle'.",
           ),
       }),
@@ -1556,14 +1738,14 @@ export const TestCasesLinkedToRequirementArgsSchema = z.object({
     .optional()
     .describe(
       "Filter test cases by release ID. Accepts a string or number. " +
-        "Get release IDs from 'Fetch Releases and Cycles' tool.",
+        "Get release IDs from 'Fetch Releases'.",
     ),
   cycleID: z.coerce
     .string()
     .optional()
     .describe(
       "Filter test cases by cycle ID. Accepts a string or number. " +
-        "Get cycle IDs from 'Fetch Releases and Cycles' tool.",
+        "Get cycle IDs from 'Fetch Cycles'.",
     ),
   filter: CommonFields.filter,
   getSubEntities: z
@@ -1617,7 +1799,7 @@ export const CreateTestSuiteArgsSchema = z.object({
           .describe(
             "Release numeric ID. " +
               "CRITICAL: key is 'releaseId' (lowercase d) — do NOT use 'releaseID', 'release', or 'releaseKey'. " +
-              "Get it from 'Fetch Releases and Cycles': the release node's relID (match the release by its 'type', i.e. name). " +
+              "Get it from 'Fetch Cycles': the releaseId of the cycle's row. " +
               "NEVER use the TC mapping key 'release' here — test suite mapping uses 'releaseId'.",
           ),
         buildID: z
@@ -1625,7 +1807,7 @@ export const CreateTestSuiteArgsSchema = z.object({
           .describe(
             "Cycle/Build numeric ID. " +
               "CRITICAL: key is 'buildID' (capital D) — do NOT use 'cycleId', 'cycle', 'buildId', or 'cycleID'. " +
-              "Get it from 'Fetch Releases and Cycles': the cycle node's cyclID, under the chosen release (match the cycle by its 'type', i.e. name). " +
+              "Get it from 'Fetch Cycles': the cycleId of the row (pass releaseName and match the cycle by name). " +
               "NEVER use the TC mapping key 'cycle' here — test suite mapping uses 'buildID'.",
           ),
       }),

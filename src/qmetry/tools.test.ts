@@ -38,16 +38,17 @@ const releaseCycleMapping = [
 const FORWARDING_CASES: ForwardingCase[] = [
   ["Fetch Execution Statuses", project.getExecutionStatuses, {}],
   ["Fetch Custom Lists", project.getCustomLists, { projectKey: "MAC" }],
-  ["Fetch Releases and Cycles", project.getReleasesCycles, {}],
+  ["Fetch Releases", project.getReleases, {}],
   [
-    "Fetch Releases and Cycles",
-    project.getReleasesCycles,
-    { showArchive: true },
+    "Fetch Releases",
+    project.getReleases,
+    { filter: { name: "Release 2.0" }, sort: { name: "ASC" }, limit: 20 },
   ],
+  ["Fetch Cycles", project.getCycles, {}],
   [
-    "Fetch Releases and Cycles",
-    project.getReleasesCycles,
-    { projectKey: "MAC", projectID: 42, allProjects: true },
+    "Fetch Cycles",
+    project.getCycles,
+    { releaseName: "Release 2.0", filter: { isArchived: true }, limit: 20 },
   ],
   ["Fetch Builds", project.getBuilds, {}],
   [
@@ -493,7 +494,7 @@ describe("QmetryClient tools", () => {
     const [tool, handler] = call;
     return (args: Record<string, unknown> = {}, ctx?: unknown) =>
       handler(
-        !requiresProjectKey(tool.handler, args) || "projectKey" in args
+        !requiresProjectKey(tool.handler) || "projectKey" in args
           ? args
           : { projectKey: TEST_PROJECT_KEY, ...args },
         ctx,

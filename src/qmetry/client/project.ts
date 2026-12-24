@@ -1,17 +1,23 @@
 import { ToolError } from "../../common/tools";
 import { QMETRY_DATE_TIME_FORMATS, QMETRY_DEFAULTS } from "../config/constants";
 import { QMETRY_PATHS } from "../config/rest-endpoints";
+import { DEFAULT_PAGINATION } from "../types/common";
 import {
   type CreateCyclePayload,
   type CreateReleasePayload,
+  type CycleSearchPayload,
   DEFAULT_CREATE_CYCLE_PAYLOAD,
   DEFAULT_CREATE_RELEASE_PAYLOAD,
+  DEFAULT_CYCLE_FIELDS,
   DEFAULT_FETCH_BUILD_PAYLOAD,
   DEFAULT_FETCH_PLATFORMS_PAYLOAD,
   DEFAULT_FETCH_PROJECTS_PAYLOAD,
+  DEFAULT_FETCH_RELEASES_PAYLOAD,
   type FetchBuildsPayload,
+  type FetchCyclesPayload,
   type FetchPlatformsPayload,
   type FetchProjectsPayload,
+  type FetchReleasesPayload,
   type UpdateCyclePayload,
   type UpdateReleasePayload,
 } from "../types/project";
@@ -542,149 +548,216 @@ export async function getProjects(
   return result;
 }
 
-/** UI-only fields of the scope tree that carry no information for the caller. */
-const SCOPE_TREE_FIELDS_TO_OMIT = new Set(["iconCls", "expanded", "leaf"]);
-
-/** Recursively removes UI-only fields from a scope tree node and its children. */
-function stripScopeTreeNode(node: unknown): unknown {
-  if (!node || typeof node !== "object" || Array.isArray(node)) return node;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(node)) {
-    if (SCOPE_TREE_FIELDS_TO_OMIT.has(key)) continue;
-    out[key] =
-      key === "children" && Array.isArray(value)
-        ? value.map(stripScopeTreeNode)
-        : value;
-  }
-  return out;
+/** One page of a cursor-paged `/rest/api/1/<entity>/search` endpoint. */
+interface SearchPage<Row = unknown> {
+  data?: Row[];
+  /** All matches, not only this page. */
+  total?: number;
+  pagination?: { hasMore?: boolean; next?: string | null };
 }
 
-/**
- * Fetches the release/cycle scope tree (`/rest/admin/scope/tree`).
- *
- * The API returns the tree for every project the user can access. To save
- * tokens, unless `allProjects` is true the result is trimmed to the current
- * project: the one given by `projectID`, or else the `currentProjectId` the
- * application context reports for `project`. If that project can't be determined or isn't
- * in the tree, the full tree is returned. UI-only fields (iconCls, expanded,
- * leaf, and the root's `text`) are always dropped.
- */
-export async function getReleasesCycles(
-  token: string,
-  baseUrl: string,
-  project?: string,
-  payload: {
-    showArchive?: boolean;
-    projectID?: number;
-    allProjects?: boolean;
-  } = {},
-) {
-  const body: { showArchive: boolean } = {
-    showArchive: payload.showArchive ?? false,
-  };
-
-  const filterToProject = payload.allProjects !== true;
-  const explicitId =
-    typeof payload.projectID === "number" && Number.isFinite(payload.projectID)
-      ? payload.projectID
-      : undefined;
-
-  const [tree, resolvedId] = await Promise.all([
-    qmetryRequest<{ children?: unknown[] } & Record<string, unknown>>({
-      method: "POST",
-      path: QMETRY_PATHS.PROJECT.GET_RELEASES_CYCLES,
-      token,
-      baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
-      project: project || QMETRY_DEFAULTS.PROJECT_KEY,
-      body,
-    }),
-    filterToProject && explicitId === undefined
-      ? getProjectContext(token, baseUrl, project)
-          .then((info) => info.currentProjectId as number | string | undefined)
-          .catch(() => undefined)
-      : Promise.resolve(explicitId),
-  ]);
-
-  if (!tree || typeof tree !== "object" || !Array.isArray(tree.children)) {
-    return tree;
-  }
-
-  const { text: _text, ...rest } = tree;
-  const projects = tree.children.map(stripScopeTreeNode);
-
-  if (filterToProject && resolvedId !== undefined && resolvedId !== null) {
-    const match = projects.filter(
-      (p) =>
-        !!p &&
-        typeof p === "object" &&
-        String((p as Record<string, unknown>).projID) === String(resolvedId),
-    );
-    if (match.length > 0) {
-      return { ...rest, children: match };
-    }
-  }
-
-  return { ...rest, children: projects };
-}
+type SearchPayload =
+  | FetchReleasesPayload
+  | CycleSearchPayload
+  | FetchBuildsPayload
+  | FetchPlatformsPayload;
 
 /**
- * Fetches one page of the project's builds.
+ * Requests one page of a search endpoint.
  *
  * With `next` only the cursor and `limit` are sent: the cursor already carries
  * the first page's filter, sort and fields, and QMetry ignores them otherwise.
  */
+function searchPage<Row>(
+  path: string,
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  payload: SearchPayload,
+) {
+  return qmetryRequest<SearchPage<Row>>({
+    method: "POST",
+    path,
+    token,
+    baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
+    project: project || QMETRY_DEFAULTS.PROJECT_KEY,
+    body: payload.next ? { next: payload.next, limit: payload.limit } : payload,
+  });
+}
+
+/** Fetches one page of the project's releases. */
+export async function getReleases(
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  payload: FetchReleasesPayload,
+) {
+  return searchPage(
+    QMETRY_PATHS.PROJECT.GET_RELEASES,
+    token,
+    baseUrl,
+    project,
+    {
+      ...DEFAULT_FETCH_RELEASES_PAYLOAD,
+      ...payload,
+    },
+  );
+}
+
+/** Most release IDs one `cycle/search` accepts, and the largest page. */
+const MAX_SEARCH_RELEASES = 500;
+
+/**
+ * Finds the IDs of the releases to search for cycles, as `cycle/search` needs
+ * them. `name` keeps the release with exactly that name (ignoring case), or
+ * else every release whose name contains it. Active cycles only exist in active
+ * releases, so archived releases are looked up only with `includeArchived`.
+ * @throws If more releases are found than one `cycle/search` accepts.
+ */
+async function findReleaseIds(
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  name: string | undefined,
+  includeArchived: boolean,
+): Promise<number[]> {
+  const search = (filter: FetchReleasesPayload["filter"]) =>
+    searchPage<{ releaseId: number; name: string }>(
+      QMETRY_PATHS.PROJECT.GET_RELEASES,
+      token,
+      baseUrl,
+      project,
+      {
+        limit: MAX_SEARCH_RELEASES,
+        fields: ["releaseId", "name"],
+        ...(filter ? { filter } : {}),
+      },
+    );
+
+  // Without isArchived QMetry returns active releases only, and with it
+  // archived ones only, so both take two requests.
+  const pages = await Promise.all([
+    search(name ? { name } : undefined),
+    ...(includeArchived
+      ? [search({ ...(name ? { name } : {}), isArchived: true })]
+      : []),
+  ]);
+
+  const releases = pages.flatMap((page) => page?.data ?? []);
+  const total = pages.reduce(
+    (sum, page) => sum + (page?.total ?? page?.data?.length ?? 0),
+    0,
+  );
+  if (total > MAX_SEARCH_RELEASES) {
+    throw new ToolError(
+      `[getCycles] ${total} releases match, but QMetry can search the cycles of at most ${MAX_SEARCH_RELEASES} releases at once. ` +
+        "Narrow it down with a more specific 'releaseName', or pass 'releaseId'.",
+    );
+  }
+
+  const wanted = name?.toLowerCase();
+  const exact = wanted
+    ? releases.filter((release) => release.name?.toLowerCase() === wanted)
+    : [];
+  return (exact.length > 0 ? exact : releases).map(
+    (release) => release.releaseId,
+  );
+}
+
+const ARCHIVED_NOT_SEARCHED =
+  "If the user may mean an archived one, call again with filter.isArchived: true.";
+
+/**
+ * Fetches one page of cycles.
+ *
+ * `cycle/search` needs release IDs. When the caller has none, they are looked
+ * up first, by `releaseName` or else for the whole project. An empty first page
+ * gets a `_note` when archived cycles were left out, because QMetry answers an
+ * archived release with a plain empty list.
+ */
+export async function getCycles(
+  token: string,
+  baseUrl: string,
+  project: string | undefined,
+  payload: FetchCyclesPayload,
+) {
+  const { releaseName, ...search } = payload;
+  const limit = search.limit ?? DEFAULT_PAGINATION.limit;
+  const searchCycles = (body: CycleSearchPayload) =>
+    searchPage(QMETRY_PATHS.PROJECT.GET_CYCLES, token, baseUrl, project, body);
+
+  if (search.next) return searchCycles({ next: search.next, limit });
+
+  if (search.releaseId !== undefined && releaseName !== undefined) {
+    throw new ToolError(
+      "[getCycles] Pass either 'releaseId' or 'releaseName', not both.",
+    );
+  }
+
+  const isArchived = search.filter?.isArchived;
+  const name = releaseName?.trim();
+  const releaseId =
+    search.releaseId ??
+    (await findReleaseIds(token, baseUrl, project, name, isArchived === true));
+
+  if (Array.isArray(releaseId) && releaseId.length === 0) {
+    const named = name ? ` matches the name '${name}'` : " exists";
+    return {
+      data: [],
+      total: 0,
+      pagination: { hasMore: false, next: null },
+      _note:
+        isArchived === true
+          ? `No active or archived release${named} in this project. List the releases with 'Fetch Releases'.`
+          : `No active release${named} in this project. Archived releases were not searched. ${ARCHIVED_NOT_SEARCHED}`,
+    };
+  }
+
+  const page = await searchCycles({
+    ...search,
+    releaseId,
+    limit,
+    fields: search.fields?.length ? search.fields : DEFAULT_CYCLE_FIELDS,
+  });
+
+  if (isArchived === undefined && page?.data?.length === 0) {
+    return {
+      ...page,
+      _note:
+        "No active cycle matches. Archived cycles were not searched, and an archived release has only archived cycles. " +
+        ARCHIVED_NOT_SEARCHED,
+    };
+  }
+  return page;
+}
+
+/** Fetches one page of the project's builds. */
 export async function getBuilds(
   token: string,
   baseUrl: string,
   project: string | undefined,
   payload: FetchBuildsPayload,
 ) {
-  const merged: FetchBuildsPayload = {
+  return searchPage(QMETRY_PATHS.PROJECT.GET_BUILD, token, baseUrl, project, {
     ...DEFAULT_FETCH_BUILD_PAYLOAD,
     ...payload,
-  };
-  const body: FetchBuildsPayload = merged.next
-    ? { next: merged.next, limit: merged.limit }
-    : merged;
-
-  return qmetryRequest<unknown>({
-    method: "POST",
-    path: QMETRY_PATHS.PROJECT.GET_BUILD,
-    token,
-    baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
-    project: project || QMETRY_DEFAULTS.PROJECT_KEY,
-    body,
   });
 }
 
-/**
- * Fetches one page of the project's platforms.
- *
- * With `next` only the cursor and `limit` are sent: the cursor already carries
- * the first page's filter, sort and fields, and QMetry ignores them otherwise.
- */
+/** Fetches one page of the project's platforms. */
 export async function getPlatforms(
   token: string,
   baseUrl: string,
   project: string | undefined,
   payload: FetchPlatformsPayload,
 ) {
-  const merged: FetchPlatformsPayload = {
-    ...DEFAULT_FETCH_PLATFORMS_PAYLOAD,
-    ...payload,
-  };
-  const body: FetchPlatformsPayload = merged.next
-    ? { next: merged.next, limit: merged.limit }
-    : merged;
-
-  return qmetryRequest({
-    method: "POST",
-    path: QMETRY_PATHS.PROJECT.GET_PLATFORMS,
+  return searchPage(
+    QMETRY_PATHS.PROJECT.GET_PLATFORMS,
     token,
-    baseUrl: baseUrl || QMETRY_DEFAULTS.BASE_URL,
-    project: project || QMETRY_DEFAULTS.PROJECT_KEY,
-    body,
-  });
+    baseUrl,
+    project,
+    { ...DEFAULT_FETCH_PLATFORMS_PAYLOAD, ...payload },
+  );
 }
 
 /**

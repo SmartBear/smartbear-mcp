@@ -1,10 +1,12 @@
 import {
   type BUILD_FIELDS,
+  type CYCLE_FIELDS,
   DEFAULT_FILTER,
   DEFAULT_PAGINATION,
   type FilterPayload,
   type PaginationPayload,
   type PLATFORM_FIELDS,
+  type RELEASE_FIELDS,
 } from "./common";
 
 export interface FetchProjectsPayload extends PaginationPayload, FilterPayload {
@@ -22,6 +24,70 @@ export const DEFAULT_FETCH_PROJECTS_PAYLOAD = {
 };
 
 type SortDirection = "ASC" | "DESC";
+
+/** One day as yyyy-MM-dd, or an inclusive range open at either end. */
+type SearchDate = string | { from?: string; to?: string };
+
+export interface FetchReleasesPayload {
+  limit?: number;
+  /** Cursor from `pagination.next`; it already carries filter, sort and fields. */
+  next?: string;
+  filter?: {
+    releaseId?: number[];
+    name?: string;
+    description?: string;
+    cycleCount?: number;
+    isArchived?: boolean;
+    isDefault?: boolean;
+    createdDate?: SearchDate;
+    startDate?: SearchDate;
+    completionDate?: SearchDate;
+  };
+  /** One field only. */
+  sort?: { releaseId?: SortDirection; name?: SortDirection };
+  fields?: (typeof RELEASE_FIELDS)[number][];
+}
+
+export const DEFAULT_FETCH_RELEASES_PAYLOAD: FetchReleasesPayload = {
+  limit: DEFAULT_PAGINATION.limit,
+};
+
+/** The body of `cycle/search`. */
+export interface CycleSearchPayload {
+  releaseId?: number | number[];
+  limit?: number;
+  /** Cursor from `pagination.next`; it already carries the releases, filter, sort and fields. */
+  next?: string;
+  filter?: {
+    cycleId?: number[];
+    name?: string;
+    description?: string;
+    isArchived?: boolean;
+    isDefault?: boolean;
+    createdDate?: SearchDate;
+    startDate?: SearchDate;
+    completionDate?: SearchDate;
+  };
+  /** One field only. */
+  sort?: { cycleId?: SortDirection; name?: SortDirection };
+  fields?: (typeof CYCLE_FIELDS)[number][];
+}
+
+export interface FetchCyclesPayload extends CycleSearchPayload {
+  /** Resolved to release IDs by this server; never sent to `cycle/search`. */
+  releaseName?: string;
+}
+
+/**
+ * QMetry's own default is cycleId and name only. The release is added because
+ * the tools that take a cycle need its release ID too.
+ */
+export const DEFAULT_CYCLE_FIELDS: NonNullable<CycleSearchPayload["fields"]> = [
+  "cycleId",
+  "name",
+  "releaseId",
+  "associatedRelease",
+];
 
 export interface FetchBuildsPayload {
   limit?: number;
@@ -56,7 +122,7 @@ export interface FetchPlatformsPayload {
     createdBy?: string;
     platformAttributes?: string;
     isArchived?: boolean;
-    createdDate?: string | { from?: string; to?: string };
+    createdDate?: SearchDate;
   };
   /** One field only. */
   sort?: { platformId?: SortDirection; name?: SortDirection };

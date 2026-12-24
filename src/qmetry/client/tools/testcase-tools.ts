@@ -141,7 +141,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "MISSING MANDATORY FIELDS: if the tool returns code 'PREFLIGHT.MANDATORY_UDF_MISSING' or 'PREFLIGHT.MANDATORY_STEP_UDF_MISSING' (nothing was created; missingFields lists them, with the step orderId for step fields) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label, stepFields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added. QMetry sometimes enforces fields whose isMandatory is false, so trust the error over the flag.",
       "NAMES TO IDS: system field IDs come from 'Fetch Custom Lists' (see each field's description). If a name the user gave isn't in the list, call 'Fetch Custom Lists' again (the value may have just been added in the QMetry UI). If it's still missing, leave that field out and tell the user, e.g. 'Test case created without priority, as given priority is not available in the current project.'",
       "SUB-FOLDERS: project info only has the root folder ID (projectInfo.rootFolders.TC.id), which tcFolderID defaults to. If the user names a sub-folder and didn't give its numeric ID, ask them for it (it's in the QMetry URL as folderId=XXXXX). Never fall back to the root folder when the user named a sub-folder.",
-      "RELEASE/CYCLE: when the user wants the new test case linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <relID>, cycle: [<cyclID>], version: 1 }], with IDs from 'Fetch Releases and Cycles'. Don't create first and then call 'Link Release Cycle with Test Case'; that tool is only for test cases that existed before this request. If the release or cycle isn't found, omit the mapping and say: 'Test case created without release/cycle association, as given release/cycle is not available in the current project.'",
+      "RELEASE/CYCLE: when the user wants the new test case linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseId>, cycle: [<cycleId>], version: 1 }], with both IDs from the cycle's row in 'Fetch Cycles' (releaseName and filter.name). Don't create first and then call 'Link Release Cycle with Test Case'; that tool is only for test cases that existed before this request. If the release or cycle isn't found, omit the mapping and say: 'Test case created without release/cycle association, as given release/cycle is not available in the current project.'",
       "estimatedTime is in SECONDS (3600 = 1 hour), not minutes.",
       "UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (you must call 'Fetch Cascade Child Values' for the child ID); STRING/LARGETEXT/NUMBER → value as is.",
       "If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs.",
@@ -436,7 +436,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       'For release filter: \'[{"value":[releaseId],"type":"list","field":"release"}]\'',
       'For cycle filter: \'[{"value":[cycleId],"type":"list","field":"cycle"}]\'',
       'For combined release+cycle: \'[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      "Get release/cycle IDs from 'Fetch Releases and Cycles' tool before filtering",
+      "Get release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' before filtering",
       "FILTER FIELDS: entityKeyId, priorityAlias, createdByAlias, updatedByAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, release, cycle",
       "SORT FIELDS: entityKey, name, associatedVersion, priorityAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, testCaseStateAlias, testingTypeAlias, executionMinutes",
       "For multiple entity keys, use comma-separated values in filter",
@@ -748,7 +748,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "PLATFORM/SUITE ARCHIVE: Use [1,0] for both archived and non-archived, [1] for archived only, [0] for active only",
       "Multiple filter conditions are combined with AND logic",
       "Use pagination for large execution result sets (start, page, limit parameters)",
-      "Get platform IDs (platformId) from 'Fetch Platforms' and release/cycle IDs from 'Fetch Releases and Cycles' tool",
+      "Get platform IDs (platformId) from 'Fetch Platforms', release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles'",
       "This tool is essential for test execution reporting, trend analysis, and compliance auditing",
       "Execution data includes timestamps, user information, environment details, and test results",
       "Use scope parameter to define retrieval context (project, folder, release, cycle)",
@@ -919,8 +919,8 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "STEP 1 - destinationProjectId: the numeric ID of the project you are working in (the projectKey's project). If you don't already have it, call 'Fetch QMetry list Projects' with " +
         `filter '[{"value":"<projectKey>","type":"string","field":"projectKey"}]' and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). ` +
         "If no active project matches, retry with params.showArchive: true. NOT the string projectKey.",
-      "STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Releases and Cycles', " +
-        "match each release by name, then match each cycle name among THAT release's cycles. " +
+      "STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
+        "match each cycle by name and take releaseId and cycleId from its row. " +
         "Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under.",
       "STEP 3 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call using a comma-separated filter " +
         `'[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685","field":"entityKeyId"}]' -> data[].tcID (set limit to at least the number of keys).`,
@@ -929,11 +929,11 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
         "If you only have a numeric tcID, first call 'Fetch Test Case Version Details' with id=tcID and version=1 to read data[0].entityKey, then use 'Fetch Test Cases' as above. " +
         "If the user named a visible version N for a test case (e.g. 'version 2'), call 'Fetch Test Case Version Details' with id=tcID and version=N and use data[0].tcVersionID.",
       "ASK THE USER - do not guess - when a test case key, test case version, release name or cycle name cannot be resolved " +
-        "(no match in Fetch Test Cases / Fetch Releases and Cycles, or Fetch Test Case Version Details returns no data for that version number).",
+        "(no match in Fetch Test Cases / Fetch Cycles, or Fetch Test Case Version Details returns no data for that version number).",
       "RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both.",
       "RESPONSE: success=true with code TC.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry.",
       "ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only:",
-      "  CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases and Cycles'.",
+      "  CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'.",
       "  CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under.",
       "  RQ.ENTITY_NOT_FOUND_ERROR (QMetry returns this code for test cases too): at least one tcID/tcVersionID is wrong - re-resolve the test cases with 'Fetch Test Cases' / 'Fetch Test Case Version Details'.",
     ],

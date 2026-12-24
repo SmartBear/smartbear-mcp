@@ -62,7 +62,6 @@ const OPTIONAL_TITLES = [
   "Fetch QMetry list Projects",
   "Fetch QMetry Project Info",
   "Fetch API Call Quota",
-  "Fetch Releases and Cycles",
 ];
 const PROJECT_SCOPED_TOOLS = TOOLS.filter(
   (t) => !PROJECT_OPTIONAL_HANDLERS.has(t.handler),
@@ -90,7 +89,7 @@ describe("QMetry per-call project context", () => {
   });
 
   describe("tool schemas", () => {
-    it("exempts exactly the four tools that need no project", () => {
+    it("exempts exactly the three tools that need no project", () => {
       expect(
         TOOLS.filter((t) => PROJECT_OPTIONAL_HANDLERS.has(t.handler))
           .map((t) => t.title)
@@ -201,42 +200,13 @@ describe("QMetry per-call project context", () => {
       expect(apiFn.mock.calls[0][2]).toBe("default");
     });
 
-    it("Fetch Releases and Cycles needs projectKey unless allProjects is true", async () => {
-      vi.mocked(projectApi.getReleasesCycles).mockResolvedValue({} as any);
-      const handler = await handlerFor(
-        await newClient(),
-        "Fetch Releases and Cycles",
-      );
-
-      await expect(handler({})).rejects.toThrow("projectKey is required");
-      await expect(handler({ allProjects: false })).rejects.toThrow(
-        "projectKey is required",
-      );
-      expect(projectApi.getReleasesCycles).not.toHaveBeenCalled();
-
-      await handler({ allProjects: true });
-      await handler({ projectKey: "MAC" });
-      expect(projectApi.getReleasesCycles).toHaveBeenCalledTimes(2);
-      expect(vi.mocked(projectApi.getReleasesCycles).mock.calls[1][2]).toBe(
-        "MAC",
-      );
-    });
-
     it("requiresProjectKey matches the exempt list", () => {
-      expect(requiresProjectKey(QMetryToolsHandlers.FETCH_TEST_CASES, {})).toBe(
+      expect(requiresProjectKey(QMetryToolsHandlers.FETCH_TEST_CASES)).toBe(
         true,
       );
-      expect(requiresProjectKey(QMetryToolsHandlers.FETCH_PROJECTS, {})).toBe(
+      expect(requiresProjectKey(QMetryToolsHandlers.FETCH_PROJECTS)).toBe(
         false,
       );
-      expect(
-        requiresProjectKey(QMetryToolsHandlers.FETCH_RELEASES_CYCLES, {
-          allProjects: true,
-        }),
-      ).toBe(false);
-      expect(
-        requiresProjectKey(QMetryToolsHandlers.FETCH_RELEASES_CYCLES, {}),
-      ).toBe(true);
     });
   });
 

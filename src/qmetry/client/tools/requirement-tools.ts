@@ -79,7 +79,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       "MANDATORY FIELDS WITHOUT A DEFAULT: if a mandatory field (UDF or system field) has no configured default and the user hasn't given a value, ask the user for it, then create. Never fill it with a placeholder or made-up value.",
       "MISSING MANDATORY FIELDS: if the tool returns '[createRequirement] Missing mandatory fields: <labels>' (nothing was created) or QMetry returns 'CO.MANDATORY_FIELDS_MISSING' with a MISSING_FIELDS list, match each label to fields[].label or systemFields[].label from 'Fetch UDF Layout', ask the user for those values, then retry with them added.",
       "NAMES TO IDS: priority, labels (component) and state (requirementState) IDs come from 'Fetch Custom Lists' (priority, component, requirementState); owner (requirementOwner) IDs come from 'Fetch QMetry Project Info' customListObjs.owner. If a name the user gave isn't found, leave that field out and tell the user it was omitted because the value isn't available in the current project.",
-      "RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Releases and Cycles' and match the release by name, then each cycle by name within that release. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request.",
+      "RELEASE/CYCLE: when the user wants the new requirement linked to a release or cycle, do it in THIS call: associateRelCyc: true and releaseCycleMapping: [{ release: <releaseID>, cycle: [<cycleID>, ...], version: 1 }], one object per release. Use the IDs the user gave, or call 'Fetch Cycles' with releaseName, match each cycle by name and take releaseId and cycleId from its row. If a name can't be matched, ask the user; don't guess. Don't create first and then call 'Link Release Cycle with Requirement'; that tool is only for requirements that existed before this request.",
       ...internalOnlyHints("RQ"),
       "UDF VALUES go in udfFields as { fieldName: value }: LOOKUPLIST → one ID from listOptions[field.listName][].id; MULTILOOKUPLIST → array of IDs; CASCADINGLIST → { parent, child } (child IDs from 'Fetch Cascade Child Values'); STRING/LARGETEXT → text; NUMBER → number.",
       "If listOptions[field.listName] is empty after 'Fetch UDF Layout', ask the user for the option ID from the QMetry UI. Never guess numeric IDs.",
@@ -322,7 +322,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       "Multiple sort criteria: Use array with multiple objects, first takes priority",
       "Filter format: [{'type':'string','value':'filterValue','field':'fieldName'}]",
       "Sort format: [{'property':'fieldName','direction':'ASC|DESC'}]",
-      "RELEASE/CYCLE FILTERING: Use release and cycle IDs from fetch_releases_and_cycles tool",
+      "RELEASE/CYCLE FILTERING: Use release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles'",
       'For specific release: \'[{"value":[releaseId],"type":"list","field":"release"}]\'',
       'For specific cycle: \'[{"value":[cycleId],"type":"list","field":"cycle"}]\'',
       'For release AND cycle: \'[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]\'',
@@ -465,7 +465,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "rqID is the numeric requirement ID, not the key: for a key like MAC-RQ-1011, call 'Fetch Requirements' with an entityKeyId filter and use data[].rqID.",
-      "Release/cycle: pass releaseID/cycleID (IDs from 'Fetch Releases and Cycles'); set showEntityWithReleaseCycle=true to keep only test cases mapped to them.",
+      "Release/cycle: pass releaseID (from 'Fetch Releases') and/or cycleID (from 'Fetch Cycles'); set showEntityWithReleaseCycle=true to keep only test cases mapped to them.",
       "tcFolderPath limits results to a test case folder, e.g. '/Sample Template'; leave it empty for the root folder.",
       ...linkedListFilterHints(
         "entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, createdByAlias, updatedByAlias, approvedByAlias, latestExecutionStatus, flakyScore, successRate, reflectCreated (list); createdDate, updatedDate (date); executionMinutes, attachmentCount, linkedRqCount, predecessorCount, successorCount (numeric)",
@@ -586,8 +586,8 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       "STEP 1 - destinationProjectId: the numeric ID of the project you are working in (the projectKey's project). If you don't already have it, call 'Fetch QMetry list Projects' with " +
         `filter '[{"value":"<projectKey>","type":"string","field":"projectKey"}]' and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). ` +
         "If no active project matches, retry with params.showArchive: true. NOT the string projectKey.",
-      "STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Releases and Cycles', " +
-        "match each release by name, then match each cycle name among THAT release's cycles. " +
+      "STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
+        "match each cycle by name and take releaseId and cycleId from its row. " +
         "Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under.",
       "STEP 3 - requirements[].rqId: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Requirements' call using a comma-separated filter " +
         `'[{"type":"string","value":"MAC-RQ-730,MAC-RQ-731","field":"entityKeyId"}]' -> data[].id (set limit to at least the number of keys).`,
@@ -596,11 +596,11 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
         "If you only have a numeric rqId, first call 'Fetch Requirement Details' with id=rqId and version=1 to read entityKey, then use 'Fetch Requirements' as above. " +
         "If the user named a visible version N for a requirement (e.g. 'version 2'), call 'Fetch Requirement Details' with id=rqId and version=N and use rqVersionID.",
       "ASK THE USER - do not guess - when a requirement key, requirement version, release name or cycle name cannot be resolved " +
-        "(no match in Fetch Requirements / Fetch Releases and Cycles, or Fetch Requirement Details fails for that version number).",
+        "(no match in Fetch Requirements / Fetch Cycles, or Fetch Requirement Details fails for that version number).",
       "RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both.",
       "RESPONSE: success=true with code RQ.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry.",
       "ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only:",
-      "  CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases and Cycles'.",
+      "  CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'.",
       "  CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under.",
       "  RQ.ENTITY_NOT_FOUND_ERROR: at least one requirement rqId/rqVersionId is wrong - re-resolve the requirements with 'Fetch Requirements' / 'Fetch Requirement Details'.",
     ],

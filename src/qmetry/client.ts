@@ -94,14 +94,11 @@ const INVALID_PROJECT_CODE = "CO.INVALID_PROJECT_ID";
  * Tools that may run without a projectKey. Every other tool acts inside one
  * project and must name it explicitly: the server never falls back to the
  * project selected in the QMetry UI ("default") for them.
- * Fetch Releases and Cycles is listed but still needs a key unless
- * `allProjects` is true (see `missingProjectKeyMessage`).
  */
 export const PROJECT_OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
   QMetryToolsHandlers.FETCH_PROJECTS,
   QMetryToolsHandlers.FETCH_PROJECT_INFO,
   QMetryToolsHandlers.FETCH_API_QUOTA_STATUS,
-  QMetryToolsHandlers.FETCH_RELEASES_CYCLES,
 ]);
 
 export const PROJECT_KEY_REQUIRED_MESSAGE =
@@ -121,17 +118,10 @@ function isExplicitProjectKey(value: unknown): value is string {
 }
 
 /**
- * Whether this call must carry an explicit projectKey: every tool outside
- * PROJECT_OPTIONAL_HANDLERS, plus Fetch Releases and Cycles unless
- * `allProjects` is true.
+ * Whether calls to this tool must carry an explicit projectKey: every tool
+ * outside PROJECT_OPTIONAL_HANDLERS.
  */
-export function requiresProjectKey(
-  handler: string,
-  args: Record<string, unknown>,
-): boolean {
-  if (handler === QMetryToolsHandlers.FETCH_RELEASES_CYCLES) {
-    return args.allProjects !== true;
-  }
+export function requiresProjectKey(handler: string): boolean {
   return !PROJECT_OPTIONAL_HANDLERS.has(handler);
 }
 
@@ -143,7 +133,7 @@ export function missingProjectKeyMessage(
   handler: string,
   args: Record<string, unknown>,
 ): string | undefined {
-  if (!requiresProjectKey(handler, args)) return undefined;
+  if (!requiresProjectKey(handler)) return undefined;
   return isExplicitProjectKey(args.projectKey)
     ? undefined
     : PROJECT_KEY_REQUIRED_MESSAGE;
@@ -329,7 +319,7 @@ export class QmetryClient implements Client {
             a.projectKey = a.projectKey.trim();
           }
           const { baseUrl, projectKey } = resolveContext(a);
-          const projectKeyRequired = requiresProjectKey(tool.handler, a);
+          const projectKeyRequired = requiresProjectKey(tool.handler);
 
           // Per-call project context. These are locals of this call only and
           // are discarded when it returns: nothing is stored on the client, so

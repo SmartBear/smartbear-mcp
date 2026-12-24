@@ -10,7 +10,7 @@ Every QMetry tool that works inside a project **requires** `projectKey`. A call 
 
 To find the key: a project name is looked up with `Fetch QMetry list Projects` and a `name` filter; a numeric project ID is matched against the `projectID` of the rows that tool returns. When the user names no project, the AI asks which one and offers that list.
 
-Four tools do not need a project: `Fetch QMetry list Projects`, `Fetch QMetry Project Info`, `Fetch API Call Quota`, and `Fetch Releases and Cycles` when `allProjects` is `true`. Calling `Fetch QMetry Project Info` without `projectKey` returns the project selected in the QMetry UI by the API key's user; use it only when that is what the user asks for.
+Three tools do not need a project: `Fetch QMetry list Projects`, `Fetch QMetry Project Info` and `Fetch API Call Quota`. Calling `Fetch QMetry Project Info` without `projectKey` returns the project selected in the QMetry UI by the API key's user; use it only when that is what the user asks for.
 
 Every project-scoped response reports the project it ran against (`{"project": {"key", "source"}}`, plus `id` and `name` when the call looked up project info). An invalid project key returns an error with "Did you mean" suggestions.
 
@@ -61,11 +61,19 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Returns: JSON object confirming the update.
 -   Use case: Rename a release or move its dates after a schedule change. Release names must be unique within the project (`AD.RELEASE_DUPLICATE` otherwise).
 
-### `get_qmetry_releases_cycles`
+### `fetch_releases`
 
--   Purpose: Fetch QMetry releases and cycles from your account.
--   Returns: Project hierarchy containing releases and their associated cycles.
--   Use case: Retrieve all releases and cycles.
+-   Purpose: List or search the releases of a QMetry project, one page at a time.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`releaseId`, `name`, `description`, `cycleCount`, `isArchived`, `isDefault`, `createdDate`, `startDate`, `completionDate`), `sort` (one of `releaseId` or `name`, default newest first) and `fields` (default `releaseId` and `name`).
+-   Returns: Matching releases (`data`), the `total` number of matches, and `pagination` (`hasMore`, `next`). Archived releases are left out unless `filter.isArchived` is `true`, which returns archived ones only. Dates are in the API key user's date format; `startDateUtc` and `completionDateUtc` are in UTC.
+-   Use case: Find a release's ID by name before creating a cycle in it or updating it.
+
+### `fetch_cycles`
+
+-   Purpose: List or search the cycles of one release, several releases or a whole QMetry project, one page at a time.
+-   Parameters: `projectKey` (required), `releaseId` (one ID or a list) or `releaseName` (both optional; without them every release of the project is searched, up to 500), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`cycleId`, `name`, `description`, `isArchived`, `isDefault`, `createdDate`, `startDate`, `completionDate`), `sort` (one of `cycleId` or `name`, default newest first) and `fields` (default `cycleId`, `name`, `releaseId` and `associatedRelease`).
+-   Returns: Matching cycles (`data`), each with the ID and name of its release, the `total` number of matches, and `pagination` (`hasMore`, `next`). Archived cycles are left out unless `filter.isArchived` is `true`, which returns archived ones only; every cycle of an archived release is archived. An empty result says in `_note` when archived cycles were not searched.
+-   Use case: Find a cycle's ID, together with its release's ID, before linking a test suite, test case or requirement to it.
 
 ### `fetch_builds`
 
@@ -337,5 +345,6 @@ Every project-scoped response reports the project it ran against (`{"project": {
 
 ## Notes
 
+-   `fetch_releases`, `fetch_cycles`, `fetch_builds` and `fetch_platforms` are available from QMetry version 8.31.0 onwards.
 -   Test Run UDFs support in `qmetry_testcase_executions`, `get_testcase_runs_by_testsuite_run`, and `fetch_issue_executions` is available from QMetry version 8.26.0
 onwards.

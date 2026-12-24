@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { TOOLS } from "./client/tools/index";
 
 const titles = new Set(TOOLS.map((t) => t.title));
@@ -36,6 +37,8 @@ describe("QMetry tool descriptors", () => {
     ...CREATE_TOOLS,
     ...UPDATE_TOOLS,
     ...LINKED_LIST_TOOLS,
+    "Fetch Releases",
+    "Fetch Cycles",
     "Fetch Builds",
     "Fetch Platforms",
     "Link Platforms to Test Suite",
@@ -64,6 +67,8 @@ describe("QMetry tool descriptors", () => {
   it.each([
     ...UPDATE_TOOLS,
     ...LINKED_LIST_TOOLS,
+    "Fetch Releases",
+    "Fetch Cycles",
     "Fetch Builds",
     "Fetch Platforms",
   ])("'%s' has no blank, banner-only or guessed-ID hints", (title) => {
@@ -104,6 +109,139 @@ describe("QMetry tool descriptors", () => {
     expect(text).toContain("withVersion: true");
     expect(text).toContain("never invent extra");
   });
+});
+
+describe("Fetch Releases", () => {
+  const parse = (args: Record<string, unknown>) =>
+    schemaOf("Fetch Releases").safeParse({ projectKey: "MAC", ...args });
+
+  it("defaults to 10 releases per page", () => {
+    expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+  });
+
+  it("accepts release IDs as numbers and as numeric strings", () => {
+    expect(parse({ filter: { releaseId: [512, "511"] } }).data.filter).toEqual({
+      releaseId: [512, 511],
+    });
+  });
+
+  it.each([
+    [
+      "every filter field",
+      {
+        filter: {
+          releaseId: [512],
+          name: "release",
+          description: "first",
+          cycleCount: 0,
+          isArchived: false,
+          isDefault: true,
+          createdDate: "2026-03-16",
+          startDate: { from: "2026-10-01" },
+          completionDate: { from: "2026-10-01", to: "2026-12-31" },
+        },
+      },
+    ],
+    ["a sort by ID", { sort: { releaseId: "ASC" } }],
+    ["the largest page", { limit: 500 }],
+    ["a cursor", { next: "cursor-2" }],
+  ])("accepts %s", (_label, args) => {
+    expect(parse(args).error).toBeUndefined();
+  });
+
+  // A silently dropped filter would return every release as if it matched.
+  it.each([
+    ["the old response field as a filter", { filter: { relID: [512] } }],
+    ["a release ID that is not in a list", { filter: { releaseId: 512 } }],
+    ["an empty release ID list", { filter: { releaseId: [] } }],
+    ["a date that is not yyyy-MM-dd", { filter: { startDate: "01-10-2026" } }],
+    ["the write tools' name for the end date", { filter: { targetDate: "x" } }],
+    ["two sort fields", { sort: { name: "ASC", releaseId: "DESC" } }],
+    ["an empty sort", { sort: {} }],
+    ["an unknown response field", { fields: ["relID"] }],
+    ["a limit above 500", { limit: 501 }],
+  ])("rejects %s", (_label, args) => {
+    expect(parse(args).success).toBe(false);
+  });
+});
+
+describe("Fetch Cycles", () => {
+  const parse = (args: Record<string, unknown>) =>
+    schemaOf("Fetch Cycles").safeParse({ projectKey: "MAC", ...args });
+
+  it("needs no release and defaults to 10 cycles per page", () => {
+    expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+  });
+
+  it.each([
+    ["one ID", 512, 512],
+    ["one ID as text", "512", 512],
+    ["several IDs", [512, "511"], [512, 511]],
+    // Number([512]) is 512, so the wrong union order would unwrap the list.
+    ["a list of one", [512], [512]],
+  ])("accepts releaseId as %s", (_label, releaseId, parsed) => {
+    expect(parse({ releaseId }).data?.releaseId).toEqual(parsed);
+  });
+
+  it.each([
+    [
+      "every filter field",
+      {
+        releaseName: "Release 1.0",
+        filter: {
+          cycleId: [901],
+          name: "sprint",
+          description: "first",
+          isArchived: true,
+          isDefault: false,
+          createdDate: { to: "2026-03-25" },
+          startDate: "2026-10-01",
+          completionDate: "2026-10-18",
+        },
+      },
+    ],
+    ["a cursor alone", { next: "cursor-2" }],
+  ])("accepts %s", (_label, args) => {
+    expect(parse(args).error).toBeUndefined();
+  });
+
+  it.each([
+    ["a blank release name", { releaseName: "  " }],
+    ["an empty release ID list", { releaseId: [] }],
+    ["a null release ID", { releaseId: null }],
+    ["a release ID inside the filter", { filter: { releaseId: [512] } }],
+    ["a cycle ID that is not in a list", { filter: { cycleId: 901 } }],
+    ["an unsortable field", { sort: { startDate: "ASC" } }],
+    ["two sort fields", { sort: { name: "ASC", cycleId: "DESC" } }],
+    ["an unknown response field", { fields: ["cyclID"] }],
+  ])("rejects %s", (_label, args) => {
+    expect(parse(args).success).toBe(false);
+  });
+});
+
+// Unlike builds and platforms, these dates follow the user's own format, and
+// the end date has another name than in the create and update tools.
+it.each([
+  "Fetch Releases",
+  "Fetch Cycles",
+])("'%s' explains its date fields", (title) => {
+  expect(toolByTitle(title).outputDescription).toContain(
+    "in the API key user's own date format",
+  );
+  expect(hintText(title)).toMatch(/completionDate.*targetDate/);
+});
+
+it.each(
+  TOOLS.map((tool) => [tool.title, tool] as const),
+)("'%s' does not mention the removed releases/cycles tool or its fields", (_title, tool) => {
+  const { inputSchema, formatResponse: _format, ...text } = tool;
+  const schema = z.toJSONSchema(inputSchema as z.ZodType, {
+    io: "input",
+    unrepresentable: "any",
+  });
+  expect(JSON.stringify([text, schema])).not.toMatch(
+    /Fetch Releases and Cycles|FETCH_RELEASES_CYCLES|fetch_releases_and_cycles|\brelID\b|\bcyclID\b/i,
+  );
 });
 
 describe("Fetch Builds", () => {

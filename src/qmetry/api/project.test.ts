@@ -6,12 +6,13 @@ import {
   getApplicationContext,
   getBuilds,
   getCustomLists,
+  getCycles,
   getExecutionStatuses,
   getExternalTrackerInfo,
   getPlatforms,
   getProjectContext,
   getProjectInfo,
-  getReleasesCycles,
+  getReleases,
   rankProjectSuggestions,
   resolveProjectFromInfo,
   suggestProjects,
@@ -426,289 +427,373 @@ describe("getCustomLists", () => {
   });
 });
 
-describe("getReleasesCycles", () => {
-  const tree = {
-    text: ".",
-    children: [
-      {
-        projID: 100,
-        type: "Project A",
-        isArchived: false,
-        isLocked: false,
-        iconCls: "ad-project-ico",
-        expanded: true,
-        children: [
-          {
-            relID: 1001,
-            type: "Release A1",
-            isLocked: false,
-            scope: "release",
-            isArchived: false,
-            startdate: "2026-06-09T04:00:00",
-            targetdate: "2026-07-01T04:00:00",
-            iconCls: "ad-release-ico",
-            expanded: true,
-            children: [
-              {
-                cyclID: 5001,
-                type: "Cycle A1.1",
-                isLocked: false,
-                scope: "cycle",
-                isArchived: false,
-                iconCls: "ad-cycle-ico",
-                leaf: true,
-              },
-            ],
-          },
-        ],
-      },
-      {
-        projID: 200,
-        type: "Project B",
-        isArchived: false,
-        isLocked: false,
-        iconCls: "ad-project-ico",
-        expanded: true,
-        children: [
-          {
-            relID: 2001,
-            type: "Release B1",
-            isLocked: false,
-            scope: "release",
-            isArchived: false,
-            iconCls: "ad-release-ico",
-            expanded: true,
-            children: [
-              {
-                cyclID: 6001,
-                type: "Cycle B1.1",
-                isLocked: false,
-                scope: "cycle",
-                isArchived: false,
-                iconCls: "ad-cycle-ico",
-                leaf: true,
-              },
-            ],
-          },
-        ],
-      },
-    ],
+describe("getReleases", () => {
+  const response = {
+    data: [{ releaseId: 512, name: "Release 1.0" }],
+    total: 2,
+    pagination: { hasMore: true, next: "cursor-2" },
   };
 
-  const strippedA = {
-    projID: 100,
-    type: "Project A",
-    isArchived: false,
-    isLocked: false,
-    children: [
-      {
-        relID: 1001,
-        type: "Release A1",
-        isLocked: false,
-        scope: "release",
-        isArchived: false,
-        startdate: "2026-06-09T04:00:00",
-        targetdate: "2026-07-01T04:00:00",
-        children: [
-          {
-            cyclID: 5001,
-            type: "Cycle A1.1",
-            isLocked: false,
-            scope: "cycle",
-            isArchived: false,
-          },
-        ],
-      },
-    ],
-  };
+  it("POSTs to release/search and returns the page with its cursor", async () => {
+    mockFetchOk(response);
 
-  const strippedB = {
-    projID: 200,
-    type: "Project B",
-    isArchived: false,
-    isLocked: false,
-    children: [
-      {
-        relID: 2001,
-        type: "Release B1",
-        isLocked: false,
-        scope: "release",
-        isArchived: false,
-        children: [
-          {
-            cyclID: 6001,
-            type: "Cycle B1.1",
-            isLocked: false,
-            scope: "cycle",
-            isArchived: false,
-          },
-        ],
-      },
-    ],
-  };
-
-  const TREE_PATH = "/rest/admin/scope/tree";
-
-  /** `info` is applicationContext's projectInfo section, or its failure. */
-  function mockFetch(
-    treeBody: unknown,
-    info: unknown | Error = { currentProjectId: 200 },
-  ) {
-    routeFetch({
-      [TREE_PATH]: treeBody,
-      [APP_CONTEXT_PATH]: info instanceof Error ? info : { projectInfo: info },
-    });
-  }
-
-  function treeCalls() {
-    return callsTo(TREE_PATH);
-  }
-
-  function infoCalls() {
-    return callsTo(APP_CONTEXT_PATH);
-  }
-
-  it("posts showArchive: false by default with the project header", async () => {
-    mockFetch(tree);
-
-    await getReleasesCycles(token, baseUrl, projectKey);
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/scope/tree`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringContaining("SmartBear MCP Server"),
-        }),
-        body: JSON.stringify({ showArchive: false }),
-      }),
+    await expect(getReleases(token, baseUrl, projectKey, {})).resolves.toEqual(
+      response,
     );
+
+    const { url, method, headers } = sentRequest();
+    expect(url).toBe(`${baseUrl}/rest/api/1/release/search`);
+    expect(method).toBe("POST");
+    expect(headers).toMatchObject(jsonHeaders);
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
   });
 
   it.each([
-    true,
-    false,
-  ])("sends only showArchive: %s in the body", async (showArchive) => {
-    mockFetch(tree);
-
-    await getReleasesCycles(token, baseUrl, projectKey, {
-      showArchive,
-      projectID: 100,
-      allProjects: false,
-    });
-
-    expect(treeCalls()[0][1].body).toBe(JSON.stringify({ showArchive }));
-  });
-
-  it("trims to the current project resolved via applicationContext and strips UI fields", async () => {
-    mockFetch(tree, { currentProjectId: 200 });
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey);
-
-    expect(infoCalls()).toHaveLength(1);
-    expect(infoCalls()[0][1].headers.project).toBe(projectKey);
-    expect(result).toEqual({ children: [strippedB] });
-  });
-
-  it("matches a string currentProjectId against numeric projID", async () => {
-    mockFetch(tree, { currentProjectId: "100" });
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey);
-
-    expect(result).toEqual({ children: [strippedA] });
-  });
-
-  it("uses the explicit projectID and skips applicationContext", async () => {
-    mockFetch(tree);
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey, {
-      projectID: 100,
-    });
-
-    expect(infoCalls()).toHaveLength(0);
-    expect(result).toEqual({ children: [strippedA] });
-  });
-
-  it("returns every project (stripped) when allProjects is true, without applicationContext", async () => {
-    mockFetch(tree);
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey, {
-      allProjects: true,
-      projectID: 100,
-    });
-
-    expect(infoCalls()).toHaveLength(0);
-    expect(result).toEqual({ children: [strippedA, strippedB] });
-  });
-
-  it.each([
-    ["applicationContext fails", new Error("boom")],
-    ["the resolved project is not in the tree", { currentProjectId: 999 }],
-    ["applicationContext has no currentProjectId", {}],
-  ])("falls back to the full tree when %s", async (_label, info) => {
-    mockFetch(tree, info);
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey);
-
-    expect(result).toEqual({ children: [strippedA, strippedB] });
-  });
-
-  it("uses the default project key for both calls when not provided", async () => {
-    mockFetch(tree);
-
-    await getReleasesCycles(token, baseUrl);
-
-    expect(treeCalls()[0][1].headers.project).toBe("default");
-    expect(infoCalls()[0][1].headers.project).toBe("default");
-  });
-
-  it("uses the default base URL when not provided", async () => {
-    mockFetch({ text: ".", children: [] });
-
-    await getReleasesCycles(token, "", projectKey);
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      "https://testmanagement.qmetry.com/rest/admin/scope/tree",
-      expect.objectContaining({ method: "POST" }),
-    );
-  });
-
-  it.each([
+    ["10 releases in the API's own order by default", {}, { limit: 10 }],
     [
-      "an empty children array unchanged (minus text)",
-      { text: ".", children: [] },
-      { children: [] },
+      "the caller's limit, filter, sort and fields",
+      {
+        limit: 25,
+        filter: { name: "release 1", isArchived: true, cycleCount: 0 },
+        sort: { name: "ASC" as const },
+        fields: ["releaseId" as const, "cycleCount" as const],
+      },
+      {
+        limit: 25,
+        filter: { name: "release 1", isArchived: true, cycleCount: 0 },
+        sort: { name: "ASC" },
+        fields: ["releaseId", "cycleCount"],
+      },
     ],
     [
-      "a response without a children array as-is",
-      { message: "nothing" },
-      { message: "nothing" },
+      "only the cursor and limit for a following page",
+      {
+        next: "cursor-2",
+        limit: 25,
+        filter: { name: "release" },
+        sort: { name: "ASC" as const },
+        fields: ["name" as const],
+      },
+      { next: "cursor-2", limit: 25 },
     ],
-  ])("returns %s", async (_label, body, expected) => {
-    mockFetch(body);
+  ])("sends %s", async (_label, payload, sent) => {
+    mockFetchOk(response);
+
+    await getReleases(token, baseUrl, projectKey, payload);
+
+    expect(sentRequest().body).toEqual(sent);
+  });
+
+  it("surfaces QMetry's message for a rejected request", async () => {
+    mockFetchFail(403, {
+      success: false,
+      message: "Your plan does not include this API.",
+    });
+
+    await expect(getReleases(token, baseUrl, projectKey, {})).rejects.toThrow(
+      /QMetry API error 403: Your plan does not include this API\./,
+    );
+  });
+});
+
+describe("getCycles", () => {
+  const RELEASE_PATH = "/rest/api/1/release/search";
+  const CYCLE_PATH = "/rest/api/1/cycle/search";
+  const DEFAULT_FIELDS = ["cycleId", "name", "releaseId", "associatedRelease"];
+  const EMPTY = {
+    data: [],
+    total: 0,
+    pagination: { hasMore: false, next: null },
+  };
+  const cyclePage = {
+    data: [
+      {
+        cycleId: 901,
+        name: "Sprint 1",
+        releaseId: 512,
+        associatedRelease: "Release 1.0",
+      },
+    ],
+    total: 1,
+    pagination: { hasMore: false, next: null },
+  };
+
+  type Release = { releaseId: number; name: string };
+  const RELEASE_1: Release = { releaseId: 512, name: "Release 1" };
+  const RELEASE_10: Release = { releaseId: 520, name: "Release 10" };
+  const OLD_RELEASE: Release = { releaseId: 300, name: "Release 0.9" };
+
+  const releasePage = (data: Release[], total = data.length) => ({
+    ...EMPTY,
+    data,
+    total,
+  });
+
+  /** Answers release/search from the active or archived list, as QMetry does. */
+  function mockSearch({
+    active = [],
+    archived = [],
+    activeTotal,
+    cycles = cyclePage,
+  }: {
+    active?: Release[];
+    archived?: Release[];
+    activeTotal?: number;
+    cycles?: unknown;
+  }) {
+    globalThis.fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+      if (String(url).endsWith(CYCLE_PATH)) return mockOk(cycles);
+      const body = JSON.parse(String(init?.body));
+      return mockOk(
+        body.filter?.isArchived === true
+          ? releasePage(archived)
+          : releasePage(active, activeTotal),
+      );
+    }) as unknown as typeof fetch;
+  }
+
+  const bodiesTo = (path: string) =>
+    callsTo(path).map(([, init]: any[]) => JSON.parse(init.body));
+
+  describe("with a releaseId", () => {
+    it("POSTs once to cycle/search and returns the page unchanged", async () => {
+      mockSearch({});
+
+      await expect(
+        getCycles(token, baseUrl, projectKey, { releaseId: 512 }),
+      ).resolves.toEqual(cyclePage);
+
+      const { url, method, headers, body } = sentRequest();
+      expect(url).toBe(`${baseUrl}${CYCLE_PATH}`);
+      expect(method).toBe("POST");
+      expect(headers).toMatchObject(jsonHeaders);
+      expect(body).toEqual({
+        releaseId: 512,
+        limit: 10,
+        fields: DEFAULT_FIELDS,
+      });
+      expect(globalThis.fetch).toHaveBeenCalledOnce();
+    });
+
+    it("sends the caller's releases, limit, filter, sort and fields", async () => {
+      mockSearch({});
+
+      await getCycles(token, baseUrl, projectKey, {
+        releaseId: [512, 520],
+        limit: 25,
+        filter: { name: "sprint", isArchived: true },
+        sort: { name: "ASC" },
+        fields: ["cycleId", "startDateUtc"],
+      });
+
+      expect(sentRequest().body).toEqual({
+        releaseId: [512, 520],
+        limit: 25,
+        filter: { name: "sprint", isArchived: true },
+        sort: { name: "ASC" },
+        fields: ["cycleId", "startDateUtc"],
+      });
+    });
+
+    // QMetry's own default for an empty list has no release in the rows.
+    it("treats an empty fields list as the default", async () => {
+      mockSearch({});
+
+      await getCycles(token, baseUrl, projectKey, {
+        releaseId: 512,
+        fields: [],
+      });
+
+      expect(sentRequest().body.fields).toEqual(DEFAULT_FIELDS);
+    });
+  });
+
+  it("sends only the cursor and limit for a following page", async () => {
+    mockSearch({});
+
+    await getCycles(token, baseUrl, projectKey, {
+      next: "cursor-2",
+      limit: 25,
+      releaseName: "Release 1",
+      filter: { name: "sprint" },
+      fields: ["name"],
+    });
+
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
+    expect(sentRequest().url).toBe(`${baseUrl}${CYCLE_PATH}`);
+    expect(sentRequest().body).toEqual({ next: "cursor-2", limit: 25 });
+  });
+
+  describe("without a releaseId", () => {
+    it("looks up every active release, then searches their cycles", async () => {
+      mockSearch({ active: [RELEASE_10, RELEASE_1] });
+
+      await expect(
+        getCycles(token, baseUrl, projectKey, { filter: { name: "sprint 1" } }),
+      ).resolves.toEqual(cyclePage);
+
+      expect(bodiesTo(RELEASE_PATH)).toEqual([
+        { limit: 500, fields: ["releaseId", "name"] },
+      ]);
+      expect(bodiesTo(CYCLE_PATH)).toEqual([
+        {
+          releaseId: [520, 512],
+          limit: 10,
+          filter: { name: "sprint 1" },
+          fields: DEFAULT_FIELDS,
+        },
+      ]);
+      expect(callsTo(RELEASE_PATH)[0][1].headers.project).toBe(projectKey);
+    });
+
+    // releaseName is this server's own input: QMetry must never receive it.
+    it("filters the release lookup by releaseName and keeps it out of cycle/search", async () => {
+      mockSearch({ active: [RELEASE_10] });
+
+      await getCycles(token, baseUrl, projectKey, { releaseName: "release" });
+
+      expect(bodiesTo(RELEASE_PATH)[0].filter).toEqual({ name: "release" });
+      expect(bodiesTo(CYCLE_PATH)[0]).not.toHaveProperty("releaseName");
+    });
+
+    it.each([
+      ["only the release with exactly that name", " release 1 ", [512]],
+      ["every match when none has exactly that name", "Release", [520, 512]],
+    ])("searches %s", async (_label, releaseName, releaseId) => {
+      mockSearch({ active: [RELEASE_10, RELEASE_1] });
+
+      await getCycles(token, baseUrl, projectKey, { releaseName });
+
+      expect(bodiesTo(CYCLE_PATH)[0].releaseId).toEqual(releaseId);
+    });
+
+    it("looks in active and archived releases for archived cycles", async () => {
+      mockSearch({ active: [RELEASE_1], archived: [OLD_RELEASE] });
+
+      await getCycles(token, baseUrl, projectKey, {
+        releaseName: "release",
+        filter: { isArchived: true },
+      });
+
+      expect(bodiesTo(RELEASE_PATH).map((b: any) => b.filter)).toEqual([
+        { name: "release" },
+        { name: "release", isArchived: true },
+      ]);
+      expect(bodiesTo(CYCLE_PATH)[0]).toMatchObject({
+        releaseId: [512, 300],
+        filter: { isArchived: true },
+      });
+    });
+
+    it("looks in active releases only when active cycles are asked for", async () => {
+      mockSearch({ active: [RELEASE_1], archived: [OLD_RELEASE] });
+
+      await getCycles(token, baseUrl, projectKey, {
+        filter: { isArchived: false },
+      });
+
+      expect(callsTo(RELEASE_PATH)).toHaveLength(1);
+      expect(bodiesTo(CYCLE_PATH)[0].releaseId).toEqual([512]);
+    });
+
+    it("refuses more releases than one cycle search accepts", async () => {
+      mockSearch({ active: [RELEASE_1], activeTotal: 501 });
+
+      await expect(getCycles(token, baseUrl, projectKey, {})).rejects.toThrow(
+        /501 releases.*at most 500.*releaseName.*releaseId/s,
+      );
+      expect(callsTo(CYCLE_PATH)).toHaveLength(0);
+    });
+
+    it("counts active and archived releases together against that limit", async () => {
+      mockSearch({
+        active: [RELEASE_1],
+        activeTotal: 500,
+        archived: [OLD_RELEASE],
+      });
+
+      await expect(
+        getCycles(token, baseUrl, projectKey, { filter: { isArchived: true } }),
+      ).rejects.toThrow(/501 releases/);
+    });
+
+    it("reports a failed release lookup without searching cycles", async () => {
+      mockFetchFail(403, { message: "Your plan does not include this API." });
+
+      await expect(getCycles(token, baseUrl, projectKey, {})).rejects.toThrow(
+        /Your plan does not include this API\.[\s\S]*release\/search/,
+      );
+      expect(callsTo(CYCLE_PATH)).toHaveLength(0);
+    });
+  });
+
+  it("rejects releaseId and releaseName together before any request", async () => {
+    mockSearch({});
 
     await expect(
-      getReleasesCycles(token, baseUrl, projectKey, {}),
-    ).resolves.toEqual(expected);
+      getCycles(token, baseUrl, projectKey, {
+        releaseId: 512,
+        releaseName: "Release 1",
+      }),
+    ).rejects.toThrow(/either 'releaseId' or 'releaseName'/);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it("throws on a non-OK scope/tree response", async () => {
-    mockFetchFail(401, "Unauthorized");
+  // QMetry answers an archived release with a plain empty list, which reads as
+  // "this release has no cycles" unless the result says what was not searched.
+  describe("empty results", () => {
+    it("says archived releases were not searched when no release matches", async () => {
+      mockSearch({ archived: [OLD_RELEASE] });
 
-    await expect(getReleasesCycles(token, baseUrl, projectKey)).rejects.toThrow(
-      /QMetry API error 401/,
-    );
-  });
+      const result: any = await getCycles(token, baseUrl, projectKey, {
+        releaseName: "Release 0.9",
+      });
 
-  it("propagates network errors from scope/tree", async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error("Network error"));
+      expect(result).toMatchObject(EMPTY);
+      expect(result._note).toMatch(
+        /No active release.*'Release 0\.9'.*not searched.*filter\.isArchived: true/s,
+      );
+      expect(callsTo(CYCLE_PATH)).toHaveLength(0);
+    });
 
-    await expect(getReleasesCycles(token, baseUrl, projectKey)).rejects.toThrow(
-      "Network error",
-    );
+    it("says so when neither an active nor an archived release matches", async () => {
+      mockSearch({});
+
+      const result: any = await getCycles(token, baseUrl, projectKey, {
+        releaseName: "Nope",
+        filter: { isArchived: true },
+      });
+
+      expect(result).toMatchObject(EMPTY);
+      expect(result._note).toMatch(
+        /No active or archived release.*'Nope'.*'Fetch Releases'/s,
+      );
+      expect(callsTo(CYCLE_PATH)).toHaveLength(0);
+    });
+
+    it("says archived cycles were not searched when no active cycle matches", async () => {
+      mockSearch({ cycles: EMPTY });
+
+      const result: any = await getCycles(token, baseUrl, projectKey, {
+        releaseId: 300,
+      });
+
+      expect(result).toMatchObject(EMPTY);
+      expect(result._note).toMatch(
+        /No active cycle.*not searched.*filter\.isArchived: true/s,
+      );
+    });
+
+    it.each([
+      ["isArchived was set", { releaseId: 300, filter: { isArchived: true } }],
+      ["it is a following page", { next: "cursor-2" }],
+    ])("adds no note when %s", async (_label, payload) => {
+      mockSearch({ cycles: EMPTY });
+
+      await expect(
+        getCycles(token, baseUrl, projectKey, payload),
+      ).resolves.toEqual(EMPTY);
+    });
   });
 });
 
