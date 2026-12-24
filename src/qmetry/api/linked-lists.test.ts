@@ -6,22 +6,12 @@ import {
   fetchLinkedIssuesByTestCaseRun,
   fetchTestCasesByTestSuite,
 } from "../client/testsuite.js";
-import { TOOLS } from "../client/tools/index.js";
 import { omitListUiMetadata } from "../client/utils.js";
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 import {
   LinkedIssuesByTestCaseRunArgsSchema,
   TestCasesLinkedToRequirementArgsSchema,
 } from "../types/common.js";
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
-
-const mockOk = (data: unknown) => ({
-  ok: true,
-  json: async () => data,
-  text: async () => JSON.stringify(data),
-});
 
 /** Shape of a QMetry linked-entity list response, as captured from a real instance (values anonymised). */
 function gridResponse(rows: Record<string, unknown>[]) {
@@ -335,38 +325,5 @@ describe("linked-entity list schemas (backward compatibility)", () => {
 
     expect(parsed.rqID).toBe(4791316);
     expect(parsed).not.toHaveProperty("getColumns");
-  });
-});
-
-describe("linked-entity list descriptors", () => {
-  const titles = [
-    "Fetch Test Cases Linked to Requirement",
-    "Fetch Requirements Linked to Test Case",
-    "Fetch Test Cases Linked to Test Suite",
-    "Fetch Linked Issues of Test Case Run",
-    "Fetch Issues Linked to Test Case",
-  ];
-
-  it.each(titles)("%s: every example validates against its schema", (title) => {
-    const tool = TOOLS.find((t) => t.title === title);
-    expect(tool?.inputSchema).toBeDefined();
-    const schema = tool?.inputSchema as NonNullable<
-      typeof tool
-    >["inputSchema"] &
-      object;
-    for (const example of tool?.examples ?? []) {
-      expect(
-        schema.safeParse(example.parameters).success,
-        example.description,
-      ).toBe(true);
-    }
-  });
-
-  it.each(titles)("%s: has no blank hints or guessed list IDs", (title) => {
-    const tool = TOOLS.find((t) => t.title === title);
-    for (const hint of tool?.hints ?? []) {
-      expect(hint.trim().length).toBeGreaterThan(10);
-      expect(hint).not.toMatch(/Typically 1=/);
-    }
   });
 });

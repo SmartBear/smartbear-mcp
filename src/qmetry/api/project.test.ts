@@ -20,6 +20,17 @@ import {
 } from "../client/project.js";
 import { QMETRY_DATE_TIME_FORMATS } from "../config/constants.js";
 import {
+  baseUrl,
+  jsonHeaders,
+  mockFail,
+  mockFetchFail,
+  mockFetchOk,
+  mockOk,
+  projectKey,
+  sentRequest,
+  token,
+} from "../test-helpers.js";
+import {
   UpdateCycleArgsSchema,
   UpdateReleaseArgsSchema,
 } from "../types/common.js";
@@ -72,23 +83,15 @@ const trackerInfoResponse = {
   authenticationInfo: [],
 };
 
-function jsonResponse(body: unknown) {
-  return {
-    ok: true,
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-  };
-}
-
 /** Routes fetch calls by path suffix; an Error value answers with HTTP 500. */
 function routeFetch(routes: Record<string, unknown>) {
   global.fetch = vi.fn().mockImplementation(async (url: string) => {
     for (const [path, body] of Object.entries(routes)) {
       if (url.endsWith(path)) {
         if (body instanceof Error) {
-          return { ok: false, status: 500, text: async () => body.message };
+          return mockFail(500, body.message);
         }
-        return jsonResponse(body);
+        return mockOk(body);
       }
     }
     throw new Error(`unexpected URL ${url}`);
@@ -101,11 +104,11 @@ function callsTo(path: string) {
   );
 }
 
-describe("getApplicationContext", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
+beforeEach(() => {
+  vi.resetAllMocks();
+});
 
+describe("getApplicationContext", () => {
   it("GETs applicationContext with the project header", async () => {
     routeFetch({ [APP_CONTEXT_PATH]: appContextResponse });
 
@@ -147,10 +150,6 @@ describe("getApplicationContext", () => {
 });
 
 describe("getProjectContext", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("flattens projectInfo and adds the user's date format", async () => {
     routeFetch({ [APP_CONTEXT_PATH]: appContextResponse });
 
@@ -185,10 +184,6 @@ describe("getProjectContext", () => {
 });
 
 describe("getExternalTrackerInfo", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("GETs externaltracker and keeps only the tracker flags", async () => {
     routeFetch({ [TRACKER_INFO_PATH]: trackerInfoResponse });
 
@@ -207,10 +202,6 @@ describe("getExternalTrackerInfo", () => {
 });
 
 describe("getProjectInfo", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("combines applicationContext and externaltracker, dropping omitted fields", async () => {
     routeFetch({
       [APP_CONTEXT_PATH]: appContextResponse,
@@ -313,10 +304,6 @@ describe("getExecutionStatuses", () => {
     },
   ];
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("reads the roleID, then lists the statuses for it, trimmed", async () => {
     routeFetch({
       [ROLE_RIGHTS_PATH]: {
@@ -395,10 +382,6 @@ describe("getExecutionStatuses", () => {
 describe("getCustomLists", () => {
   const LIST_PATH = "/rest/api/1/project/listfieldvalues";
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("POSTs an empty body with the project header and returns the lists", async () => {
     const lists = {
       priority: [
@@ -444,10 +427,6 @@ describe("getCustomLists", () => {
 });
 
 describe("getReleasesCycles", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
   const tree = {
     text: ".",
     children: [
@@ -568,47 +547,26 @@ describe("getReleasesCycles", () => {
     ],
   };
 
-  function okResponse(body: unknown) {
-    return {
-      ok: true,
-      json: async () => body,
-      text: async () => JSON.stringify(body),
-    };
-  }
+  const TREE_PATH = "/rest/admin/scope/tree";
 
-  /**
-   * Routes scope/tree and applicationContext to separate responses; `info`
-   * is the applicationContext's projectInfo section.
-   */
+  /** `info` is applicationContext's projectInfo section, or its failure. */
   function mockFetch(
     treeBody: unknown,
     info: unknown | Error = { currentProjectId: 200 },
   ) {
-    global.fetch = vi.fn().mockImplementation(async (url: string) => {
-      if (url.endsWith("/rest/admin/scope/tree")) return okResponse(treeBody);
-      if (url.endsWith(APP_CONTEXT_PATH)) {
-        if (info instanceof Error) {
-          return { ok: false, status: 500, text: async () => info.message };
-        }
-        return okResponse({ projectInfo: info });
-      }
-      throw new Error(`unexpected URL ${url}`);
+    routeFetch({
+      [TREE_PATH]: treeBody,
+      [APP_CONTEXT_PATH]: info instanceof Error ? info : { projectInfo: info },
     });
   }
 
   function treeCalls() {
-    return (global.fetch as any).mock.calls.filter(([url]: [string]) =>
-      url.endsWith("/rest/admin/scope/tree"),
-    );
+    return callsTo(TREE_PATH);
   }
 
   function infoCalls() {
     return callsTo(APP_CONTEXT_PATH);
   }
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
 
   it("posts showArchive: false by default with the project header", async () => {
     mockFetch(tree);
@@ -686,24 +644,12 @@ describe("getReleasesCycles", () => {
     expect(result).toEqual({ children: [strippedA, strippedB] });
   });
 
-  it("falls back to the full tree when applicationContext fails", async () => {
-    mockFetch(tree, new Error("boom"));
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey);
-
-    expect(result).toEqual({ children: [strippedA, strippedB] });
-  });
-
-  it("falls back to the full tree when the resolved project is not in the tree", async () => {
-    mockFetch(tree, { currentProjectId: 999 });
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey);
-
-    expect(result).toEqual({ children: [strippedA, strippedB] });
-  });
-
-  it("falls back to the full tree when applicationContext has no currentProjectId", async () => {
-    mockFetch(tree, {});
+  it.each([
+    ["applicationContext fails", new Error("boom")],
+    ["the resolved project is not in the tree", { currentProjectId: 999 }],
+    ["applicationContext has no currentProjectId", {}],
+  ])("falls back to the full tree when %s", async (_label, info) => {
+    mockFetch(tree, info);
 
     const result = await getReleasesCycles(token, baseUrl, projectKey);
 
@@ -730,28 +676,27 @@ describe("getReleasesCycles", () => {
     );
   });
 
-  it("returns an empty children array unchanged (minus text)", async () => {
-    mockFetch({ text: ".", children: [] });
+  it.each([
+    [
+      "an empty children array unchanged (minus text)",
+      { text: ".", children: [] },
+      { children: [] },
+    ],
+    [
+      "a response without a children array as-is",
+      { message: "nothing" },
+      { message: "nothing" },
+    ],
+  ])("returns %s", async (_label, body, expected) => {
+    mockFetch(body);
 
-    const result = await getReleasesCycles(token, baseUrl, projectKey, {});
-
-    expect(result).toEqual({ children: [] });
-  });
-
-  it("returns a response without a children array as-is", async () => {
-    mockFetch({ message: "nothing" });
-
-    const result = await getReleasesCycles(token, baseUrl, projectKey, {});
-
-    expect(result).toEqual({ message: "nothing" });
+    await expect(
+      getReleasesCycles(token, baseUrl, projectKey, {}),
+    ).resolves.toEqual(expected);
   });
 
   it("throws on a non-OK scope/tree response", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      text: async () => "Unauthorized",
-    });
+    mockFetchFail(401, "Unauthorized");
 
     await expect(getReleasesCycles(token, baseUrl, projectKey)).rejects.toThrow(
       /QMetry API error 401/,
@@ -767,815 +712,325 @@ describe("getReleasesCycles", () => {
   });
 });
 
-describe("getBuilds", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it("should call fetch with correct URL and headers for default payload", async () => {
-    const mockResponse = {
-      data: [
-        {
-          buildID: 12345,
-          name: "Build 1.0",
-          isArchived: false,
-          createdDate: "01-01-2024 10:00:00",
-          createdBy: "developer",
-          projectID: 4811,
-        },
-      ],
-      total: 1,
-    };
-
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const result = await getBuilds(token, baseUrl, projectKey, {});
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/drop/list`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-        body: expect.stringContaining('"start":0'),
-      }),
-    );
-
-    expect(result).toEqual(mockResponse);
-  });
-
-  it("should call fetch with custom pagination and filter payload", async () => {
-    const mockResponse = {
-      data: [
-        {
-          buildID: 12346,
-          name: "Build 2.0",
-          isArchived: true,
-          createdDate: "02-01-2024 10:00:00",
-          createdBy: "developer",
-          projectID: 4811,
-        },
-      ],
-      total: 1,
-    };
-
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const customPayload = {
+describe.each([
+  {
+    name: "getBuilds",
+    fetchList: getBuilds,
+    path: "/rest/admin/drop/list",
+    defaults: { start: 0, page: 1, limit: 10, filter: "[]" },
+    custom: {
       start: 10,
       limit: 20,
       page: 2,
       filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-    };
-
-    const result = await getBuilds(token, baseUrl, projectKey, customPayload);
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/drop/list`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-        body: expect.stringContaining('"start":10'),
-      }),
-    );
-
-    // Verify the body contains all the expected values
-    const fetchCall = (global.fetch as any).mock.calls[0];
-    const body = JSON.parse(fetchCall[1].body);
-    expect(body).toMatchObject({
-      start: 10,
-      limit: 20,
-      page: 2,
-      filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-    });
-
-    expect(result).toEqual(mockResponse);
-  });
-});
-
-describe("getApiQuotaStatus", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it("should GET the quota status with scope 'default' header and no body", async () => {
-    const mockResponse = {
-      limitEnabled: true,
-      hourly: {
-        limit: 1000,
-        consumed: 0,
-        remaining: 1000,
-        resetsAt: "2026-10-14T16:00:00Z",
-      },
-      daily: {
-        limit: 10000,
-        consumed: 128,
-        remaining: 9872,
-        resetsAt: "2026-10-15T00:00:00Z",
-      },
-      serverTime: "2026-10-14T15:09:47.857786253Z",
-    };
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const result = await getApiQuotaStatus(token, baseUrl, projectKey, {});
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/apiquota/status`,
-      expect.objectContaining({
-        method: "GET",
-        headers: expect.objectContaining({
-          apikey: token,
-          scope: "default",
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-      }),
-    );
-    const fetchCall = (global.fetch as any).mock.calls[0];
-    expect(fetchCall[1].body).toBeUndefined();
-    expect(result).toEqual(mockResponse);
-  });
-
-  it("should propagate API errors", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      statusText: "Unauthorized",
-      json: async () => ({ message: "Invalid API key" }),
-      text: async () => "Invalid API key",
-    });
-
-    await expect(
-      getApiQuotaStatus(token, baseUrl, projectKey, {}),
-    ).rejects.toThrow();
-  });
-});
-
-describe("getPlatforms", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it("should call fetch with correct URL and headers for default payload", async () => {
-    const mockResponse = {
-      data: [
-        {
-          platformID: 18994,
-          name: "Android",
-          isPlatformArchived: false,
-          createdDate: "16-02-2021 12:45:26",
-          createdBy: "jatin",
-          projectID: 4811,
-          platformAttribute: " Language : CN, System Version : iOS 12",
-        },
-      ],
-      total: 1,
-    };
-
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const result = await getPlatforms(token, baseUrl, projectKey, {});
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/platform/list`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-        body: expect.stringContaining('"start":0'),
-      }),
-    );
-
-    // Verify the body contains the expected default values
-    const fetchCall = (global.fetch as any).mock.calls[0];
-    const body = JSON.parse(fetchCall[1].body);
-    expect(body).toMatchObject({
+    },
+  },
+  {
+    name: "getPlatforms",
+    fetchList: getPlatforms,
+    path: "/rest/admin/platform/list",
+    defaults: {
       start: 0,
       page: 1,
       limit: 10,
       filter: "[]",
       sort: expect.stringContaining("name"),
-    });
+    },
+    custom: {
+      start: 0,
+      limit: 25,
+      page: 1,
+      sort: '[{"property":"platformID","direction":"DESC"}]',
+      filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
+    },
+  },
+])("$name", ({ fetchList, path, defaults, custom }) => {
+  it.each([
+    ["default pagination and filter", {}, defaults],
+    ["the caller's pagination, filter and sort", custom, custom],
+  ])("POSTs %s", async (_label, payload, sent) => {
+    const response = { data: [{ projectID: 4811, name: "Row" }], total: 1 };
+    mockFetchOk(response);
 
-    expect(result).toEqual(mockResponse);
+    await expect(
+      fetchList(token, baseUrl, projectKey, payload),
+    ).resolves.toEqual(response);
+
+    const { url, method, headers, body } = sentRequest();
+    expect(url).toBe(`${baseUrl}${path}`);
+    expect(method).toBe("POST");
+    expect(headers).toMatchObject({
+      ...jsonHeaders,
+      "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
+    });
+    expect(body).toMatchObject(sent);
+  });
+});
+
+describe("getApiQuotaStatus", () => {
+  it("should GET the quota status with scope 'default' header and no body", async () => {
+    const response = {
+      limitEnabled: true,
+      hourly: { limit: 1000, consumed: 0, remaining: 1000 },
+      daily: { limit: 10000, consumed: 128, remaining: 9872 },
+    };
+    mockFetchOk(response);
+
+    await expect(
+      getApiQuotaStatus(token, baseUrl, projectKey, {}),
+    ).resolves.toEqual(response);
+
+    const { url, method, headers, body } = sentRequest();
+    expect(url).toBe(`${baseUrl}/rest/admin/apiquota/status`);
+    expect(method).toBe("GET");
+    expect(headers).toMatchObject({
+      apikey: token,
+      scope: "default",
+      "Content-Type": "application/json",
+      "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
+    });
+    expect(body).toBeUndefined();
   });
 
-  it("should call fetch with custom sorting and archive filter payload", async () => {
-    const mockResponse = {
-      data: [
-        {
-          platformID: 15139,
-          name: "Mac Pro",
-          isPlatformArchived: true,
-          createdDate: "15-05-2020 00:29:40",
-          createdBy: "afzal.ansari",
-          projectID: 4811,
+  it("should propagate API errors", async () => {
+    mockFetchFail(401, "Invalid API key");
+    await expect(
+      getApiQuotaStatus(token, baseUrl, projectKey, {}),
+    ).rejects.toThrow(/QMetry API error 401: Invalid API key/);
+  });
+});
+
+describe("create and update releases and cycles", () => {
+  type WriteFn = (
+    token: string,
+    baseUrl: string,
+    project: string,
+    payload: any,
+  ) => Promise<unknown>;
+  const send = (write: WriteFn, payload: unknown) =>
+    write(token, baseUrl, projectKey, payload);
+
+  it.each<
+    [
+      name: string,
+      method: string,
+      path: string,
+      payload: unknown,
+      write: WriteFn,
+    ]
+  >([
+    [
+      "createRelease",
+      "POST",
+      "/rest/admin/release",
+      {
+        release: {
+          name: "Release 2.0",
+          description: "Major release",
+          startDate: "01-01-2024",
+          targetDate: "31-03-2024",
         },
-      ],
-      total: 1,
-    };
-
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const customPayload = {
-      start: 0,
-      limit: 25,
-      page: 1,
-      sort: '[{"property":"platformID","direction":"DESC"}]',
-      filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-    };
-
-    const result = await getPlatforms(
-      token,
-      baseUrl,
-      projectKey,
-      customPayload,
-    );
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/platform/list`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-        body: expect.stringContaining('"start":0'),
-      }),
-    );
-
-    // Verify the body contains all the expected values
-    const fetchCall = (global.fetch as any).mock.calls[0];
-    const body = JSON.parse(fetchCall[1].body);
-    expect(body).toMatchObject({
-      start: 0,
-      limit: 25,
-      page: 1,
-      sort: '[{"property":"platformID","direction":"DESC"}]',
-      filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-    });
-
-    expect(result).toEqual(mockResponse);
-  });
-});
-
-describe("createRelease", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it("should call fetch with correct URL and headers for creating a release with cycle", async () => {
-    const mockResponse = {
-      success: true,
-      releaseID: 12345,
-      message: "Release created successfully",
-    };
-
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const payload = {
-      release: {
-        name: "Release 2.0",
-        description: "Major release",
-        startDate: "01-01-2024",
-        targetDate: "31-03-2024",
+        cycle: { name: "Sprint 1", isLocked: false, isArchived: false },
       },
-      cycle: {
-        name: "Sprint 1",
-        isLocked: false,
-        isArchived: false,
+      createRelease,
+    ],
+    [
+      "createCycle",
+      "POST",
+      "/rest/admin/cycle",
+      {
+        cycle: {
+          name: "Sprint 2",
+          startDate: "01-02-2024",
+          targetDate: "15-02-2024",
+          releaseID: 12345,
+        },
       },
-    };
-
-    const result = await createRelease(token, baseUrl, projectKey, payload);
-
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/release`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-      }),
-    );
-
-    const fetchCall = (globalThis.fetch as any).mock.calls[0];
-    const body = JSON.parse(fetchCall[1].body);
-    expect(body).toMatchObject({
-      release: {
-        name: "Release 2.0",
-        description: "Major release",
-        startDate: "01-01-2024",
-        targetDate: "31-03-2024",
+      createCycle,
+    ],
+    [
+      "updateRelease",
+      "PUT",
+      "/rest/admin/release",
+      {
+        release: {
+          projectID: 347,
+          releaseID: 1631,
+          name: "Q3-25 Performance Benchmarking Test.2",
+          description: "<p><strong>Sprint 53</strong></p>",
+          startDate: "06-25-2025",
+          targetDate: "06-26-2025",
+        },
       },
-      cycle: {
-        name: "Sprint 1",
-        isLocked: false,
-        isArchived: false,
+      updateRelease,
+    ],
+    [
+      "updateRelease",
+      "PUT",
+      "/rest/admin/release",
+      {
+        release: { projectID: 347, releaseID: 1631, targetDate: "06-26-2025" },
       },
+      updateRelease,
+    ],
+    [
+      "updateCycle",
+      "PUT",
+      "/rest/admin/cycle",
+      { cycle: { name: "Updated Sprint 2", buildID: 1494, releaseID: 3729 } },
+      updateCycle,
+    ],
+    [
+      "updateCycle",
+      "PUT",
+      "/rest/admin/cycle",
+      { cycle: { buildID: 1494, releaseID: 3729, targetDate: "11-11-2018" } },
+      updateCycle,
+    ],
+  ])("%s sends a %s to %s: %j", async (_name, method, path, payload, write) => {
+    const response = { success: true, message: "Done" };
+    mockFetchOk(response);
+
+    await expect(send(write, payload)).resolves.toEqual(response);
+
+    const sent = sentRequest();
+    expect(sent.url).toBe(`${baseUrl}${path}`);
+    expect(sent.method).toBe(method);
+    expect(sent.headers).toMatchObject({
+      ...jsonHeaders,
+      "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
     });
-
-    expect(result).toEqual(mockResponse);
+    // Updates must send nothing beyond the given fields; creates add defaults.
+    if (method === "PUT") expect(sent.body).toEqual(payload);
+    else expect(sent.body).toMatchObject(payload as object);
   });
 
-  it("should throw error when release name is missing", async () => {
-    const payload = {
-      release: {
-        name: undefined as any,
-      },
-    };
+  const missing = (field: string) =>
+    `Missing or invalid required parameter: '${field}'`;
 
-    await expect(
-      createRelease(token, baseUrl, projectKey, payload),
-    ).rejects.toThrow(
-      "[createRelease] Missing or invalid required parameter: 'release.name'",
-    );
-  });
-});
-
-describe("createCycle", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it("should call fetch with correct URL and headers for creating a cycle", async () => {
-    const mockResponse = {
-      success: true,
-      cycleID: 67890,
-      message: "Cycle created successfully",
-    };
-
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const payload = {
-      cycle: {
-        name: "Sprint 2",
-        startDate: "01-02-2024",
-        targetDate: "15-02-2024",
-        releaseID: 12345,
-      },
-    };
-
-    const result = await createCycle(token, baseUrl, projectKey, payload);
-
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/cycle`,
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-      }),
-    );
-
-    expect(result).toEqual(mockResponse);
-  });
-
-  it("should throw error when cycle name is missing", async () => {
-    const payload = {
-      cycle: {
-        name: undefined as any,
-        releaseID: 12345,
-      },
-    };
-
-    await expect(
-      createCycle(token, baseUrl, projectKey, payload),
-    ).rejects.toThrow(
-      "[createCycle] Missing or invalid required parameter: 'cycle.name'",
-    );
-  });
-});
-
-describe("updateCycle", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it("should call fetch with correct URL and headers for updating a cycle", async () => {
-    const mockResponse = {
-      success: true,
-      message: "Cycle updated successfully",
-    };
-
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse),
-    });
-
-    const payload = {
-      cycle: {
-        name: "Updated Sprint 2",
-        buildID: 1494,
-        releaseID: 3729,
-      },
-    };
-
-    const result = await updateCycle(token, baseUrl, projectKey, payload);
-
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/cycle`,
-      expect.objectContaining({
-        method: "PUT",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-          "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
-        }),
-      }),
-    );
-
-    const fetchCall = (globalThis.fetch as any).mock.calls[0];
-    const body = JSON.parse(fetchCall[1].body);
-    expect(body).toMatchObject({
-      cycle: {
-        name: "Updated Sprint 2",
-        buildID: 1494,
-        releaseID: 3729,
-      },
-    });
-
-    expect(result).toEqual(mockResponse);
-  });
-
-  it("should throw error when buildID is missing", async () => {
-    const payload = {
-      cycle: {
-        buildID: undefined as any,
-        releaseID: 3729,
-      },
-    };
-
-    await expect(
-      updateCycle(token, baseUrl, projectKey, payload),
-    ).rejects.toThrow(
-      "[updateCycle] Missing or invalid required parameter: 'cycle.buildID'",
-    );
-  });
-
-  it("sends only the provided field alongside the IDs", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: true }),
-      text: async () => JSON.stringify({ success: true }),
-    });
-
-    await updateCycle(token, baseUrl, projectKey, {
-      cycle: { buildID: 1494, releaseID: 3729, targetDate: "11-11-2018" },
-    });
-
-    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
-    expect(body).toEqual({
-      cycle: { buildID: 1494, releaseID: 3729, targetDate: "11-11-2018" },
-    });
-  });
-
-  it("throws a ToolError when cycle is missing", async () => {
+  it.each<[name: string, message: string, payload: unknown, write: WriteFn]>([
+    ["createRelease", missing("release.name"), { release: {} }, createRelease],
+    [
+      "createCycle",
+      missing("cycle.name"),
+      { cycle: { releaseID: 12345 } },
+      createCycle,
+    ],
+    ["updateCycle", missing("cycle"), {}, updateCycle],
+    [
+      "updateCycle",
+      missing("cycle.buildID"),
+      { cycle: { releaseID: 3729, name: "C" } },
+      updateCycle,
+    ],
+    [
+      "updateCycle",
+      missing("cycle.releaseID"),
+      { cycle: { buildID: 1494, name: "C" } },
+      updateCycle,
+    ],
+    [
+      "updateCycle",
+      "At least one of",
+      { cycle: { buildID: 1494, releaseID: 3729 } },
+      updateCycle,
+    ],
+    [
+      "updateCycle",
+      "Invalid parameter: 'cycle.name' must not be empty",
+      { cycle: { buildID: 1494, releaseID: 3729, name: "  " } },
+      updateCycle,
+    ],
+    [
+      "updateRelease",
+      missing("release.projectID"),
+      { release: { releaseID: 1631, name: "R" } },
+      updateRelease,
+    ],
+    [
+      "updateRelease",
+      missing("release.releaseID"),
+      { release: { projectID: 347, name: "R" } },
+      updateRelease,
+    ],
+    [
+      "updateRelease",
+      "At least one of",
+      { release: { projectID: 347, releaseID: 1631 } },
+      updateRelease,
+    ],
+    [
+      "updateRelease",
+      "Invalid parameter: 'release.name' must not be empty",
+      { release: { projectID: 347, releaseID: 1631, name: "  " } },
+      updateRelease,
+    ],
+  ])("%s refuses without calling QMetry: %s", async (name, message, payload, write) => {
     globalThis.fetch = vi.fn();
-    await expect(
-      updateCycle(token, baseUrl, projectKey, {} as any),
-    ).rejects.toThrow(
-      "[updateCycle] Missing or invalid required parameter: 'cycle'.",
-    );
+    await expect(send(write, payload)).rejects.toThrow(`[${name}] ${message}`);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it("throws when releaseID is missing", async () => {
-    globalThis.fetch = vi.fn();
-    await expect(
-      updateCycle(token, baseUrl, projectKey, {
-        cycle: { buildID: 1494, releaseID: undefined as any, name: "C" },
-      }),
-    ).rejects.toThrow(
-      "[updateCycle] Missing or invalid required parameter: 'cycle.releaseID'",
-    );
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-  });
-
-  it("throws when no updatable field is provided", async () => {
-    globalThis.fetch = vi.fn();
-    await expect(
-      updateCycle(token, baseUrl, projectKey, {
-        cycle: { buildID: 1494, releaseID: 3729 },
-      }),
-    ).rejects.toThrow("[updateCycle] At least one of");
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-  });
-
-  it("throws when name is blank", async () => {
-    globalThis.fetch = vi.fn();
-    await expect(
-      updateCycle(token, baseUrl, projectKey, {
-        cycle: { buildID: 1494, releaseID: 3729, name: "  " },
-      }),
-    ).rejects.toThrow("'cycle.name' must not be empty");
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-  });
-
-  it("surfaces QMetry's error message", async () => {
-    const errorBody = {
-      success: false,
-      code: "CO.INVALID_BUILD_ID",
-      message: "Invalid Build ID.",
-    };
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 400,
-      statusText: "Bad Request",
-      json: async () => errorBody,
-      text: async () => JSON.stringify(errorBody),
-    });
-
-    await expect(
-      updateCycle(token, baseUrl, projectKey, {
-        cycle: { buildID: 1, releaseID: 3729, name: "C" },
-      }),
-    ).rejects.toThrow(/Invalid Build ID/);
+  it.each<[name: string, message: string, payload: unknown, write: WriteFn]>([
+    [
+      "updateCycle",
+      "Invalid Build ID.",
+      { cycle: { buildID: 1, releaseID: 3729, name: "C" } },
+      updateCycle,
+    ],
+    [
+      "updateRelease",
+      "Duplicate Release name is not allowed.",
+      { release: { projectID: 347, releaseID: 1631, name: "Existing" } },
+      updateRelease,
+    ],
+  ])("%s surfaces QMetry's error: %s", async (_name, message, payload, write) => {
+    mockFetchFail(400, { success: false, code: "CO.X", message });
+    await expect(send(write, payload)).rejects.toThrow(message);
   });
 });
 
-describe("UpdateCycleArgsSchema", () => {
+describe.each([
+  {
+    name: "UpdateCycleArgsSchema",
+    parse: (cycle: Record<string, unknown>) =>
+      UpdateCycleArgsSchema.safeParse({ projectKey: "MAC", cycle }),
+    field: "cycle" as const,
+    ids: { buildID: 1494, releaseID: 3729 },
+    update: { name: "Sprint 2" },
+  },
+  {
+    name: "UpdateReleaseArgsSchema",
+    parse: (release: Record<string, unknown>) =>
+      UpdateReleaseArgsSchema.safeParse({ projectKey: "MAC", release }),
+    field: "release" as const,
+    ids: { projectID: 347, releaseID: 1631 },
+    update: { description: "d" },
+  },
+])("$name", ({ parse, field, ids, update }) => {
   it("accepts IDs plus one updatable field and coerces string IDs", () => {
-    const parsed = UpdateCycleArgsSchema.parse({
-      projectKey: "MAC",
-      cycle: { buildID: "1494", releaseID: "3729", name: "Sprint 2" },
-    });
-    expect(parsed.cycle).toEqual({
-      buildID: 1494,
-      releaseID: 3729,
-      name: "Sprint 2",
-    });
+    const stringIds = Object.fromEntries(
+      Object.entries(ids).map(([key, id]) => [key, String(id)]),
+    );
+    const parsed = parse({ ...stringIds, ...update });
+    expect((parsed.data as any)?.[field]).toEqual({ ...ids, ...update });
   });
 
-  it("rejects a request with only IDs", () => {
-    const result = UpdateCycleArgsSchema.safeParse({
-      projectKey: "MAC",
-      cycle: { buildID: 1494, releaseID: 3729 },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a request without releaseID", () => {
-    const result = UpdateCycleArgsSchema.safeParse({
-      projectKey: "MAC",
-      cycle: { buildID: 1494, name: "C" },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a blank name", () => {
-    const result = UpdateCycleArgsSchema.safeParse({
-      projectKey: "MAC",
-      cycle: { buildID: 1494, releaseID: 3729, name: "   " },
-    });
-    expect(result.success).toBe(false);
+  it.each([
+    ["only IDs", {}],
+    ["no releaseID", { releaseID: undefined, name: "R" }],
+    ["a blank name", { name: "   " }],
+  ])("rejects a request with %s", (_label, overrides) => {
+    expect(parse({ ...ids, ...overrides }).success).toBe(false);
   });
 });
 
-describe("updateRelease", () => {
-  const token = "fake-token";
-  const baseUrl = "https://qmetry.example";
-  const projectKey = "TEST_PROJECT";
-
-  const mockOk = (response: unknown) => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => response,
-      text: async () => JSON.stringify(response),
-    });
-  };
-
-  beforeEach(() => {
-    vi.resetAllMocks();
+it("UpdateReleaseArgsSchema accepts a request without projectID (filled from the project)", () => {
+  const parsed = UpdateReleaseArgsSchema.parse({
+    projectKey: "MAC",
+    release: { releaseID: "1631", name: "R" },
   });
-
-  it("sends a PUT to /rest/admin/release with the full release body", async () => {
-    const mockResponse = { success: true, message: "Release updated" };
-    mockOk(mockResponse);
-
-    const payload = {
-      release: {
-        projectID: 347,
-        releaseID: 1631,
-        name: "Q3-25 Performance Benchmarking Test.2",
-        description: "<p><strong>Sprint 53</strong></p>",
-        startDate: "06-25-2025",
-        targetDate: "06-26-2025",
-      },
-    };
-
-    const result = await updateRelease(token, baseUrl, projectKey, payload);
-
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      `${baseUrl}/rest/admin/release`,
-      expect.objectContaining({
-        method: "PUT",
-        headers: expect.objectContaining({
-          apikey: token,
-          project: projectKey,
-          "Content-Type": "application/json",
-        }),
-      }),
-    );
-    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
-    expect(body).toEqual(payload);
-    expect(result).toEqual(mockResponse);
-  });
-
-  it("sends only the provided field alongside the IDs", async () => {
-    mockOk({ success: true });
-
-    await updateRelease(token, baseUrl, projectKey, {
-      release: { projectID: 347, releaseID: 1631, targetDate: "06-26-2025" },
-    });
-
-    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
-    expect(body).toEqual({
-      release: { projectID: 347, releaseID: 1631, targetDate: "06-26-2025" },
-    });
-  });
-
-  it("throws when projectID is missing", async () => {
-    globalThis.fetch = vi.fn();
-    await expect(
-      updateRelease(token, baseUrl, projectKey, {
-        release: { projectID: undefined as any, releaseID: 1631, name: "R" },
-      }),
-    ).rejects.toThrow(
-      "[updateRelease] Missing or invalid required parameter: 'release.projectID'",
-    );
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-  });
-
-  it("throws when releaseID is missing", async () => {
-    await expect(
-      updateRelease(token, baseUrl, projectKey, {
-        release: { projectID: 347, releaseID: undefined as any, name: "R" },
-      }),
-    ).rejects.toThrow(
-      "[updateRelease] Missing or invalid required parameter: 'release.releaseID'",
-    );
-  });
-
-  it("throws when no updatable field is provided", async () => {
-    globalThis.fetch = vi.fn();
-    await expect(
-      updateRelease(token, baseUrl, projectKey, {
-        release: { projectID: 347, releaseID: 1631 },
-      }),
-    ).rejects.toThrow("[updateRelease] At least one of");
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-  });
-
-  it("throws when name is blank", async () => {
-    await expect(
-      updateRelease(token, baseUrl, projectKey, {
-        release: { projectID: 347, releaseID: 1631, name: "  " },
-      }),
-    ).rejects.toThrow("'release.name' must not be empty");
-  });
-
-  it("surfaces QMetry's duplicate release name error", async () => {
-    const errorBody = {
-      success: false,
-      code: "AD.RELEASE_DUPLICATE",
-      message: "Duplicate Release name is not allowed.",
-    };
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 400,
-      statusText: "Bad Request",
-      json: async () => errorBody,
-      text: async () => JSON.stringify(errorBody),
-    });
-
-    await expect(
-      updateRelease(token, baseUrl, projectKey, {
-        release: { projectID: 347, releaseID: 1631, name: "Existing" },
-      }),
-    ).rejects.toThrow(/Duplicate Release name is not allowed/);
-  });
-});
-
-describe("UpdateReleaseArgsSchema", () => {
-  it("accepts IDs plus one updatable field and coerces string IDs", () => {
-    const parsed = UpdateReleaseArgsSchema.parse({
-      projectKey: "MAC",
-      release: { projectID: "347", releaseID: "1631", description: "d" },
-    });
-    expect(parsed.release).toEqual({
-      projectID: 347,
-      releaseID: 1631,
-      description: "d",
-    });
-  });
-
-  it("rejects a request with only IDs", () => {
-    const result = UpdateReleaseArgsSchema.safeParse({
-      projectKey: "MAC",
-      release: { projectID: 347, releaseID: 1631 },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a request without releaseID", () => {
-    const result = UpdateReleaseArgsSchema.safeParse({
-      projectKey: "MAC",
-      release: { projectID: 347, name: "R" },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("accepts a request without projectID (filled from the project)", () => {
-    const parsed = UpdateReleaseArgsSchema.parse({
-      projectKey: "MAC",
-      release: { releaseID: "1631", name: "R" },
-    });
-    expect(parsed.release).toEqual({ releaseID: 1631, name: "R" });
-  });
-
-  it("rejects a blank name", () => {
-    const result = UpdateReleaseArgsSchema.safeParse({
-      projectKey: "MAC",
-      release: { releaseID: 1631, name: "  " },
-    });
-    expect(result.success).toBe(false);
-  });
+  expect(parsed.release).toEqual({ releaseID: 1631, name: "R" });
 });
 
 describe("resolveProjectFromInfo", () => {
@@ -1683,10 +1138,6 @@ describe("rankProjectSuggestions", () => {
 });
 
 describe("suggestProjects", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("reads active projects from the project list and ranks them", async () => {
     const body = {
       data: [
@@ -1695,11 +1146,7 @@ describe("suggestProjects", () => {
       ],
       total: 2,
     };
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => body,
-      text: async () => JSON.stringify(body),
-    });
+    mockFetchOk(body);
 
     const result = await suggestProjects("t", "https://qmetry.example", "QMT");
 
@@ -1721,16 +1168,8 @@ describe("suggestProjects", () => {
     const page2 = { data: [{ projectID: 500, projectKey: "QT" }], total: 101 };
     global.fetch = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => page1,
-        text: async () => JSON.stringify(page1),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => page2,
-        text: async () => JSON.stringify(page2),
-      });
+      .mockResolvedValueOnce(mockOk(page1))
+      .mockResolvedValueOnce(mockOk(page2));
 
     const result = await suggestProjects("t", "https://qmetry.example", "QT");
 

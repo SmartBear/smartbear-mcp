@@ -1,22 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createIssue } from "../client/issues.js";
-import { TOOLS } from "../client/tools/index.js";
 import { fetchUdfLayout } from "../client/udf.js";
-import { CreateIssueArgsSchema } from "../types/common.js";
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 
 vi.mock("../client/udf.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../client/udf.js")>();
   return { ...actual, fetchUdfLayout: vi.fn() };
-});
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
-
-const mockOk = (data: any) => ({
-  ok: true,
-  json: async () => data,
-  text: async () => JSON.stringify(data),
 });
 
 const required = { issueType: 11, issuePriority: 22, summary: "Login Issue" };
@@ -183,53 +172,5 @@ describe("createIssue", () => {
 
     expect(result).toEqual({ id: 1, dfid: 101 });
     expect(sentBody()).toEqual({ ...required, tcRunID: 567890 });
-  });
-});
-
-describe("Create Defect or Issue descriptor", () => {
-  const tool = TOOLS.find((t) => t.title === "Create Defect or Issue");
-  if (!tool) throw new Error("Create Defect or Issue tool not registered");
-
-  it("has examples that all validate against the input schema", () => {
-    expect(tool.examples?.length).toBeGreaterThan(0);
-    for (const example of tool.examples ?? []) {
-      const parsed = CreateIssueArgsSchema.safeParse(example.parameters);
-      expect(parsed.success, example.description).toBe(true);
-    }
-  });
-
-  it("only names tools that exist in hints", () => {
-    const titles = new Set(TOOLS.map((t) => t.title));
-    const named = (tool.hints ?? [])
-      .join(" ")
-      .match(/'((?:Fetch|Update|Create|Link) [^']+)'/g);
-    expect(named?.length).toBeGreaterThan(0);
-    for (const quoted of named ?? []) {
-      expect(titles, quoted).toContain(quoted.slice(1, -1));
-    }
-  });
-
-  it("accepts numeric IDs sent as strings and still rejects missing required fields", () => {
-    const parsed = CreateIssueArgsSchema.parse({
-      projectKey: "MAC",
-      summary: "Login Issue",
-      issueType: "2231983",
-      issuePriority: "2231988",
-      issueOwner: "15112",
-      tcRunID: "567890",
-    });
-    expect(parsed).toMatchObject({
-      issueType: 2231983,
-      issuePriority: 2231988,
-      issueOwner: 15112,
-      tcRunID: 567890,
-    });
-    expect(
-      CreateIssueArgsSchema.safeParse({
-        projectKey: "MAC",
-        summary: "x",
-        issuePriority: 1,
-      }).success,
-    ).toBe(false);
   });
 });

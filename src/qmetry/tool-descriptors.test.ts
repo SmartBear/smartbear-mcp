@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import { TOOLS } from "./client/tools/index";
+
+const titles = new Set(TOOLS.map((t) => t.title));
+
+const toolByTitle = (title: string) => {
+  const tool = TOOLS.find((t) => t.title === title);
+  if (!tool) throw new Error(`Tool not found: ${title}`);
+  return tool;
+};
+const schemaOf = (title: string) => toolByTitle(title).inputSchema as any;
+const hintText = (title: string) => JSON.stringify(toolByTitle(title).hints);
+
+const CREATE_TOOLS = [
+  "Create Test Case",
+  "Create Test Suite",
+  "Create Requirement",
+  "Create Defect or Issue",
+];
+const UPDATE_TOOLS = [
+  "Update Test Case",
+  "Update Test Suite",
+  "Update Requirement",
+  "Update Issue",
+];
+const LINKED_LIST_TOOLS = [
+  "Fetch Test Cases Linked to Requirement",
+  "Fetch Requirements Linked to Test Case",
+  "Fetch Test Cases Linked to Test Suite",
+  "Fetch Linked Issues of Test Case Run",
+  "Fetch Issues Linked to Test Case",
+];
+
+describe("QMetry tool descriptors", () => {
+  it.each([
+    ...CREATE_TOOLS,
+    ...UPDATE_TOOLS,
+    ...LINKED_LIST_TOOLS,
+  ])("every example of '%s' passes its input schema", (title) => {
+    const { examples } = toolByTitle(title);
+    expect(examples?.length).toBeGreaterThan(0);
+    for (const example of examples ?? []) {
+      const { error } = schemaOf(title).safeParse(example.parameters);
+      expect(error, example.description).toBeUndefined();
+    }
+  });
+
+  it.each(
+    CREATE_TOOLS,
+  )("'%s' only names tools that exist in hints", (title) => {
+    const named = (toolByTitle(title).hints ?? [])
+      .join(" ")
+      .match(/'((?:Fetch|Update|Create|Link) [^']+)'/g);
+    expect(named?.length).toBeGreaterThan(0);
+    for (const quoted of named ?? []) {
+      expect(titles, quoted).toContain(quoted.slice(1, -1));
+    }
+  });
+
+  // Hints render on one line, so blank or banner-only entries are noise.
+  it.each([
+    ...UPDATE_TOOLS,
+    ...LINKED_LIST_TOOLS,
+  ])("'%s' has no blank, banner-only or guessed-ID hints", (title) => {
+    const hints = toolByTitle(title).hints ?? [];
+    expect(hints.length).toBeGreaterThan(0);
+    for (const hint of hints) {
+      expect(hint.trim().length).toBeGreaterThan(10);
+      expect(hint).not.toMatch(/^===|^[╔║╚]|Typically 1=/);
+    }
+  });
+
+  it.each(
+    UPDATE_TOOLS,
+  )("'%s' never tells the model to fill in defaults for unset fields", (title) => {
+    const text = hintText(title);
+    expect(text).not.toContain("APPLY FOR ANY UNSET FIELD");
+    expect(text).not.toContain("Omitting them = data loss");
+    expect(text).toContain("never fill in default values");
+    expect(text).toContain("cannot be updated without it");
+  });
+
+  it.each([
+    ["Update Issue", "INTERNAL ISSUES ONLY"],
+    ["Create Defect or Issue", "INTERNAL ISSUES ONLY"],
+    ["Update Requirement", "INTERNAL REQUIREMENTS ONLY"],
+    ["Create Requirement", "INTERNAL REQUIREMENTS ONLY"],
+  ])("'%s' states the internal-only rule in its summary and hints", (title, hint) => {
+    expect(toolByTitle(title).summary).toContain("INTERNAL");
+    expect(hintText(title)).toContain(hint);
+  });
+
+  it("Update Test Case is destructive (removeSteps deletes steps) and keeps the step-ID and version-sync rules", () => {
+    expect(toolByTitle("Update Test Case").destructive).toBe(true);
+    const text = hintText("Update Test Case");
+    expect(text).toContain("tcStepID");
+    expect(text).toContain("DUPLICATES");
+    expect(text).toContain("TC.VERSION_NOT_SYNCED");
+    expect(text).toContain("withVersion: true");
+    expect(text).toContain("never invent extra");
+  });
+});
+
+describe("Create/Update tool schemas", () => {
+  // `text` holds non-ID fields; every value in `ids` must be accepted both as a
+  // number and as a numeric string.
+  it.each([
+    [
+      "Create Test Case",
+      { name: "x", skipSteps: true },
+      {
+        priority: 2025268,
+        testcaseOwner: 1467,
+        testCaseState: 2025271,
+        testCaseType: 2025282,
+        testingType: 2025275,
+      },
+    ],
+    [
+      "Create Test Suite",
+      { name: "x" },
+      { testsuiteOwner: 6963, testSuiteState: 505035 },
+    ],
+    [
+      "Create Requirement",
+      { name: "x" },
+      { priority: 688864, requirementOwner: 8, requirementState: 688912 },
+    ],
+    [
+      "Create Defect or Issue",
+      { summary: "Login Issue" },
+      {
+        issueType: 2231983,
+        issuePriority: 2231988,
+        issueOwner: 15112,
+        tcRunID: 567890,
+      },
+    ],
+    [
+      "Update Test Case",
+      { name: "x" },
+      { tcID: 1, tcVersionID: 2, tcVersion: 3 },
+    ],
+    ["Update Requirement", {}, { rqId: 10, rqVersionId: 20 }],
+    ["Update Test Suite", { entityKey: "MAC-TS-7" }, { id: 7 }],
+  ])("'%s' accepts IDs as numbers and as numeric strings", (title, text, ids) => {
+    const input = { projectKey: "MAC", ...text };
+    const stringIds = Object.fromEntries(
+      Object.entries(ids).map(([key, id]) => [key, String(id)]),
+    );
+    expect(schemaOf(title).parse({ ...input, ...ids })).toMatchObject(ids);
+    expect(schemaOf(title).parse({ ...input, ...stringIds })).toMatchObject(
+      ids,
+    );
+  });
+
+  it("leaves optional fields the caller omitted unset", () => {
+    expect(
+      schemaOf("Create Test Case").parse({
+        projectKey: "MAC",
+        name: "x",
+        skipSteps: true,
+      }),
+    ).not.toHaveProperty("component");
+    expect(
+      schemaOf("Update Test Case").parse({
+        projectKey: "MAC",
+        tcID: 1,
+        tcVersionID: 2,
+      }).tcVersion,
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ["Create Test Suite", "name", {}],
+    ["Create Defect or Issue", "issueType", { summary: "x", issuePriority: 1 }],
+  ])("'%s' still requires %s", (title, field, args) => {
+    const { error } = schemaOf(title).safeParse({ projectKey: "MAC", ...args });
+    expect(error?.issues.map((i: any) => i.path.join("."))).toEqual([field]);
+  });
+});

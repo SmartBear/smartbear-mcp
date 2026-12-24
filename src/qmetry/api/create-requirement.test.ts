@@ -1,23 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequirement } from "../client/requirement.js";
-import { TOOLS } from "../client/tools/index.js";
 import { fetchUdfLayout } from "../client/udf.js";
-import { CreateRequirementArgsSchema } from "../types/common.js";
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 
 vi.mock("../client/udf.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../client/udf.js")>()),
   fetchUdfLayout: vi.fn(),
 }));
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
-
-const mockOk = (data: any) => ({
-  ok: true,
-  json: async () => data,
-  text: async () => JSON.stringify(data),
-});
 
 const notSynced = {
   isExtTrackerConfigured: false,
@@ -162,46 +151,5 @@ describe("createRequirement UDF preflight", () => {
     ).rejects.toThrow("Blocked");
     expect(fetchUdfLayout).not.toHaveBeenCalled();
     expect(createCall()).toBeUndefined();
-  });
-});
-
-describe("Create Requirement descriptor", () => {
-  const tool = TOOLS.find((t) => t.title === "Create Requirement");
-  if (!tool) throw new Error("Create Requirement tool not registered");
-
-  it("has examples that all validate against the input schema", () => {
-    for (const example of tool.examples ?? []) {
-      expect(
-        CreateRequirementArgsSchema.safeParse(example.parameters).success,
-        example.description,
-      ).toBe(true);
-    }
-  });
-
-  it("only names tools that exist in hints", () => {
-    const titles = new Set(TOOLS.map((t) => t.title));
-    const named = (tool.hints ?? [])
-      .join(" ")
-      .match(/'((?:Fetch|Update|Create|Link) [^']+)'/g);
-    expect(named?.length).toBeGreaterThan(0);
-    for (const quoted of named ?? []) {
-      expect(titles, quoted).toContain(quoted.slice(1, -1));
-    }
-  });
-
-  it("accepts owner/state/priority IDs sent as strings", () => {
-    expect(
-      CreateRequirementArgsSchema.parse({
-        projectKey: "MAC",
-        name: "x",
-        priority: "688864",
-        requirementOwner: "8",
-        requirementState: "688912",
-      }),
-    ).toMatchObject({
-      priority: 688864,
-      requirementOwner: 8,
-      requirementState: 688912,
-    });
   });
 });

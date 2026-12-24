@@ -1,15 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchTestSuites } from "../client/testsuite.js";
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
-
-const mockOk = (data: any) => ({
-  ok: true,
-  json: async () => data,
-  text: async () => JSON.stringify(data),
-});
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 
 describe("testsuite API clients", () => {
   beforeEach(() => {

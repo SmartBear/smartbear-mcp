@@ -2,16 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchTestCases } from "../client/testcase.js";
 import { fetchTestCaseRunsByTestSuiteRun } from "../client/testsuite.js";
 import { TOOLS } from "../client/tools/index.js";
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
-
-const mockOk = (data: unknown) => ({
-  ok: true,
-  json: async () => data,
-  text: async () => JSON.stringify(data),
-});
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 
 /** Grid-only blocks QMetry adds to list responses (shape taken from a real instance, values anonymised). */
 const gridBlocks = {

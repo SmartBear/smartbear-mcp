@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import createFetchMock from "vitest-fetch-mock";
+import { requestContextStorage } from "../common/request-context.js";
 import { QmetryClient } from "./client";
 import { TOOLS } from "./client/tools/index";
 
@@ -32,108 +33,67 @@ describe("QmetryClient", () => {
     fetchMock.disableMocks();
   });
 
-  describe("constructor", () => {
-    it("should initialize with correct parameters", async () => {
-      const testClient = await createConfiguredClient(
-        "fake-token",
-        "https://qmetry.example",
-      );
-      expect(testClient).toBeInstanceOf(QmetryClient);
-      expect(testClient.getBaseUrl()).toBe("https://qmetry.example");
-      expect(testClient.getToken()).toBe("fake-token");
-    });
+  // Runs a tool the way the SDK does: arguments parsed through its schema first.
+  const callTool = async (title: string, args: Record<string, unknown>) => {
+    const register = vi.fn();
+    await client.registerTools(register, vi.fn());
+    const call = register.mock.calls.find((c) => c[0].title === title);
+    if (!call) throw new Error(`Tool not registered: ${title}`);
+    const [tool, handler] = call;
+    return handler(tool.inputSchema.parse(args), {});
+  };
+  const sentProjectHeaders = () =>
+    fetchMock.mock.calls.map(
+      ([, init]) => (init?.headers as Record<string, string>)?.project,
+    );
 
-    it("should store token and endpoint", () => {
-      expect(client.getBaseUrl()).toBe("https://qmetry.example");
-      expect(client.getToken()).toBe("fake-token");
-    });
+  it("exposes the configured token and base URL", () => {
+    expect(client).toBeInstanceOf(QmetryClient);
+    expect(client.getBaseUrl()).toBe("https://qmetry.example");
+    expect(client.getToken()).toBe("fake-token");
   });
 
   describe("getToken (OAuth & API Key authentication)", () => {
-    it("should extract OAuth Bearer token from Authorization header", async () => {
-      const testClient = await createConfiguredClient();
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
-      const result = requestContextStorage.run(
-        { headers: { authorization: "Bearer oauth-qmetry-token-xyz" } },
-        () => testClient.getToken(),
-      );
-      expect(result).toBe("oauth-qmetry-token-xyz");
+    it.each([
+      [
+        "the Authorization Bearer token",
+        { authorization: "Bearer oauth-qmetry-token-xyz" },
+        "oauth-qmetry-token-xyz",
+      ],
+      [
+        "a Bearer token with its casing kept",
+        { authorization: "Bearer TEST-TOKEN-123" },
+        "TEST-TOKEN-123",
+      ],
+      [
+        "the Bearer token over a Qmetry-Token header",
+        { authorization: "Bearer oauth-token", "qmetry-token": "api-key" },
+        "oauth-token",
+      ],
+      [
+        "the configured token, ignoring a Qmetry-Token header",
+        { "qmetry-token": "direct-api-key" },
+        "fake-token",
+      ],
+      [
+        "the configured token, ignoring an apikey header",
+        { apikey: "fallback-api-key" },
+        "fake-token",
+      ],
+      ["the configured token when there are no headers", {}, "fake-token"],
+    ])("uses %s", (_label, headers, expected) => {
+      expect(
+        requestContextStorage.run({ headers }, () => client.getToken()),
+      ).toBe(expected);
     });
 
-    it("should handle Bearer token with different casing", async () => {
-      const testClient = await createConfiguredClient();
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
-      const result = requestContextStorage.run(
-        { headers: { authorization: "Bearer TEST-TOKEN-123" } },
-        () => testClient.getToken(),
-      );
-      expect(result).toBe("TEST-TOKEN-123");
-    });
-
-    it("should ignore Qmetry-Token header and fall back to configured token", async () => {
-      const testClient = await createConfiguredClient();
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
-      const result = requestContextStorage.run(
-        { headers: { "qmetry-token": "direct-api-key" } },
-        () => testClient.getToken(),
-      );
-      expect(result).toBe("fake-token");
-    });
-
-    it("should ignore apikey header and fall back to configured token", async () => {
-      const testClient = await createConfiguredClient();
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
-      const result = requestContextStorage.run(
-        { headers: { apikey: "fallback-api-key" } },
-        () => testClient.getToken(),
-      );
-      expect(result).toBe("fake-token");
-    });
-
-    it("should use configured token when no headers present", async () => {
-      const testClient = await createConfiguredClient("configured-token");
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
-      const result = requestContextStorage.run({ headers: {} }, () =>
-        testClient.getToken(),
-      );
-      expect(result).toBe("configured-token");
-    });
-
-    it("should throw when no token is available", async () => {
-      const testClient = new QmetryClient();
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
+    it("should throw when no token is available", () => {
+      const unconfigured = new QmetryClient();
       expect(() =>
-        requestContextStorage.run({ headers: {} }, () => testClient.getToken()),
+        requestContextStorage.run({ headers: {} }, () =>
+          unconfigured.getToken(),
+        ),
       ).toThrow("Client not configured");
-    });
-
-    it("should prioritize Authorization Bearer over Qmetry-Token header", async () => {
-      const testClient = await createConfiguredClient();
-      const { requestContextStorage } = await import(
-        "../common/request-context.js"
-      );
-      const result = requestContextStorage.run(
-        {
-          headers: {
-            authorization: "Bearer oauth-token",
-            "qmetry-token": "api-key",
-          },
-        },
-        () => testClient.getToken(),
-      );
-      expect(result).toBe("oauth-token");
     });
   });
 
@@ -145,32 +105,22 @@ describe("QmetryClient", () => {
       vi.clearAllMocks();
     });
 
-    it("registers all QMetry tools", async () => {
+    it("registers every QMetry tool in order with its metadata and a handler", async () => {
       await client.registerTools(mockRegister, mockGetInput);
 
-      expect(mockRegister).toHaveBeenCalledTimes(TOOLS.length);
-      expect(mockRegister.mock.calls[0][0].title).toBe(
-        "Fetch QMetry list Projects",
+      const { calls } = mockRegister.mock;
+      expect(calls.map(([tool]) => tool.title)).toEqual(
+        TOOLS.map((t) => t.title),
       );
-      expect(mockRegister.mock.calls[0][0].summary).toBe(
+      expect(calls[0][0].title).toBe("Fetch QMetry list Projects");
+      expect(calls[0][0].summary).toBe(
         "Fetch QMetry projects list including projectID, name, projectKey, isArchived and folderPath needed for other operations",
       );
-    });
-
-    it("registers tools with correct structure", async () => {
-      await client.registerTools(mockRegister, mockGetInput);
-
-      // Check that all registered tools have the expected structure
-      const toolCalls = mockRegister.mock.calls;
-      expect(toolCalls.length).toBe(TOOLS.length);
-
-      toolCalls.forEach(([toolConfig, handler], _index) => {
-        expect(toolConfig).toHaveProperty("title");
-        expect(toolConfig).toHaveProperty("summary");
-        expect(typeof toolConfig.title).toBe("string");
-        expect(typeof toolConfig.summary).toBe("string");
+      for (const [tool, handler] of calls) {
+        expect(typeof tool.title).toBe("string");
+        expect(typeof tool.summary).toBe("string");
         expect(typeof handler).toBe("function");
-      });
+      }
     });
 
     it("should throw if register function is missing", async () => {
@@ -185,19 +135,6 @@ describe("QmetryClient", () => {
     // End to end through the real API clients, with only fetch mocked: every
     // request a tool makes, including preflight calls, must carry the call's
     // projectKey as the `project` header.
-    const callTool = async (title: string, args: Record<string, unknown>) => {
-      const register = vi.fn();
-      await client.registerTools(register, vi.fn());
-      const call = register.mock.calls.find((c) => c[0].title === title);
-      if (!call) throw new Error(`Tool not registered: ${title}`);
-      const [tool, handler] = call;
-      // Parse through the tool's schema, as the SDK does before calling handlers.
-      return handler(tool.inputSchema.parse(args), {});
-    };
-    const sentProjectHeaders = () =>
-      fetchMock.mock.calls.map(
-        ([, init]) => (init?.headers as Record<string, string>)?.project,
-      );
 
     beforeEach(() => {
       fetchMock.mockResponse(JSON.stringify({}));
@@ -248,29 +185,19 @@ describe("QmetryClient", () => {
       ).rejects.toThrow();
       expect(fetchMock).not.toHaveBeenCalled();
     });
-
-    it("no longer registers Set QMetry Project Info", async () => {
-      await expect(
-        callTool("Set QMetry Project Info", { projectKey: "UT" }),
-      ).rejects.toThrow("Tool not registered");
-    });
   });
 
   describe("resolved project: echo and pinning within a call", () => {
-    const callTool = async (title: string, args: Record<string, unknown>) => {
-      const register = vi.fn();
-      await client.registerTools(register, vi.fn());
-      const call = register.mock.calls.find((c) => c[0].title === title);
-      if (!call) throw new Error(`Tool not registered: ${title}`);
-      const [tool, handler] = call;
-      return handler(tool.inputSchema.parse(args), {});
-    };
     const isAppContext = (url: unknown) =>
       String(url).includes("/rest/api/1/client/data");
-    const sentProjectHeaders = () =>
-      fetchMock.mock.calls.map(
-        ([, init]) => (init?.headers as Record<string, string>)?.project,
+    const bodyOf = (path: string) => {
+      const call = fetchMock.mock.calls.find(([url]) =>
+        String(url).endsWith(path),
       );
+      return call ? JSON.parse(call[1]?.body as string) : undefined;
+    };
+    const appContextCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => isAppContext(url)).length;
     const projectEcho = (result: any) => {
       const block = result.content.find((c: any) =>
         c.text?.startsWith('{"project":'),
@@ -325,36 +252,22 @@ describe("QmetryClient", () => {
         ...extra,
       });
 
-    it("fetches applicationContext at most once per call", async () => {
-      await createTestCase({ projectKey: "QT" });
-
-      const appContextCalls = fetchMock.mock.calls.filter(([url]) =>
-        isAppContext(url),
-      );
-      expect(appContextCalls).toHaveLength(1);
-      expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
-    });
-
-    it("sends an explicit key unchanged and echoes it as explicit", async () => {
+    it("sends an explicit key unchanged, echoes it after the tool's own result and fetches applicationContext once", async () => {
       const result = await createTestCase({ projectKey: "QT" });
 
+      expect(appContextCalls()).toBe(1);
       expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
+      expect(result.content).toHaveLength(2);
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        success: true,
+        data: [],
+      });
       expect(projectEcho(result)).toEqual({
         key: "QT",
         id: 192,
         name: "QTM--to--QTM4J",
         source: "explicit",
       });
-    });
-
-    it("leaves the tool's own result as the first content block", async () => {
-      const result = await createTestCase({ projectKey: "QT" });
-
-      expect(JSON.parse(result.content[0].text)).toEqual({
-        success: true,
-        data: [],
-      });
-      expect(result.content).toHaveLength(2);
     });
 
     it("keeps the explicit key when applicationContext reports no projectKey", async () => {
@@ -412,9 +325,7 @@ describe("QmetryClient", () => {
         tcrId: 23450,
       });
 
-      expect(fetchMock.mock.calls.some(([url]) => isAppContext(url))).toBe(
-        false,
-      );
+      expect(appContextCalls()).toBe(0);
       expect(result.content).toHaveLength(2);
       expect(projectEcho(result)).toEqual({ key: "QT", source: "explicit" });
     });
@@ -440,13 +351,6 @@ describe("QmetryClient", () => {
     });
 
     describe("numeric projectID for Create Release / Create Cycle", () => {
-      const bodyOf = (path: string) => {
-        const call = fetchMock.mock.calls.find(([url]) =>
-          String(url).endsWith(path),
-        );
-        return call ? JSON.parse(call[1]?.body as string) : undefined;
-      };
-
       it("fills release.projectID from the call's projectKey", async () => {
         const result = await callTool("Create Release", {
           projectKey: "QT",
@@ -466,16 +370,14 @@ describe("QmetryClient", () => {
         expect(fetchMock).not.toHaveBeenCalled();
       });
 
-      it("keeps an explicit release.projectID and makes no applicationContext request", async () => {
-        await callTool("Create Release", {
-          projectKey: "QT",
-          release: { name: "R1", projectID: 46792 },
-        });
+      it.each([
+        ["Create Release", { name: "R1", projectID: 46792 }],
+        ["Update Release", { projectID: 46792, releaseID: 1631, name: "R2" }],
+      ])("%s keeps an explicit release.projectID and makes no applicationContext request", async (title, release) => {
+        await callTool(title, { projectKey: "QT", release });
 
-        expect(bodyOf("/rest/admin/release")?.release.projectID).toBe(46792);
-        expect(fetchMock.mock.calls.some(([url]) => isAppContext(url))).toBe(
-          false,
-        );
+        expect(bodyOf("/rest/admin/release")?.release).toEqual(release);
+        expect(appContextCalls()).toBe(0);
       });
 
       it("fills cycle.projectID for Create Cycle", async () => {
@@ -499,18 +401,6 @@ describe("QmetryClient", () => {
           release: { releaseID: 1631, name: "R2", projectID: 192 },
         });
         expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
-      });
-
-      it("keeps an explicit release.projectID for Update Release", async () => {
-        await callTool("Update Release", {
-          projectKey: "QT",
-          release: { projectID: 46792, releaseID: 1631, name: "R2" },
-        });
-
-        expect(bodyOf("/rest/admin/release")?.release.projectID).toBe(46792);
-        expect(fetchMock.mock.calls.some(([url]) => isAppContext(url))).toBe(
-          false,
-        );
       });
 
       it("sends Update Cycle without projectKey in the body", async () => {
@@ -542,15 +432,6 @@ describe("QmetryClient", () => {
       });
     });
     describe("release and cycle dates in the user's date format", () => {
-      const bodyOf = (path: string) => {
-        const call = fetchMock.mock.calls.find(([url]) =>
-          String(url).endsWith(path),
-        );
-        return call ? JSON.parse(call[1]?.body as string) : undefined;
-      };
-      const appContextCalls = () =>
-        fetchMock.mock.calls.filter(([url]) => isAppContext(url)).length;
-
       it("converts ISO release dates to the user's format (MM-dd-yyyy)", async () => {
         await callTool("Create Release", {
           projectKey: "QT",
@@ -650,13 +531,6 @@ describe("QmetryClient", () => {
         ).rejects.toThrow(/reading the user's date format/);
         expect(bodyOf("/rest/admin/cycle")).toBeUndefined();
       });
-    });
-  });
-
-  describe("utilities", () => {
-    it("should expose token and baseUrl", () => {
-      expect(client.getToken()).toBe("fake-token");
-      expect(client.getBaseUrl()).toBe("https://qmetry.example");
     });
   });
 });

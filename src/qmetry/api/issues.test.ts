@@ -5,27 +5,21 @@ import {
   fetchIssuesLinkedToExecution,
   fetchIssuesLinkedToTestCase,
 } from "../client/issues.js";
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
+import {
+  authHeaders,
+  baseUrl,
+  jsonHeaders,
+  mockFetchFail,
+  mockFetchOk,
+  mockOk,
+  projectKey,
+  sentRequest,
+  token,
+} from "../test-helpers.js";
 
 describe("issues API clients", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-  });
-
-  const mockOk = (data: any) => ({
-    ok: true,
-    json: async () => data,
-    text: async () => JSON.stringify(data),
-  });
-
-  const mockFail = (status = 400, errorText = "Bad Request") => ({
-    ok: false,
-    status,
-    text: async () => errorText,
-    headers: new Map([["content-type", "text/plain"]]),
   });
 
   describe("fetchIssues", () => {
@@ -136,9 +130,7 @@ describe("issues API clients", () => {
     });
 
     it("should not fetch the issue list when the project info lookup fails", async () => {
-      global.fetch = vi
-        .fn()
-        .mockResolvedValueOnce(mockFail(403, "Access denied"));
+      mockFetchFail(403, "Access denied");
 
       await expect(
         fetchIssues(token, baseUrl, projectKey, {} as any),
@@ -147,73 +139,14 @@ describe("issues API clients", () => {
     });
   });
 
+  // UI-metadata stripping is covered in linked-lists.test.ts.
   describe("fetchIssuesLinkedToTestCase", () => {
-    it("should POST with correct URL and required tcID parameter", async () => {
-      const payload = {
-        tcID: 3878816,
-      };
-      const mockResponse = {
-        data: [
-          {
-            id: 1001,
-            summary: "Login button not working",
-            issueType: "Bug",
-            issuePriority: "High",
-            issueState: "Open",
-            linkageLevel: "Test Case",
-            executedVersion: "1",
-            owner: "john.doe",
-          },
-          {
-            id: 1002,
-            summary: "UI alignment issue",
-            issueType: "Enhancement",
-            issuePriority: "Medium",
-            issueState: "In Progress",
-            linkageLevel: "Test Step",
-            executedVersion: "2",
-            owner: "jane.smith",
-          },
-        ],
-        totalCount: 2,
-      };
+    const fetchLinked = (payload: unknown) =>
+      fetchIssuesLinkedToTestCase(token, baseUrl, projectKey, payload as any);
 
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockResponse));
-
-      const result = await fetchIssuesLinkedToTestCase(
-        token,
-        baseUrl,
-        projectKey,
-        payload,
-      );
-
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/issues/list/ForTC`,
-        expect.objectContaining({
-          method: "POST",
-          headers: expect.objectContaining({
-            "Content-Type": "application/json",
-            apikey: token,
-            project: projectKey,
-          }),
-          body: expect.stringContaining('"tcID":3878816'),
-        }),
-      );
-
-      expect(result).toHaveProperty("data");
-      expect((result as any).data).toHaveLength(2);
-      expect((result as any).data[0]).toHaveProperty(
-        "summary",
-        "Login button not working",
-      );
-      expect((result as any).data[1]).toHaveProperty(
-        "summary",
-        "UI alignment issue",
-      );
-    });
-
-    it("should include optional parameters in the request", async () => {
-      const payload = {
+    it.each([
+      { tcID: 3878816 },
+      {
         tcID: 3878816,
         filter:
           '[{"value":"authentication","type":"string","field":"summary"}]',
@@ -221,323 +154,173 @@ describe("issues API clients", () => {
         page: 2,
         start: 20,
         getLinked: false,
-      };
-      const mockResponse = {
+      },
+    ])("should POST %j", async (payload) => {
+      const response = {
         data: [
-          {
-            id: 1003,
-            summary: "Authentication timeout",
-            issueType: "Bug",
-            issuePriority: "High",
-            issueState: "Open",
-            linkageLevel: "Test Case",
-            executedVersion: "3",
-            owner: "test.user",
-          },
+          { id: 1001, summary: "Login button not working" },
+          { id: 1002, summary: "UI alignment issue" },
         ],
-        totalCount: 1,
+        totalCount: 2,
       };
+      mockFetchOk(response);
 
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockResponse));
+      await expect(fetchLinked(payload)).resolves.toEqual(response);
 
-      const result = await fetchIssuesLinkedToTestCase(
-        token,
-        baseUrl,
-        projectKey,
-        payload,
-      );
+      const { url, method, headers, body } = sentRequest();
+      expect(url).toBe(`${baseUrl}/rest/issues/list/ForTC`);
+      expect(method).toBe("POST");
+      expect(headers).toMatchObject(jsonHeaders);
+      expect(body).toMatchObject(payload);
+    });
 
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/issues/list/ForTC`,
-        expect.objectContaining({
-          method: "POST",
-          body: expect.stringContaining(
-            '"filter":"[{\\"value\\":\\"authentication\\",\\"type\\":\\"string\\",\\"field\\":\\"summary\\"}]"',
-          ),
-        }),
-      );
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/issues/list/ForTC`,
-        expect.objectContaining({
-          method: "POST",
-          body: expect.stringContaining('"limit":20'),
-        }),
-      );
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/issues/list/ForTC`,
-        expect.objectContaining({
-          method: "POST",
-          body: expect.stringContaining('"page":2'),
-        }),
-      );
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/issues/list/ForTC`,
-        expect.objectContaining({
-          method: "POST",
-          body: expect.stringContaining('"getLinked":false'),
-        }),
-      );
-
-      expect(result).toHaveProperty("data");
-      expect((result as any).data).toHaveLength(1);
-      expect((result as any).data[0]).toHaveProperty(
-        "summary",
-        "Authentication timeout",
+    it("should surface API errors", async () => {
+      mockFetchFail(404, "Test case not found");
+      await expect(fetchLinked({ tcID: 99999 })).rejects.toThrow(
+        /QMetry API error 404/,
       );
     });
 
-    it("should handle API errors gracefully with enhanced URL error detection", async () => {
-      global.fetch = vi
-        .fn()
-        .mockResolvedValue(mockFail(404, "Test case not found"));
-
-      const payload = {
-        tcID: 99999,
-      };
-
-      await expect(
-        fetchIssuesLinkedToTestCase(token, baseUrl, projectKey, payload),
-      ).rejects.toThrow(/QMetry API error 404/);
-    });
-
-    it("should throw error when tcID is missing", async () => {
-      const payload = {} as any; // Missing required tcID
-
-      await expect(
-        fetchIssuesLinkedToTestCase(token, baseUrl, projectKey, payload),
-      ).rejects.toThrow(/Missing or invalid required parameter: 'tcID'/);
-    });
-
-    it("should throw error when tcID is invalid", async () => {
-      const payload = {
-        tcID: "invalid" as any,
-      };
-
-      await expect(
-        fetchIssuesLinkedToTestCase(token, baseUrl, projectKey, payload),
-      ).rejects.toThrow(/Missing or invalid required parameter: 'tcID'/);
-    });
-
-    it("should throw error when tcID is not a number", async () => {
-      const payload = {
-        tcID: null as any,
-      };
-
-      await expect(
-        fetchIssuesLinkedToTestCase(token, baseUrl, projectKey, payload),
-      ).rejects.toThrow(/Missing or invalid required parameter: 'tcID'/);
+    it.each([
+      {},
+      { tcID: "invalid" },
+      { tcID: null },
+    ])("should reject a missing or invalid tcID: %j", async (payload) => {
+      await expect(fetchLinked(payload)).rejects.toThrow(
+        "Missing or invalid required parameter: 'tcID'",
+      );
     });
   });
 
   describe("fetchIssueExecutions", () => {
-    const mockExecutionResponse = {
-      data: [
+    const fetchExecutions = (payload: unknown) =>
+      fetchIssueExecutions(token, baseUrl, projectKey, payload as any);
+    const linkedAsset = { type: "DF", id: 9598240 };
+
+    it.each([
+      ["linkedAssetId", { linkedAssetId: 9598240 }, {}],
+      ["linkedAsset", { linkedAsset }, {}],
+      [
+        "filter and pagination",
         {
-          tcRunID: 39605534,
-          tcID: 4551203,
-          dfID: 9598240,
-          linkageLevel: "Test Case",
-          executedVersion: 1,
-          tcEntityKey: "VKT-TC-17",
-          tcName: "test story - updated from vk",
-          runStatusName: "failed",
-          platformID: 95443,
-          platformName: "Chrome",
-          tsName: "test story - updated from vk",
-          cycleName: "My_Cycle1.2",
-          releaseName: "My_Relase1.2",
-          executedAt: "03-18-2026 10:47:52",
-          executionCreatedByLoginAlias: "ronak",
-          isArchived: false,
-          isTestSuiteArchived: false,
-          udfjson: '{"TRString":"tesr","dateTimePicker1010":"05-22-2026"}',
+          linkedAsset,
+          filter:
+            '[{"type":"list","field":"runStatusName","value":["failed","passed"]}]',
+          page: 1,
+          start: 0,
+          limit: 20,
+          platformID: "100145",
+        },
+        {
+          filter:
+            '[{"type":"list","field":"runStatusName","value":["failed","passed"]}]',
+          page: 1,
+          start: 0,
+          limit: 20,
+          platformID: "100145",
         },
       ],
-      hasTcRunUdf: true,
-      total: 1,
-    };
-
-    it("should POST with correct URL when using linkedAssetId", async () => {
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockExecutionResponse));
-
-      const result = await fetchIssueExecutions(token, baseUrl, projectKey, {
-        linkedAssetId: 9598240,
-      } as any);
-
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/execution/getExecutionsForIssue`,
-        expect.objectContaining({
-          method: "POST",
-          headers: expect.objectContaining({
-            apikey: token,
-            project: projectKey,
-          }),
-          body: expect.stringContaining('"id":9598240'),
-        }),
-      );
-
-      const body = JSON.parse(
-        (global.fetch as any).mock.calls[0][1].body as string,
-      );
-      expect(body.linkedAsset).toEqual({ type: "DF", id: 9598240 });
-      expect(result).toHaveProperty("data");
-      expect((result as any).hasTcRunUdf).toBe(true);
-      expect((result as any).total).toBe(1);
-    });
-
-    it("should POST with correct URL when using linkedAsset directly", async () => {
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockExecutionResponse));
-
-      await fetchIssueExecutions(token, baseUrl, projectKey, {
-        linkedAsset: { type: "DF", id: 9598240 },
+    ])("should POST the linked asset given %s", async (_label, payload, sent) => {
+      mockFetchOk({
+        data: [
+          {
+            tcRunID: 39605534,
+            runStatusName: "failed",
+            udfjson: '{"notes":"<p>a &amp; b</p>","build":"42"}',
+          },
+        ],
+        hasTcRunUdf: true,
+        total: 1,
       });
 
-      const body = JSON.parse(
-        (global.fetch as any).mock.calls[0][1].body as string,
-      );
-      expect(body.linkedAsset).toEqual({ type: "DF", id: 9598240 });
-    });
+      const result = await fetchExecutions(payload);
 
-    it("should include filter and pagination in request body", async () => {
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockExecutionResponse));
-
-      await fetchIssueExecutions(token, baseUrl, projectKey, {
-        linkedAsset: { type: "DF", id: 9509016 },
-        filter:
-          '[{"type":"list","field":"runStatusName","value":["failed","passed"]}]',
-        page: 1,
-        start: 0,
-        limit: 20,
-        platformID: "100145",
+      const { url, method, headers, body } = sentRequest();
+      expect(url).toBe(`${baseUrl}/rest/execution/getExecutionsForIssue`);
+      expect(method).toBe("POST");
+      expect(headers).toMatchObject(authHeaders);
+      expect(body).toMatchObject({ linkedAsset, ...sent });
+      // No UDF metadata here, so udfjson is parsed directly, HTML stripped.
+      expect(result).toEqual({
+        data: [
+          {
+            tcRunID: 39605534,
+            runStatusName: "failed",
+            testRunUdfs: { notes: "a & b", build: "42" },
+          },
+        ],
+        hasTcRunUdf: true,
+        total: 1,
       });
-
-      const body = JSON.parse(
-        (global.fetch as any).mock.calls[0][1].body as string,
-      );
-      expect(body.filter).toContain("runStatusName");
-      expect(body.limit).toBe(20);
-      expect(body.platformID).toBe("100145");
     });
 
-    it("should throw when linkedAssetId is missing", async () => {
-      await expect(
-        fetchIssueExecutions(token, baseUrl, projectKey, {} as any),
-      ).rejects.toThrow(
-        /Missing or invalid required parameter: 'linkedAssetId'/,
-      );
-    });
-
-    it("should throw when linkedAssetId is not a number", async () => {
-      await expect(
-        fetchIssueExecutions(token, baseUrl, projectKey, {
-          linkedAssetId: "invalid",
-        } as any),
-      ).rejects.toThrow(
-        /Missing or invalid required parameter: 'linkedAssetId'/,
+    it.each([
+      {},
+      { linkedAssetId: "invalid" },
+    ])("should reject a missing or invalid linkedAssetId: %j", async (payload) => {
+      await expect(fetchExecutions(payload)).rejects.toThrow(
+        "Missing or invalid required parameter: 'linkedAssetId'",
       );
     });
   });
+
   describe("fetchIssuesLinkedToExecution", () => {
-    const mockResponse = {
-      header: {
-        testSuiteKey: "PT-TS-1",
-        testSuiteSummary: "All Test Cases Suite",
-        release: "Default Release",
-        cycle: "Default Cycle",
-        platform: "No Platform",
-      },
-      total: 1,
-      data: [
-        {
-          dfId: 9719420,
-          entityKey: "PT-IS-1",
-          summary: "Login fails on submit",
-          issuePriority: "Blocker",
-          issueState: "Open",
-          issueType: "Bug",
-          associatedCycle: "",
-          attachmentCount: 0,
-          linkedExecutionCount: 1,
-        },
+    const fetchLinked = (payload: unknown) =>
+      fetchIssuesLinkedToExecution(token, baseUrl, projectKey, payload as any);
+
+    it.each([
+      [
+        "default pagination and empty filter/sort",
+        {},
+        { page: 1, start: 0, limit: 10 },
       ],
-      filter: [],
-      sort: [],
-    };
+      [
+        "custom pagination, ignoring filter/sort/extra fields",
+        {
+          page: 2,
+          start: 10,
+          limit: 10,
+          filter: '[{"field":"x"}]',
+          sort: '[{"property":"x"}]',
+          projectKey: "SHOULD_NOT_BE_SENT",
+        },
+        { page: 2, start: 10, limit: 10 },
+      ],
+    ])("should POST to forTsRun with %s", async (_label, args, pagination) => {
+      const response = {
+        header: { testSuiteKey: "PT-TS-1", platform: "No Platform" },
+        total: 1,
+        data: [{ dfId: 9719420, entityKey: "PT-IS-1" }],
+        filter: [],
+        sort: [],
+      };
+      mockFetchOk(response);
 
-    it("should POST to forTsRun with default pagination and empty filter/sort", async () => {
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockResponse));
-
-      const result = await fetchIssuesLinkedToExecution(
-        token,
-        baseUrl,
-        projectKey,
-        { tsRunID: 819218 } as any,
+      await expect(fetchLinked({ tsRunID: 819218, ...args })).resolves.toEqual(
+        response,
       );
 
-      expect(global.fetch).toHaveBeenCalledWith(
-        `${baseUrl}/rest/execution/issue/list/forTsRun`,
-        expect.objectContaining({
-          method: "POST",
-          headers: expect.objectContaining({
-            apikey: token,
-            project: projectKey,
-          }),
-        }),
-      );
-      const body = JSON.parse(
-        (global.fetch as any).mock.calls[0][1].body as string,
-      );
+      const { url, method, headers, body } = sentRequest();
+      expect(url).toBe(`${baseUrl}/rest/execution/issue/list/forTsRun`);
+      expect(method).toBe("POST");
+      expect(headers).toMatchObject(authHeaders);
       expect(body).toEqual({
         tsRunID: 819218,
-        page: 1,
-        start: 0,
-        limit: 10,
-        filter: "[]",
-        sort: "[]",
-      });
-      expect(result).toEqual(mockResponse);
-    });
-
-    it("should pass custom pagination and ignore filter/sort/extra fields", async () => {
-      global.fetch = vi.fn().mockResolvedValue(mockOk(mockResponse));
-
-      await fetchIssuesLinkedToExecution(token, baseUrl, projectKey, {
-        tsRunID: 819218,
-        page: 2,
-        start: 10,
-        limit: 10,
-        filter: '[{"field":"x"}]',
-        sort: '[{"property":"x"}]',
-        projectKey: "SHOULD_NOT_BE_SENT",
-      } as any);
-
-      const body = JSON.parse(
-        (global.fetch as any).mock.calls[0][1].body as string,
-      );
-      expect(body).toEqual({
-        tsRunID: 819218,
-        page: 2,
-        start: 10,
-        limit: 10,
+        ...pagination,
         filter: "[]",
         sort: "[]",
       });
     });
 
-    it("should throw when tsRunID is missing", async () => {
-      global.fetch = vi.fn();
-      await expect(
-        fetchIssuesLinkedToExecution(token, baseUrl, projectKey, {} as any),
-      ).rejects.toThrow(/Missing or invalid required parameter: 'tsRunID'/);
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it("should throw when tsRunID is not a number", async () => {
-      await expect(
-        fetchIssuesLinkedToExecution(token, baseUrl, projectKey, {
-          tsRunID: "abc",
-        } as any),
-      ).rejects.toThrow(/Missing or invalid required parameter: 'tsRunID'/);
+    it.each([
+      {},
+      { tsRunID: "abc" },
+    ])("should reject a missing or invalid tsRunID: %j", async (payload) => {
+      globalThis.fetch = vi.fn();
+      await expect(fetchLinked(payload)).rejects.toThrow(
+        "Missing or invalid required parameter: 'tsRunID'",
+      );
+      expect(globalThis.fetch).not.toHaveBeenCalled();
     });
   });
 });

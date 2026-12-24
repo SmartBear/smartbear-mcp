@@ -1,21 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bulkUpdateExecutionStatus } from "../client/testsuite.js";
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 import type { BulkUpdateExecutionStatusPayload } from "../types/testsuite.js";
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
 
 const STATUS_URL = `${baseUrl}/rest/execution/runstatus/bulkupdate`;
 const METADATA_URL = `${baseUrl}/rest/admin/udf/metadata`;
 const RUNS_URL = `${baseUrl}/rest/execution/list/viewColumns`;
 const UDF_URL = `${baseUrl}/rest/execution/udf/bulkupdate`;
-
-const mockOk = (data: any) => ({
-  ok: true,
-  json: async () => data,
-  text: async () => JSON.stringify(data),
-});
 
 const metadataWith = (fields: Record<string, any>) => ({
   qmUDF: { TCR: fields },

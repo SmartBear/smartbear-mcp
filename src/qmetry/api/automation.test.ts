@@ -3,21 +3,12 @@ import {
   getAutomationStatus,
   importAutomationResults,
 } from "../client/automation.js";
+import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
 import type { ImportAutomationResultsPayload } from "../types/automation.js";
-
-const token = "fake-token";
-const baseUrl = "https://qmetry.example";
-const projectKey = "TEST_PROJECT";
 
 describe("automation API clients", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-  });
-
-  const mockOk = (data: any) => ({
-    ok: true,
-    json: async () => data,
-    text: async () => JSON.stringify(data),
   });
 
   describe("importAutomationResults", () => {
