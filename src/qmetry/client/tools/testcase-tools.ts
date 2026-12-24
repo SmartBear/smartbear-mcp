@@ -748,7 +748,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "PLATFORM/SUITE ARCHIVE: Use [1,0] for both archived and non-archived, [1] for archived only, [0] for active only",
       "Multiple filter conditions are combined with AND logic",
       "Use pagination for large execution result sets (start, page, limit parameters)",
-      "Get platform IDs from FETCH_PLATFORMS tool and release/cycle IDs from 'Fetch Releases and Cycles' tool",
+      "Get platform IDs (platformId) from 'Fetch Platforms' and release/cycle IDs from 'Fetch Releases and Cycles' tool",
       "This tool is essential for test execution reporting, trend analysis, and compliance auditing",
       "Execution data includes timestamps, user information, environment details, and test results",
       "Use scope parameter to define retrieval context (project, folder, release, cycle)",

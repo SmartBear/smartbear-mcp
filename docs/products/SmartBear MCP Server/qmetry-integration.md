@@ -73,11 +73,12 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Returns: List of available builds with pagination metadata.
 -   Use case: Retrieve all builds.
 
-### `get_qmetry_platforms`
+### `fetch_platforms`
 
--   Purpose: Fetch QMetry platforms from the current project.
--   Returns: List of available platforms for cross-platform testing.
--   Use case: Retrieve all platforms.
+-   Purpose: List or search the platforms of a QMetry project, one page at a time.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`platformId`, `name`, `createdBy`, `platformAttributes`, `isArchived`, `createdDate`), `sort` (one of `platformId` or `name`, default newest first) and `fields` (default `platformId` and `name`).
+-   Returns: Matching platforms (`data`), the `total` number of matches, and `pagination` (`hasMore`, `next`). Archived platforms are left out unless `filter.isArchived` is `true`, which returns archived ones only.
+-   Use case: Find a platform's ID by name before linking it to a test suite or filtering executions.
 
 ### `fetch_api_call_quota`
 

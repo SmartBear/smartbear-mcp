@@ -36,6 +36,8 @@ describe("QMetry tool descriptors", () => {
     ...CREATE_TOOLS,
     ...UPDATE_TOOLS,
     ...LINKED_LIST_TOOLS,
+    "Fetch Platforms",
+    "Link Platforms to Test Suite",
   ])("every example of '%s' passes its input schema", (title) => {
     const { examples } = toolByTitle(title);
     expect(examples?.length).toBeGreaterThan(0);
@@ -61,6 +63,7 @@ describe("QMetry tool descriptors", () => {
   it.each([
     ...UPDATE_TOOLS,
     ...LINKED_LIST_TOOLS,
+    "Fetch Platforms",
   ])("'%s' has no blank, banner-only or guessed-ID hints", (title) => {
     const hints = toolByTitle(title).hints ?? [];
     expect(hints.length).toBeGreaterThan(0);
@@ -98,6 +101,74 @@ describe("QMetry tool descriptors", () => {
     expect(text).toContain("TC.VERSION_NOT_SYNCED");
     expect(text).toContain("withVersion: true");
     expect(text).toContain("never invent extra");
+  });
+});
+
+describe("Fetch Platforms", () => {
+  const parse = (args: Record<string, unknown>) =>
+    schemaOf("Fetch Platforms").safeParse({ projectKey: "MAC", ...args });
+
+  it("defaults to 10 platforms per page", () => {
+    expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+  });
+
+  it.each([
+    [
+      "every filter field",
+      {
+        filter: {
+          platformId: "15",
+          name: "chrome",
+          createdBy: "jdoe",
+          platformAttributes: "OS : Windows",
+          isArchived: false,
+          createdDate: "2026-03-16",
+        },
+      },
+    ],
+    [
+      "an open-ended date range",
+      { filter: { createdDate: { from: "2026-03-16" } } },
+    ],
+    ["the largest page", { limit: 500 }],
+    ["a cursor", { next: "cursor-2" }],
+  ])("accepts %s", (_label, args) => {
+    expect(parse(args).error).toBeUndefined();
+  });
+
+  // A silently dropped filter would return every platform as if it matched.
+  it.each([
+    ["an unknown filter field", { filter: { platformID: 15 } }],
+    ["the old JSON-string filter", { filter: "[]" }],
+    [
+      "an unknown date range key",
+      { filter: { createdDate: { after: "2026-03-16" } } },
+    ],
+    [
+      "a date that is not yyyy-MM-dd",
+      { filter: { createdDate: "16-03-2026" } },
+    ],
+    ["an unsortable field", { sort: { createdDate: "ASC" } }],
+    ["two sort fields", { sort: { name: "ASC", platformId: "DESC" } }],
+    ["an empty sort", { sort: {} }],
+    ["an unknown response field", { fields: ["platformID"] }],
+    ["a limit above 500", { limit: 501 }],
+    ["a limit below 1", { limit: 0 }],
+  ])("rejects %s", (_label, args) => {
+    expect(parse(args).success).toBe(false);
+  });
+
+  it("tools that link platforms read the ID from 'platformId', as the API returns it", () => {
+    const linkTool = "Link Platforms to Test Suite";
+    const guidance = [
+      hintText("Create Test Suite"),
+      hintText(linkTool),
+      schemaOf(linkTool).shape.qmPlatformId.description,
+    ];
+    for (const text of guidance) {
+      expect(text).toMatch(/data\[<index>\]\.platformId|<platformId>/);
+      expect(text).not.toMatch(/data\[<index>\]\.platformID|<platformID>/);
+    }
   });
 });
 

@@ -62,7 +62,7 @@ const FORWARDING_CASES: ForwardingCase[] = [
   [
     "Fetch Platforms",
     project.getPlatforms,
-    { filter: '[{"value":[0],"type":"list","field":"isArchived"}]' },
+    { filter: { isArchived: false }, sort: { name: "ASC" }, limit: 20 },
   ],
   ["Fetch Test Cases", testcase.fetchTestCases, {}],
   ["Fetch Test Cases", testcase.fetchTestCases, { folderPath: "test" }],

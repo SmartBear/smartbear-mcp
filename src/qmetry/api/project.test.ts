@@ -712,58 +712,123 @@ describe("getReleasesCycles", () => {
   });
 });
 
-describe.each([
-  {
-    name: "getBuilds",
-    fetchList: getBuilds,
-    path: "/rest/admin/drop/list",
-    defaults: { start: 0, page: 1, limit: 10, filter: "[]" },
-    custom: {
-      start: 10,
-      limit: 20,
-      page: 2,
-      filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-    },
-  },
-  {
-    name: "getPlatforms",
-    fetchList: getPlatforms,
-    path: "/rest/admin/platform/list",
-    defaults: {
-      start: 0,
-      page: 1,
-      limit: 10,
-      filter: "[]",
-      sort: expect.stringContaining("name"),
-    },
-    custom: {
-      start: 0,
-      limit: 25,
-      page: 1,
-      sort: '[{"property":"platformID","direction":"DESC"}]',
-      filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-    },
-  },
-])("$name", ({ fetchList, path, defaults, custom }) => {
+describe("getBuilds", () => {
   it.each([
-    ["default pagination and filter", {}, defaults],
-    ["the caller's pagination, filter and sort", custom, custom],
+    [
+      "default pagination and filter",
+      {},
+      { start: 0, page: 1, limit: 10, filter: "[]" },
+    ],
+    [
+      "the caller's pagination and filter",
+      {
+        start: 10,
+        limit: 20,
+        page: 2,
+        filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
+      },
+      {
+        start: 10,
+        limit: 20,
+        page: 2,
+        filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
+      },
+    ],
   ])("POSTs %s", async (_label, payload, sent) => {
     const response = { data: [{ projectID: 4811, name: "Row" }], total: 1 };
     mockFetchOk(response);
 
     await expect(
-      fetchList(token, baseUrl, projectKey, payload),
+      getBuilds(token, baseUrl, projectKey, payload),
     ).resolves.toEqual(response);
 
     const { url, method, headers, body } = sentRequest();
-    expect(url).toBe(`${baseUrl}${path}`);
+    expect(url).toBe(`${baseUrl}/rest/admin/drop/list`);
     expect(method).toBe("POST");
     expect(headers).toMatchObject({
       ...jsonHeaders,
       "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
     });
     expect(body).toMatchObject(sent);
+  });
+});
+
+describe("getPlatforms", () => {
+  const response = {
+    data: [{ platformId: 15, name: "Chrome on Windows" }],
+    total: 2,
+    pagination: { hasMore: true, next: "cursor-2" },
+  };
+
+  it("POSTs to platform/search and returns the page with its cursor", async () => {
+    mockFetchOk(response);
+
+    await expect(getPlatforms(token, baseUrl, projectKey, {})).resolves.toEqual(
+      response,
+    );
+
+    const { url, method, headers } = sentRequest();
+    expect(url).toBe(`${baseUrl}/rest/api/1/platform/search`);
+    expect(method).toBe("POST");
+    expect(headers).toMatchObject({
+      ...jsonHeaders,
+      "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
+    });
+  });
+
+  // toEqual: the API rejects or misreads leftovers of the old list contract
+  // (start, page, JSON-string filter and sort), so none may be sent.
+  it.each([
+    [
+      "10 platforms, newest first, by default",
+      {},
+      { limit: 10, sort: { platformId: "DESC" } },
+    ],
+    [
+      "the caller's limit, filter, sort and fields",
+      {
+        limit: 25,
+        filter: { name: "chrome", isArchived: true },
+        sort: { name: "ASC" as const },
+        fields: ["platformId" as const, "createdBy" as const],
+      },
+      {
+        limit: 25,
+        filter: { name: "chrome", isArchived: true },
+        sort: { name: "ASC" },
+        fields: ["platformId", "createdBy"],
+      },
+    ],
+    [
+      "only the cursor and limit for a following page",
+      {
+        next: "cursor-2",
+        limit: 25,
+        filter: { name: "chrome" },
+        sort: { name: "ASC" as const },
+        fields: ["name" as const],
+      },
+      { next: "cursor-2", limit: 25 },
+    ],
+  ])("sends %s", async (_label, payload, sent) => {
+    mockFetchOk(response);
+
+    await getPlatforms(token, baseUrl, projectKey, payload);
+
+    expect(sentRequest().body).toEqual(sent);
+  });
+
+  it("surfaces QMetry's message for a rejected request", async () => {
+    mockFetchFail(400, {
+      success: false,
+      message: "Invalid or expired pagination cursor",
+    });
+
+    await expect(
+      getPlatforms(token, baseUrl, projectKey, { next: "edited" }),
+    ).rejects.toThrow(
+      /QMetry API error 400: Invalid or expired pagination cursor/,
+    );
   });
 });
 

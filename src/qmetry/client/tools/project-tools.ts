@@ -384,92 +384,70 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
   {
     title: "Fetch Platforms",
     toolset: "Projects",
-    summary: "Fetch QMetry platforms from the project given by projectKey",
+    summary:
+      "List or search the platforms (browsers, operating systems, devices, environments) of a QMetry project, one page at a time",
     handler: QMetryToolsHandlers.FETCH_PLATFORMS,
     inputSchema: PlatformArgsSchema,
     purpose:
-      "Retrieve platforms information from the QMetry project given by projectKey. " +
-      "Platforms represent testing environments, operating systems, browsers, or devices " +
-      "that can be associated with test case execution and reporting. " +
-      "This tool provides a list of platforms with their metadata for test planning and execution tracking.",
+      "Find a project's platforms and their IDs, for example to link a platform to a test suite or to filter executions by platform.",
     useCases: [
-      "Fetch all platforms from the project given by projectKey",
-      "Get platform metadata for test execution planning",
-      "List platforms for test environment selection",
-      "Filter platforms by name or properties",
-      "Get paginated platform results for large projects",
-      "Retrieve platform information for cross-platform testing",
-      "Search for specific platforms using filters",
-      "Get platform details for test execution assignment",
+      "Resolve a platform name to the platformId other tools need",
+      "List the active platforms available for a test suite",
+      "Find archived platforms, or platforms by creator, creation date or attribute",
     ],
     examples: [
       {
-        description: "Get all platforms (default behavior)",
+        description: "List the project's active platforms",
         parameters: { projectKey: "MAC" },
         expectedOutput:
-          "List of all platforms with default pagination (10 items per page)",
+          "First 10 active platforms, newest first, each with platformId and name, plus total and pagination",
       },
       {
-        description: "Get platforms with custom pagination",
-        parameters: { projectKey: "MAC", page: 1, limit: 10, start: 0 },
-        expectedOutput: "List of platforms with custom pagination settings",
+        description: "Find the ID of a platform by name",
+        parameters: { projectKey: "MAC", filter: { name: "chrome" } },
+        expectedOutput: "Active platforms whose name contains 'chrome'",
       },
       {
-        description: "Filter platforms by name",
+        description: "Get the following page",
         parameters: {
           projectKey: "MAC",
-          filter: '[{"value":"Chrome","type":"string","field":"name"}]',
-        },
-        expectedOutput: "Filtered list of platforms matching the name criteria",
-      },
-      {
-        description: "Filter platforms by archive status",
-        parameters: {
-          projectKey: "MAC",
-          filter: '[{"value":[1,0],"type":"list","field":"isArchived"}]',
+          next: "<pagination.next of the previous response>",
+          limit: 10,
         },
         expectedOutput:
-          "List of platforms filtered by archive status (archived and non-archived)",
+          "The next 10 platforms, with the filter, sort and fields of the first call",
       },
       {
-        description: "Get only archived platforms",
+        description: "List archived platforms by name, with who created them",
         parameters: {
           projectKey: "MAC",
-          filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
+          filter: { isArchived: true },
+          sort: { name: "ASC" },
+          fields: ["platformId", "name", "createdBy", "createdDate"],
         },
-        expectedOutput: "List of only archived platforms",
+        expectedOutput:
+          "Archived platforms only, A to Z, each with the four requested fields",
       },
       {
-        description: "Get only active/non-archived platforms",
+        description: "List platforms created in a date range",
         parameters: {
           projectKey: "MAC",
-          filter: '[{"value":[0],"type":"list","field":"isArchived"}]',
+          filter: { createdDate: { from: "2026-03-01", to: "2026-03-31" } },
         },
-        expectedOutput: "List of only active/non-archived platforms",
-      },
-      {
-        description: "Get platforms with custom sorting",
-        parameters: {
-          projectKey: "MAC",
-          sort: '[{"property":"name","direction":"ASC"}]',
-        },
-        expectedOutput: "List of platforms sorted by name in ascending order",
+        expectedOutput: "Active platforms created in March 2026",
       },
     ],
     hints: [
-      "projectKey is required: pass the key of the project to read",
-      "Default pagination: start=0, page=1, limit=10",
-      "Filter parameter should be a JSON string with filter criteria",
-      "Sort parameter should be a JSON string with sort criteria",
-      "Default sort: platformID descending",
-      "Common filter fields: 'name' (string), 'isArchived' (list of 0,1) for archive status",
-      "IMPORTANT: Always use 'isArchived' field for filtering by archive status, even though response shows 'isPlatformArchived'",
-      "Archive status values: 0 = active/non-archived, 1 = archived",
-      "Empty payload {} is sent when no parameters are provided",
-      "Use platforms for cross-platform testing and environment selection",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey and the same limit. There is no page number or offset. To change the filter, sort or fields, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project: start again without next.",
+      "NAME MATCH: the name filter is a 'contains' match, so check for the exact name in the results. If several platforms fit what the user asked for, ask which one.",
+      "ARCHIVED: archived platforms are left out unless the filter has isArchived: true, which returns archived ones only. To get both, make two calls: one with isArchived: true and one without it.",
+      "The ID is returned as platformId. Use its value for qmPlatformId in 'Link Platforms to Test Suite' and for the 'platformID' filter field of the execution tools.",
+      "A 403 can also mean the user has no access to the project, or that the QMetry plan does not include this API, not only a bad API key.",
     ],
     outputDescription:
-      "JSON object with platforms list and pagination metadata",
+      "JSON object with data (platforms with the requested fields, by default platformId and name), total (all matches) and pagination { hasMore, next }. " +
+      "createdDate is in the API key user's date format and time zone.",
     readOnly: true,
     idempotent: true,
     openWorld: false,

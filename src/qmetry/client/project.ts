@@ -652,8 +652,10 @@ export async function getBuilds(
 }
 
 /**
- * Fetches platforms from the current QMetry project
+ * Fetches one page of the project's platforms.
  *
+ * With `next` only the cursor and `limit` are sent: the cursor already carries
+ * the first page's filter, sort and fields, and QMetry ignores them otherwise.
  */
 export async function getPlatforms(
   token: string,
@@ -661,10 +663,13 @@ export async function getPlatforms(
   project: string | undefined,
   payload: FetchPlatformsPayload,
 ) {
-  const body: FetchPlatformsPayload = {
+  const merged: FetchPlatformsPayload = {
     ...DEFAULT_FETCH_PLATFORMS_PAYLOAD,
     ...payload,
   };
+  const body: FetchPlatformsPayload = merged.next
+    ? { next: merged.next, limit: merged.limit }
+    : merged;
 
   return qmetryRequest({
     method: "POST",

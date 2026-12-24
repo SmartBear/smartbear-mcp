@@ -1,10 +1,9 @@
 import {
   DEFAULT_FILTER,
   DEFAULT_PAGINATION,
-  DEFAULT_SORT,
   type FilterPayload,
   type PaginationPayload,
-  type SortPayload,
+  type PLATFORM_FIELDS,
 } from "./common";
 
 export interface FetchProjectsPayload extends PaginationPayload, FilterPayload {
@@ -28,15 +27,28 @@ export const DEFAULT_FETCH_BUILD_PAYLOAD = {
   ...DEFAULT_FILTER,
 };
 
-export interface FetchPlatformsPayload
-  extends PaginationPayload,
-    SortPayload,
-    FilterPayload {}
+type SortDirection = "ASC" | "DESC";
 
-export const DEFAULT_FETCH_PLATFORMS_PAYLOAD = {
-  ...DEFAULT_PAGINATION,
-  ...DEFAULT_FILTER,
-  ...DEFAULT_SORT,
+export interface FetchPlatformsPayload {
+  limit?: number;
+  /** Cursor from `pagination.next`; it already carries filter, sort and fields. */
+  next?: string;
+  filter?: {
+    platformId?: number;
+    name?: string;
+    createdBy?: string;
+    platformAttributes?: string;
+    isArchived?: boolean;
+    createdDate?: string | { from?: string; to?: string };
+  };
+  /** One field only. */
+  sort?: { platformId?: SortDirection; name?: SortDirection };
+  fields?: (typeof PLATFORM_FIELDS)[number][];
+}
+
+export const DEFAULT_FETCH_PLATFORMS_PAYLOAD: FetchPlatformsPayload = {
+  limit: DEFAULT_PAGINATION.limit,
+  sort: { platformId: "DESC" },
 };
 
 export interface CreateReleasePayload {

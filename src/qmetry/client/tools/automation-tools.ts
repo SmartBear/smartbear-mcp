@@ -219,7 +219,7 @@ export const AUTOMATION_TOOLS: QMetryToolParams[] = [
       "   - cycleID: Cycle ID or name (requires releaseID and projectID)",
       "   - buildID: Build ID or name",
       "10. GET IDs FROM OTHER TOOLS:",
-      "    - Platform IDs: Use 'Platform/List' API (FETCH_PLATFORMS tool)",
+      "    - Platform IDs: Use platformId from 'Fetch Platforms'",
       "    - Project IDs: Use 'Project/List' API (FETCH_PROJECTS tool)",
       "    - Release IDs: Use 'Release/List' API (FETCH_RELEASES_CYCLES tool)",
       "    - Cycle IDs: Use 'Cycle/List' API (FETCH_RELEASES_CYCLES tool)",

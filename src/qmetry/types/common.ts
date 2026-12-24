@@ -428,20 +428,104 @@ export const BuildArgsSchema = z.object({
   filter: CommonFields.filter,
 });
 
+/** Fields `platform/search` can return for each platform. */
+export const PLATFORM_FIELDS = [
+  "platformId",
+  "name",
+  "createdDate",
+  "isArchived",
+  "createdBy",
+  "platformAttributes",
+] as const;
+
+const PlatformFilterDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd");
+
+const SortDirectionSchema = z.enum(["ASC", "DESC"]);
+
 export const PlatformArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  start: CommonFields.start,
-  page: CommonFields.page,
-  limit: CommonFields.limit,
-  sort: z
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Platforms per page, 1 to 500 (default 10).")
+    .default(10),
+  next: z
     .string()
     .optional()
     .describe(
-      'Sort criteria as JSON string (default \'[{"property":"platformID","direction":"DESC"}]\')',
+      "Cursor for the following page: pagination.next of the previous response, unchanged. " +
+        "It keeps that call's filter, sort and fields, so pass only projectKey, next and limit with it.",
+    ),
+  // Strict: a dropped unknown key would return every platform as if it matched.
+  filter: z
+    .strictObject({
+      platformId: z.coerce
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe("Exact platform ID"),
+      name: z
+        .string()
+        .optional()
+        .describe("Name contains this text, ignoring case"),
+      createdBy: z
+        .string()
+        .optional()
+        .describe("Alias of the creating user contains this text"),
+      platformAttributes: z
+        .string()
+        .optional()
+        .describe(
+          "Attribute text contains this, matched on 'label : value' (e.g. 'OS : Windows'). May be slower.",
+        ),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only.",
+        ),
+      createdDate: z
+        .union([
+          PlatformFilterDateSchema,
+          z.strictObject({
+            from: PlatformFilterDateSchema.optional(),
+            to: PlatformFilterDateSchema.optional(),
+          }),
+        ])
+        .optional()
+        .describe(
+          "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+        ),
+    })
+    .optional()
+    .describe("Only platforms matching every given field are returned."),
+  sort: z
+    .strictObject({
+      platformId: SortDirectionSchema.optional(),
+      name: SortDirectionSchema.optional(),
+    })
+    .refine(
+      (sort) => (sort.platformId === undefined) !== (sort.name === undefined),
+      { message: "Sort by exactly one field: 'platformId' or 'name'." },
     )
-    .default('[{"property":"platformID","direction":"DESC"}]'),
-  filter: CommonFields.filter,
+    .optional()
+    .describe(
+      'Sort by ONE field, e.g. {"name":"ASC"} (default {"platformId":"DESC"}, newest first).',
+    ),
+  fields: z
+    .array(z.enum(PLATFORM_FIELDS))
+    .optional()
+    .describe(
+      "Fields to return for each platform (default platformId and name). " +
+        "Only the listed fields come back, so include platformId and name when you need them.",
+    ),
 });
 
 export const CreateReleaseArgsSchema = z.object({
@@ -1866,7 +1950,7 @@ export const LinkPlatformsToTestSuiteArgsSchema = z.object({
     .describe(
       "Comma-separated Platform IDs (required). CRITICAL: the parameter name is 'qmPlatformId' — do NOT use 'platformId', 'platformID', 'platformIds', or other variants. " +
         "Accepts a number or string. " +
-        "To get the qmPlatformId - Call API 'Platform/List'. From the response, get value -> data[<index>].platformID",
+        "To get the qmPlatformId - Call 'Fetch Platforms'. From the response, get value -> data[<index>].platformId",
     ),
 });
 
