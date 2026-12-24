@@ -223,7 +223,7 @@ export const AUTOMATION_TOOLS: QMetryToolParams[] = [
       "    - Project IDs: Use 'Project/List' API (FETCH_PROJECTS tool)",
       "    - Release IDs: Use 'Release/List' API (FETCH_RELEASES_CYCLES tool)",
       "    - Cycle IDs: Use 'Cycle/List' API (FETCH_RELEASES_CYCLES tool)",
-      "    - Build IDs: Use 'Build/List' API (FETCH_BUILDS tool)",
+      "    - Build IDs: Use buildId from 'Fetch Builds'",
       "    - Test Suite IDs: Use 'Testsuite/Fetch' API (FETCH_TEST_SUITES tool)",
       "11. CUSTOM FIELDS (testcase_fields):",
       "    - JSON string with system fields and UDFs",

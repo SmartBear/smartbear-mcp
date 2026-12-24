@@ -67,17 +67,18 @@ Every project-scoped response reports the project it ran against (`{"project": {
 -   Returns: Project hierarchy containing releases and their associated cycles.
 -   Use case: Retrieve all releases and cycles.
 
-### `get_qmetry_builds`
+### `fetch_builds`
 
--   Purpose: Fetch QMetry builds from the current project.
--   Returns: List of available builds with pagination metadata.
--   Use case: Retrieve all builds.
+-   Purpose: List or search the builds of a QMetry project, one page at a time.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`name`, `isArchived`, `cycleCount`, `releaseCount`, `associatedReleaseNames`, `defaultCycleNames`, `defaultReleaseNames`, `defaultReleaseCycles`), `sort` (`name` only, default newest first) and `fields` (default `buildId` and `name`).
+-   Returns: Matching builds (`data`), the `total` number of matches, and `pagination` (`hasMore`, `next`). Archived builds are left out unless `filter.isArchived` is `true`, which returns archived ones only. `createdDate` is in UTC (`yyyy-MM-dd HH:mm:ss`).
+-   Use case: Find a build's ID by name before updating execution statuses or importing automation results.
 
 ### `fetch_platforms`
 
 -   Purpose: List or search the platforms of a QMetry project, one page at a time.
 -   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`platformId`, `name`, `createdBy`, `platformAttributes`, `isArchived`, `createdDate`), `sort` (one of `platformId` or `name`, default newest first) and `fields` (default `platformId` and `name`).
--   Returns: Matching platforms (`data`), the `total` number of matches, and `pagination` (`hasMore`, `next`). Archived platforms are left out unless `filter.isArchived` is `true`, which returns archived ones only.
+-   Returns: Matching platforms (`data`), the `total` number of matches, and `pagination` (`hasMore`, `next`). Archived platforms are left out unless `filter.isArchived` is `true`, which returns archived ones only. `createdDate` is in UTC (`yyyy-MM-dd HH:mm:ss`).
 -   Use case: Find a platform's ID by name before linking it to a test suite or filtering executions.
 
 ### `fetch_api_call_quota`

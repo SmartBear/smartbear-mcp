@@ -713,43 +713,78 @@ describe("getReleasesCycles", () => {
 });
 
 describe("getBuilds", () => {
-  it.each([
-    [
-      "default pagination and filter",
-      {},
-      { start: 0, page: 1, limit: 10, filter: "[]" },
-    ],
-    [
-      "the caller's pagination and filter",
-      {
-        start: 10,
-        limit: 20,
-        page: 2,
-        filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-      },
-      {
-        start: 10,
-        limit: 20,
-        page: 2,
-        filter: '[{"value":[1],"type":"list","field":"isArchived"}]',
-      },
-    ],
-  ])("POSTs %s", async (_label, payload, sent) => {
-    const response = { data: [{ projectID: 4811, name: "Row" }], total: 1 };
+  const response = {
+    data: [{ buildId: 77, name: "Build 12" }],
+    total: 2,
+    isBuildSelectionMandatory: false,
+    pagination: { hasMore: true, next: "cursor-2" },
+  };
+
+  it("POSTs to build/search and returns the page with its cursor", async () => {
     mockFetchOk(response);
 
-    await expect(
-      getBuilds(token, baseUrl, projectKey, payload),
-    ).resolves.toEqual(response);
+    await expect(getBuilds(token, baseUrl, projectKey, {})).resolves.toEqual(
+      response,
+    );
 
-    const { url, method, headers, body } = sentRequest();
-    expect(url).toBe(`${baseUrl}/rest/admin/drop/list`);
+    const { url, method, headers } = sentRequest();
+    expect(url).toBe(`${baseUrl}/rest/api/1/build/search`);
     expect(method).toBe("POST");
     expect(headers).toMatchObject({
       ...jsonHeaders,
       "User-Agent": expect.stringMatching(/SmartBear MCP Server/),
     });
-    expect(body).toMatchObject(sent);
+  });
+
+  // toEqual: leftovers of the old list contract (start, page, JSON-string
+  // filter) must not be sent, nor a default sort: the API sorts by name only.
+  it.each([
+    ["10 builds in the API's own order by default", {}, { limit: 10 }],
+    [
+      "the caller's limit, filter, sort and fields",
+      {
+        limit: 25,
+        filter: { name: "build", isArchived: true, cycleCount: 0 },
+        sort: { name: "ASC" as const },
+        fields: ["buildId" as const, "createdDate" as const],
+      },
+      {
+        limit: 25,
+        filter: { name: "build", isArchived: true, cycleCount: 0 },
+        sort: { name: "ASC" },
+        fields: ["buildId", "createdDate"],
+      },
+    ],
+    [
+      "only the cursor and limit for a following page",
+      {
+        next: "cursor-2",
+        limit: 25,
+        filter: { name: "build" },
+        sort: { name: "ASC" as const },
+        fields: ["name" as const],
+      },
+      { next: "cursor-2", limit: 25 },
+    ],
+  ])("sends %s", async (_label, payload, sent) => {
+    mockFetchOk(response);
+
+    await getBuilds(token, baseUrl, projectKey, payload);
+
+    expect(sentRequest().body).toEqual(sent);
+  });
+
+  it("surfaces QMetry's message for a rejected request", async () => {
+    mockFetchFail(400, {
+      success: false,
+      message: "Invalid or expired pagination cursor",
+    });
+
+    await expect(
+      getBuilds(token, baseUrl, projectKey, { next: "edited" }),
+    ).rejects.toThrow(
+      /QMetry API error 400: Invalid or expired pagination cursor/,
+    );
   });
 });
 

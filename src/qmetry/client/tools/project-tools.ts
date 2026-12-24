@@ -319,64 +319,74 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
   {
     title: "Fetch Builds",
     toolset: "Projects",
-    summary: "Fetch QMetry builds from the project given by projectKey",
+    summary:
+      "List or search the builds (software versions under test, also called drops) of a QMetry project, one page at a time",
     handler: QMetryToolsHandlers.FETCH_BUILDS,
     inputSchema: BuildArgsSchema,
     purpose:
-      "Retrieve builds information from the QMetry project given by projectKey. " +
-      "Builds represent specific versions or iterations of software that can be associated with test executions. " +
-      "This tool provides a list of builds with their metadata for test planning and execution tracking.",
+      "Find a project's builds and their IDs, for example to record which build a test execution ran on.",
     useCases: [
-      "Fetch all from the project given by projectKey",
-      "Fetch all available builds for test execution planning",
-      "Get build metadata for test run assignments",
-      "List builds for reporting and analytics",
-      "Filter builds by name or archive status",
-      "Get paginated build results for large projects",
-      "Retrieve build information for CI/CD integration",
-      "Search for specific builds using filters",
-      "Get build details for test execution history",
+      "Resolve a build name to the buildId other tools need",
+      "List the active builds available for test execution",
+      "Find archived builds, or builds by the releases and cycles they are mapped to",
     ],
     examples: [
       {
-        description: "Get all builds (default behavior)",
+        description: "List the project's active builds",
         parameters: { projectKey: "MAC" },
         expectedOutput:
-          "List of all builds with default pagination (10 items per page)",
+          "First 10 active builds, newest first, each with buildId and name, plus total and pagination",
       },
       {
-        description: "Get builds with custom pagination",
-        parameters: { projectKey: "MAC", page: 1, limit: 10, start: 0 },
-        expectedOutput: "List of builds with custom pagination settings",
+        description: "Find the ID of a build by name",
+        parameters: { projectKey: "MAC", filter: { name: "Build 1.0" } },
+        expectedOutput: "Active builds whose name contains 'Build 1.0'",
       },
       {
-        description: "Filter builds by name",
+        description: "Get the following page",
         parameters: {
           projectKey: "MAC",
-          filter: '[{"value":"Build 1.0","type":"string","field":"name"}]',
-        },
-        expectedOutput: "Filtered list of builds matching the name criteria",
-      },
-      {
-        description: "Filter builds by archive status",
-        parameters: {
-          projectKey: "MAC",
-          filter: '[{"value":[1,0],"type":"list","field":"isArchived"}]',
+          next: "<pagination.next of the previous response>",
+          limit: 10,
         },
         expectedOutput:
-          "List of builds filtered by archive status (archived and non-archived)",
+          "The next 10 builds, with the filter, sort and fields of the first call",
+      },
+      {
+        description: "List archived builds by name, with their creation date",
+        parameters: {
+          projectKey: "MAC",
+          filter: { isArchived: true },
+          sort: { name: "ASC" },
+          fields: ["buildId", "name", "createdDate"],
+        },
+        expectedOutput:
+          "Archived builds only, A to Z, each with the three requested fields",
+      },
+      {
+        description: "List the builds mapped to cycles of a release",
+        parameters: {
+          projectKey: "MAC",
+          filter: { associatedReleaseNames: "Release 1.0" },
+          fields: ["buildId", "name", "cycleCount", "associatedReleaseNames"],
+        },
+        expectedOutput:
+          "Active builds with a cycle in a release whose name contains 'Release 1.0'",
       },
     ],
     hints: [
-      "projectKey is required: pass the key of the project to read",
-      "Default pagination: start=0, page=1, limit=10",
-      "Filter parameter should be a JSON string with filter criteria",
-      "Common filter fields: 'name' (string), 'isArchived' (list of 0,1)",
-      "Empty payload {} is sent when no parameters are provided",
-      "Builds are also known as 'drops' in QMetry terminology",
-      "Use builds for associating test executions with specific software versions",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey and the same limit. There is no page number or offset. To change the filter, sort or fields, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project: start again without next.",
+      "NAME MATCH: the name filter is a 'contains' match, so check for the exact name in the results. If several builds fit what the user asked for, ask which one.",
+      "ARCHIVED: archived builds are left out unless the filter has isArchived: true, which returns archived ones only. To get both, make two calls: one with isArchived: true and one without it.",
+      "The ID is returned as buildId. Use its value for dropID in 'Bulk Update Test Case Execution Status' and for buildID in 'Import Automation Test Results'.",
+      "NOT A CYCLE ID: buildID in 'Update Cycle' and in the releaseCycleMapping of 'Create Test Suite' is a CYCLE ID from 'Fetch Releases and Cycles'. Never pass a buildId from this tool there.",
+      "There is no filter by buildId. To find a build's name from its ID, page through the builds with limit 500 and match buildId; it may also be archived.",
+      "A 403 can also mean the user has no access to the project, or that the QMetry plan does not include this API, not only a bad API key.",
     ],
-    outputDescription: "JSON object with builds list and pagination metadata",
+    outputDescription:
+      "JSON object with data (builds with the requested fields, by default buildId and name), total (all matches) and pagination { hasMore, next }. " +
+      "createdDate is in UTC, as yyyy-MM-dd HH:mm:ss.",
     readOnly: true,
     idempotent: true,
     openWorld: false,
@@ -447,7 +457,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     ],
     outputDescription:
       "JSON object with data (platforms with the requested fields, by default platformId and name), total (all matches) and pagination { hasMore, next }. " +
-      "createdDate is in the API key user's date format and time zone.",
+      "createdDate is in UTC, as yyyy-MM-dd HH:mm:ss.",
     readOnly: true,
     idempotent: true,
     openWorld: false,

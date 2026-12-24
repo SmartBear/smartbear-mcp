@@ -53,10 +53,7 @@ const FORWARDING_CASES: ForwardingCase[] = [
   [
     "Fetch Builds",
     project.getBuilds,
-    {
-      filter: '[{"value":"Build 2.0","type":"string","field":"name"}]',
-      limit: 20,
-    },
+    { filter: { name: "Build 2.0" }, sort: { name: "ASC" }, limit: 20 },
   ],
   ["Fetch Platforms", project.getPlatforms, {}],
   [

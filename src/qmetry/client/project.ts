@@ -628,7 +628,10 @@ export async function getReleasesCycles(
 }
 
 /**
- * Fetches a List of Builds of the current project.
+ * Fetches one page of the project's builds.
+ *
+ * With `next` only the cursor and `limit` are sent: the cursor already carries
+ * the first page's filter, sort and fields, and QMetry ignores them otherwise.
  */
 export async function getBuilds(
   token: string,
@@ -636,10 +639,13 @@ export async function getBuilds(
   project: string | undefined,
   payload: FetchBuildsPayload,
 ) {
-  const body: FetchBuildsPayload = {
+  const merged: FetchBuildsPayload = {
     ...DEFAULT_FETCH_BUILD_PAYLOAD,
     ...payload,
   };
+  const body: FetchBuildsPayload = merged.next
+    ? { next: merged.next, limit: merged.limit }
+    : merged;
 
   return qmetryRequest<unknown>({
     method: "POST",

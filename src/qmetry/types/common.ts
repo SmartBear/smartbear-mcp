@@ -419,13 +419,105 @@ export const ReleasesCyclesArgsSchema = z.object({
     ),
 });
 
+const SortDirectionSchema = z.enum(["ASC", "DESC"]);
+
+/** `next` of the cursor-paged `/rest/api/1/<entity>/search` endpoints. */
+const SearchCursorSchema = z
+  .string()
+  .optional()
+  .describe(
+    "Cursor for the following page: pagination.next of the previous response, unchanged. " +
+      "It keeps that call's filter, sort and fields, so pass only projectKey, next and limit with it.",
+  );
+
+/** Fields `build/search` can return for each build. */
+export const BUILD_FIELDS = [
+  "buildId",
+  "name",
+  "createdDate",
+  "isArchived",
+  "cycleCount",
+  "releaseCount",
+  "associatedReleaseNames",
+  "defaultCycleNames",
+  "defaultReleaseNames",
+  "defaultReleaseCycles",
+] as const;
+
+// Not coerced: null or "" would become 0 and match builds without any cycle.
+const BuildCountSchema = z.number().int().min(0).optional();
+
 export const BuildArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  start: CommonFields.start,
-  page: CommonFields.page,
-  limit: CommonFields.limit,
-  filter: CommonFields.filter,
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Builds per page, 1 to 500 (default 10).")
+    .default(10),
+  next: SearchCursorSchema,
+  // Strict: a dropped unknown key would return every build as if it matched.
+  filter: z
+    .strictObject({
+      name: z
+        .string()
+        .optional()
+        .describe("Name contains this text, ignoring case"),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only.",
+        ),
+      cycleCount: BuildCountSchema.describe(
+        "Exact number of cycles the build is mapped to",
+      ),
+      releaseCount: BuildCountSchema.describe(
+        "Exact number of distinct releases of its cycles",
+      ),
+      associatedReleaseNames: z
+        .string()
+        .optional()
+        .describe("Release name of one of its cycles contains this text"),
+      defaultCycleNames: z
+        .string()
+        .optional()
+        .describe(
+          "Name of a cycle it is the default build of contains this text",
+        ),
+      defaultReleaseNames: z
+        .string()
+        .optional()
+        .describe(
+          "Name of a release whose default cycle uses it contains this text",
+        ),
+      defaultReleaseCycles: z
+        .string()
+        .optional()
+        .describe(
+          "Default 'release : cycle' pair contains this text (e.g. 'Release 1.0 : Sprint 1')",
+        ),
+    })
+    .optional()
+    .describe(
+      "Only builds matching every given field are returned. Fields other than name and isArchived may be slower.",
+    ),
+  sort: z
+    .strictObject({ name: SortDirectionSchema })
+    .optional()
+    .describe(
+      'Sort by name, the only sortable field: {"name":"ASC"} or {"name":"DESC"}. Omitted = newest first.',
+    ),
+  fields: z
+    .array(z.enum(BUILD_FIELDS))
+    .optional()
+    .describe(
+      "Fields to return for each build (default buildId and name). " +
+        "Only the listed fields come back, so include buildId and name when you need them.",
+    ),
 });
 
 /** Fields `platform/search` can return for each platform. */
@@ -442,8 +534,6 @@ const PlatformFilterDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd");
 
-const SortDirectionSchema = z.enum(["ASC", "DESC"]);
-
 export const PlatformArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
@@ -455,13 +545,7 @@ export const PlatformArgsSchema = z.object({
     .optional()
     .describe("Platforms per page, 1 to 500 (default 10).")
     .default(10),
-  next: z
-    .string()
-    .optional()
-    .describe(
-      "Cursor for the following page: pagination.next of the previous response, unchanged. " +
-        "It keeps that call's filter, sort and fields, so pass only projectKey, next and limit with it.",
-    ),
+  next: SearchCursorSchema,
   // Strict: a dropped unknown key would return every platform as if it matched.
   filter: z
     .strictObject({
@@ -2032,8 +2116,7 @@ export const BulkUpdateExecutionStatusArgsSchema = z.object({
     .optional()
     .describe(
       "Unique identifier of drop/build on which execution is to be performed (optional). " +
-        "To get the dropID - Call API 'Fetch Build/List' " +
-        "From the response, get value of following attribute -> data[<index>].dropID",
+        "To get the dropID - Call 'Fetch Builds'. From the response, get value -> data[<index>].buildId",
     ),
   isAutoExecuted: z
     .enum(["0", "1"])
@@ -2201,7 +2284,12 @@ export const ImportAutomationResultsPayloadSchema = z.object({
     ),
 
   // OPTIONAL: Build ID or name
-  buildID: z.string().optional().describe("Build ID or Build name"),
+  buildID: z
+    .string()
+    .optional()
+    .describe(
+      "Build ID (buildId from 'Fetch Builds', as a string) or Build name",
+    ),
 
   // OPTIONAL: Test case fields (JSON format)
   testcase_fields: z

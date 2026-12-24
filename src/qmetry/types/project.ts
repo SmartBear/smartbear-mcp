@@ -1,4 +1,5 @@
 import {
+  type BUILD_FIELDS,
   DEFAULT_FILTER,
   DEFAULT_PAGINATION,
   type FilterPayload,
@@ -20,14 +21,30 @@ export const DEFAULT_FETCH_PROJECTS_PAYLOAD = {
   },
 };
 
-export interface FetchBuildsPayload extends PaginationPayload, FilterPayload {}
-
-export const DEFAULT_FETCH_BUILD_PAYLOAD = {
-  ...DEFAULT_PAGINATION,
-  ...DEFAULT_FILTER,
-};
-
 type SortDirection = "ASC" | "DESC";
+
+export interface FetchBuildsPayload {
+  limit?: number;
+  /** Cursor from `pagination.next`; it already carries filter, sort and fields. */
+  next?: string;
+  filter?: {
+    name?: string;
+    isArchived?: boolean;
+    cycleCount?: number;
+    releaseCount?: number;
+    associatedReleaseNames?: string;
+    defaultCycleNames?: string;
+    defaultReleaseNames?: string;
+    defaultReleaseCycles?: string;
+  };
+  sort?: { name: SortDirection };
+  fields?: (typeof BUILD_FIELDS)[number][];
+}
+
+/** No default sort: the API returns newest first and rejects a sort by buildId. */
+export const DEFAULT_FETCH_BUILD_PAYLOAD: FetchBuildsPayload = {
+  limit: DEFAULT_PAGINATION.limit,
+};
 
 export interface FetchPlatformsPayload {
   limit?: number;

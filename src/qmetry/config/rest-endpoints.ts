@@ -7,7 +7,7 @@ export const QMETRY_PATHS = {
     EXECUTION_STATUS_LIST: "/rest/admin/execution/list",
     LIST_WITH_VALUES: "/rest/api/1/project/listfieldvalues",
     GET_RELEASES_CYCLES: "/rest/admin/scope/tree",
-    GET_BUILD: "/rest/admin/drop/list",
+    GET_BUILD: "/rest/api/1/build/search",
     GET_PLATFORMS: "/rest/api/1/platform/search",
     CREATE_RELEASE: "/rest/admin/release",
     CREATE_CYCLE: "/rest/admin/cycle",

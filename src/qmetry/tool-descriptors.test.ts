@@ -36,6 +36,7 @@ describe("QMetry tool descriptors", () => {
     ...CREATE_TOOLS,
     ...UPDATE_TOOLS,
     ...LINKED_LIST_TOOLS,
+    "Fetch Builds",
     "Fetch Platforms",
     "Link Platforms to Test Suite",
   ])("every example of '%s' passes its input schema", (title) => {
@@ -63,6 +64,7 @@ describe("QMetry tool descriptors", () => {
   it.each([
     ...UPDATE_TOOLS,
     ...LINKED_LIST_TOOLS,
+    "Fetch Builds",
     "Fetch Platforms",
   ])("'%s' has no blank, banner-only or guessed-ID hints", (title) => {
     const hints = toolByTitle(title).hints ?? [];
@@ -101,6 +103,74 @@ describe("QMetry tool descriptors", () => {
     expect(text).toContain("TC.VERSION_NOT_SYNCED");
     expect(text).toContain("withVersion: true");
     expect(text).toContain("never invent extra");
+  });
+});
+
+describe("Fetch Builds", () => {
+  const parse = (args: Record<string, unknown>) =>
+    schemaOf("Fetch Builds").safeParse({ projectKey: "MAC", ...args });
+
+  it("defaults to 10 builds per page", () => {
+    expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+  });
+
+  it.each([
+    [
+      "every filter field",
+      {
+        filter: {
+          name: "build",
+          isArchived: false,
+          cycleCount: 0,
+          releaseCount: 2,
+          associatedReleaseNames: "Release 1.0",
+          defaultCycleNames: "Sprint 1",
+          defaultReleaseNames: "Release 1.0",
+          defaultReleaseCycles: "Release 1.0 : Sprint 1",
+        },
+      },
+    ],
+    ["the largest page", { limit: 500 }],
+    ["a cursor", { next: "cursor-2" }],
+  ])("accepts %s", (_label, args) => {
+    expect(parse(args).error).toBeUndefined();
+  });
+
+  // A silently dropped filter would return every build as if it matched.
+  it.each([
+    ["a filter by build ID, which the API lacks", { filter: { buildId: 77 } }],
+    ["the old JSON-string filter", { filter: "[]" }],
+    ["a count that is not a whole number", { filter: { cycleCount: 1.5 } }],
+    ["a null count", { filter: { cycleCount: null } }],
+    ["a blank count", { filter: { releaseCount: "" } }],
+    ["an unsortable field", { sort: { buildId: "DESC" } }],
+    ["an empty sort", { sort: {} }],
+    ["an unknown response field", { fields: ["dropID"] }],
+    ["a limit above 500", { limit: 501 }],
+    ["a limit below 1", { limit: 0 }],
+  ])("rejects %s", (_label, args) => {
+    expect(parse(args).success).toBe(false);
+  });
+
+  it("tools that take a build read the ID from 'buildId', as the API returns it", () => {
+    const bulkUpdate = "Bulk Update Test Case Execution Status";
+    const guidance = [
+      hintText(bulkUpdate),
+      schemaOf(bulkUpdate).shape.dropID.description,
+      hintText("Import Automation Test Results"),
+      schemaOf("Import Automation Test Results").shape.buildID.description,
+    ];
+    for (const text of guidance) {
+      expect(text).toMatch(/buildId.*'Fetch Builds'|'Fetch Builds'.*buildId/);
+      expect(text).not.toContain("data[<index>].dropID");
+    }
+  });
+
+  it("warns that buildID in the cycle tools is a cycle ID, not a buildId", () => {
+    const text = hintText("Fetch Builds");
+    expect(text).toContain("'Update Cycle'");
+    expect(text).toContain("'Create Test Suite'");
+    expect(text).toContain("CYCLE ID");
   });
 });
 
@@ -170,6 +240,15 @@ describe("Fetch Platforms", () => {
       expect(text).not.toMatch(/data\[<index>\]\.platformID|<platformID>/);
     }
   });
+});
+
+it.each([
+  "Fetch Builds",
+  "Fetch Platforms",
+])("'%s' says createdDate is in UTC", (title) => {
+  expect(toolByTitle(title).outputDescription).toContain(
+    "createdDate is in UTC, as yyyy-MM-dd HH:mm:ss",
+  );
 });
 
 describe("Create/Update tool schemas", () => {
