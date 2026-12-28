@@ -41,6 +41,14 @@ import {
   resolveProjectFromInfo,
   suggestProjects,
 } from "./client/project";
+import {
+  findOtherProject,
+  PROJECT_ID_FIELD,
+  readProjectIdentity,
+  recallProject,
+  rememberProject,
+  setProjectId,
+} from "./client/project-id";
 import { TOOLS } from "./client/tools/index";
 import {
   fetchUdfLayout,
@@ -87,8 +95,6 @@ function textResult(
     ...(isError ? { isError: true } : {}),
   };
 }
-
-const INVALID_PROJECT_CODE = "CO.INVALID_PROJECT_ID";
 
 /**
  * Tools that may run without a projectKey. Every other tool acts inside one
@@ -138,17 +144,6 @@ export function missingProjectKeyMessage(
     ? undefined
     : PROJECT_KEY_REQUIRED_MESSAGE;
 }
-
-/**
- * Tools whose request body needs the numeric project ID inside a nested
- * object (`release.projectID`, `cycle.projectID`). If the caller omits it, it
- * is filled from the project the call resolves to.
- */
-const PROJECT_ID_BODY_FIELD: Partial<Record<string, "release" | "cycle">> = {
-  [QMetryToolsHandlers.CREATE_RELEASE]: "release",
-  [QMetryToolsHandlers.CREATE_CYCLE]: "cycle",
-  [QMetryToolsHandlers.UPDATE_RELEASE]: "release",
-};
 
 /**
  * Handlers whose `startDate` / `targetDate` QMetry reads in the API key
@@ -323,7 +318,8 @@ export class QmetryClient implements Client {
 
           // Per-call project context. These are locals of this call only and
           // are discarded when it returns: nothing is stored on the client, so
-          // the server stays stateless and the next call resolves afresh.
+          // the server stays stateless and every call names its own project.
+          // Only the ID of a project already looked up is reused (project-id.ts).
           let projectInfo: Record<string, any> | undefined;
           let trackerInfo: ExternalTrackerInfo | undefined;
           let resolvedProject: ResolvedProject | undefined;
@@ -332,11 +328,32 @@ export class QmetryClient implements Client {
           // resolved to.
           const loadProjectInfo = async (): Promise<Record<string, any>> => {
             if (!projectInfo) {
-              projectInfo = (await getProjectContext(
+              const info = (await getProjectContext(
                 this.getToken(),
                 baseUrl,
                 projectKey,
               )) as Record<string, any>;
+              if (projectKeyRequired) {
+                // Later requests of this call use the key found here, so never
+                // carry on with a project the caller did not name.
+                const other = findOtherProject(info, projectKey);
+                if (other) {
+                  throw new ToolError(
+                    `QMetry returned project '${other}' instead of '${projectKey}', so the call was stopped. ` +
+                      "Check the project key with 'Fetch QMetry list Projects' and retry.",
+                  );
+                }
+                const project = readProjectIdentity(info, projectKey);
+                if (project) {
+                  rememberProject(
+                    this.getToken(),
+                    baseUrl,
+                    projectKey,
+                    project,
+                  );
+                }
+              }
+              projectInfo = info;
               resolvedProject =
                 resolveProjectFromInfo(projectInfo, projectKey) ?? undefined;
             }
@@ -372,10 +389,18 @@ export class QmetryClient implements Client {
           ): Promise<QMetryApiError> => {
             const key = effectiveKey();
             let suggestion: string | undefined;
-            if (err.code === INVALID_PROJECT_CODE) {
+            let hint: string | undefined;
+            if (err.isInvalidProject) {
               const matches =
                 (await suggestProjects(this.getToken(), baseUrl, key)) ?? [];
-              if (matches.length > 0) {
+              if (
+                matches.some((p) => p.key.toLowerCase() === key.toLowerCase())
+              ) {
+                // The user can open this project, so the key is not the problem.
+                hint =
+                  `Project '${key}' is valid, so an ID in this call probably does not exist or belongs to another project. ` +
+                  "Look the ID up again in this project.";
+              } else if (matches.length > 0) {
                 suggestion = matches
                   .map((p) => (p.name ? `${p.key} (${p.name})` : p.key))
                   .join(", ");
@@ -390,6 +415,7 @@ export class QmetryClient implements Client {
               }),
               ...(step ? { step } : {}),
               ...(suggestion ? { suggestion } : {}),
+              ...(hint ? { hint } : {}),
             });
           };
 
@@ -756,39 +782,38 @@ export class QmetryClient implements Client {
             }
           }
 
-          // Create Release / Create Cycle / Update Release need the numeric projectID in the
-          // request body; the projectKey only travels as the `project` header.
-          // When the caller left it out, fill it from the project this call
-          // resolves to (the project context's currentProjectId).
-          const projectIdTarget = PROJECT_ID_BODY_FIELD[tool.handler];
-          if (projectIdTarget) {
-            const entity = a[projectIdTarget];
-            if (
-              entity &&
-              typeof entity === "object" &&
-              entity.projectID == null
-            ) {
-              let info: Record<string, any>;
+          // Some requests need the numeric project ID as well as the project
+          // header. It always comes from this call's projectKey, never from the
+          // caller, so the two cannot name different projects. Fails closed:
+          // nothing is sent without the ID.
+          const projectIdField = PROJECT_ID_FIELD[tool.handler];
+          if (projectIdField) {
+            let project = recallProject(this.getToken(), baseUrl, projectKey);
+            if (project) {
+              resolvedProject ??= { ...project, source: "explicit" };
+            } else {
               try {
-                info = await loadProjectInfo();
+                project = readProjectIdentity(
+                  await loadProjectInfo(),
+                  projectKey,
+                );
               } catch (err) {
                 if (err instanceof QMetryApiError) {
                   throw await withToolContext(
                     err,
-                    `resolving the numeric projectID for ${projectIdTarget}.projectID; pass it explicitly to skip this lookup`,
+                    `looking up the numeric ID of project '${projectKey}'`,
                   );
                 }
                 throw err;
               }
-              const id = Number(info.currentProjectId);
-              if (!Number.isFinite(id)) {
-                throw new ToolError(
-                  `Could not resolve the numeric projectID for project '${projectKey}'. ` +
-                    `Pass ${projectIdTarget}.projectID explicitly (projectInfo.currentProjectId from Fetch QMetry Project Info).`,
-                );
-              }
-              entity.projectID = id;
             }
+            if (!project) {
+              throw new ToolError(
+                `Could not find the numeric ID of project '${projectKey}', which this tool needs, so nothing was sent. ` +
+                  "Check that the API key's user can open the project in QMetry and retry.",
+              );
+            }
+            setProjectId(a, projectIdField, project.id);
           }
 
           // Release and cycle start/target dates go to QMetry as given, and

@@ -12,7 +12,9 @@ To find the key: a project name is looked up with `Fetch QMetry list Projects` a
 
 Three tools do not need a project: `Fetch QMetry list Projects`, `Fetch QMetry Project Info` and `Fetch API Call Quota`. Calling `Fetch QMetry Project Info` without `projectKey` returns the project selected in the QMetry UI by the API key's user; use it only when that is what the user asks for.
 
-Every project-scoped response reports the project it ran against (`{"project": {"key", "source"}}`, plus `id` and `name` when the call looked up project info). An invalid project key returns an error with "Did you mean" suggestions.
+Every project-scoped response reports the project it ran against (`{"project": {"key", "source"}}`, plus `id` when the call used the project's numeric ID, and `id` and `name` when it looked up project info). An invalid project key returns an error with "Did you mean" suggestions.
+
+No tool needs the numeric project ID as well as `projectKey`. Where the QMetry API needs the ID (creating or updating releases, creating cycles, linking releases and cycles, quality gates), the server looks it up from the call's `projectKey`, so the key and the ID always name the same project, also right after switching projects. Each project is looked up once and its ID is then reused, separately for each QMetry URL and API key or token, until the server stops or the cache lifetime ends (`CACHE_TTL`, 24 hours by default; `CACHE_ENABLED=false` looks it up on every call).
 
 ### `get_qmetry_project`
 
@@ -57,7 +59,7 @@ Every project-scoped response reports the project it ran against (`{"project": {
 ### `update_release`
 
 -   Purpose: Update an existing release in QMetry (name, description, start date or target date).
--   Parameters: Project ID (`projectID`) and Release ID (`releaseID`), plus at least one of `name`, `description`, `startDate`, `targetDate`. Dates are sent as ISO `YYYY-MM-DD` and converted by the server to the API key user's date format.
+-   Parameters: Project key (`projectKey`, required) and Release ID (`releaseID`), plus at least one of `name`, `description`, `startDate`, `targetDate`. Dates are sent as ISO `YYYY-MM-DD` and converted by the server to the API key user's date format.
 -   Returns: JSON object confirming the update.
 -   Use case: Rename a release or move its dates after a schedule change. Release names must be unique within the project (`AD.RELEASE_DUPLICATE` otherwise).
 

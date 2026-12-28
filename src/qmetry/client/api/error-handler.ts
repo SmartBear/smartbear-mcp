@@ -42,14 +42,24 @@ export interface QMetryErrorContext {
   step?: string;
   /** Close matches for an invalid value, shown as "Did you mean: …". */
   suggestion?: string;
+  /** Replaces the error's own hint once the caller knows more. */
+  hint?: string;
 }
+
+const INVALID_PROJECT_CODE = "CO.INVALID_PROJECT_ID";
+
+/**
+ * How the /rest/api/1 endpoints report an unknown project: a 403 with this
+ * message and no code. (They answer a bad API key with a 401.)
+ */
+const PROJECT_NOT_FOUND_MESSAGE = /^project not found\b/i;
 
 /**
  * Hints for QMetry error codes seen in practice. Only add a code here once it
  * has been observed from the real API — never guess codes.
  */
 const KNOWN_CODE_HINTS: Record<string, string> = {
-  "CO.INVALID_PROJECT_ID":
+  [INVALID_PROJECT_CODE]:
     "Invalid project key: call qmetry_fetch_qmetry_list_projects to see valid keys.",
   "CO.CREATE_ENTITY_IS_NOT_ALLOWED_AS_SELECTED_FOLDER_DOES_NOT_EXIST":
     "The folder ID does not exist: omit it to use the root folder, or get folder IDs from qmetry_fetch_qmetry_project_info.",
@@ -90,6 +100,16 @@ export class QMetryApiError extends ToolError {
     return this.details.code;
   }
 
+  /**
+   * True when QMetry does not know the project key, or its user cannot open it.
+   * A 403 can also be about an ID in the body: cycle/search sends the same
+   * message for a release of another project.
+   */
+  get isInvalidProject(): boolean {
+    const { status, code, detail } = this.details;
+    return isInvalidProject(status, code, detail);
+  }
+
   /** Returns a copy of this error with `context` merged over the existing one. */
   withContext(context: QMetryErrorContext): QMetryApiError {
     return new QMetryApiError(
@@ -108,7 +128,8 @@ function formatQMetryError(
   details: QMetryErrorDetails,
   context: QMetryErrorContext,
 ): string {
-  const { kind, url, status, code, detail, hint } = details;
+  const { kind, url, status, code, detail } = details;
+  const hint = context.hint ?? details.hint;
   let headline: string;
   switch (kind) {
     case "network":
@@ -149,7 +170,19 @@ function readableSnippet(body: string, looksLikeHtml: boolean): string {
     : readable;
 }
 
+function isInvalidProject(
+  status?: number,
+  code?: string,
+  detail?: string,
+): boolean {
+  return (
+    code === INVALID_PROJECT_CODE ||
+    (status === 403 && PROJECT_NOT_FOUND_MESSAGE.test(detail ?? ""))
+  );
+}
+
 function classifyStatus(status: number, code?: string): QMetryErrorKind {
+  if (code === INVALID_PROJECT_CODE) return "client";
   if (status === 401 || status === 403 || code === "CO.INVALID_API_KEY") {
     return "auth";
   }
@@ -205,14 +238,18 @@ export function createQMetryApiError(
     detail = readableSnippet(rawBody, looksLikeHtml);
   }
 
-  const kind = classifyStatus(status, code);
+  // Both ways of reporting an unknown project get the same kind and hint.
+  const knownCode = isInvalidProject(status, code, detail)
+    ? INVALID_PROJECT_CODE
+    : code;
+  const kind = classifyStatus(status, knownCode);
   return new QMetryApiError({
     kind,
     url,
     status,
     code,
     detail,
-    hint: hintFor(kind, code),
+    hint: hintFor(kind, knownCode),
   });
 }
 

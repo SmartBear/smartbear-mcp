@@ -951,7 +951,7 @@ const UPDATE_RELEASE_FIELDS = [
  * @param token - QMetry API token
  * @param baseUrl - QMetry base URL
  * @param project - Project key
- * @param payload - Release data including projectID and releaseID for identification
+ * @param payload - Release data with its releaseID, plus the projectID the server fills from projectKey
  * @returns Promise resolving to the updated release information
  */
 export async function updateRelease(

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import createFetchMock from "vitest-fetch-mock";
 import { requestContextStorage } from "../common/request-context.js";
 import { QmetryClient } from "./client";
+import { PROJECT_ID_FIELD } from "./client/project-id";
 import { TOOLS } from "./client/tools/index";
 
 const fetchMock = createFetchMock(vi);
@@ -210,6 +211,7 @@ describe("QmetryClient", () => {
     const PROJECTS = [
       { projectID: 347, projectKey: "8d7b", name: "Pranshu Basic Test" },
       { projectID: 192, projectKey: "QT", name: "QTM--to--QTM4J" },
+      { projectID: 205, projectKey: "ZED", name: "Third Project" },
     ];
     let selected = 347;
     // The API key user's dateTimeFormatID; undefined leaves it out of userInfo.
@@ -221,7 +223,12 @@ describe("QmetryClient", () => {
           const current =
             header === "default"
               ? PROJECTS.find((p) => p.projectID === selected)
-              : PROJECTS.find((p) => p.projectKey === header);
+              : // QMetry takes a key, a name or an ID in this header.
+                PROJECTS.find((p) =>
+                  [p.projectKey, p.name, String(p.projectID)].some(
+                    (v) => v.toLowerCase() === header?.toLowerCase(),
+                  ),
+                );
           return JSON.stringify({
             userInfo:
               userFormatId === undefined
@@ -238,10 +245,16 @@ describe("QmetryClient", () => {
         return JSON.stringify({ success: true, data: [] });
       });
 
-    beforeEach(() => {
+    // Project IDs are remembered per account for the life of the process, so
+    // each test runs as its own account.
+    let apiKey: string;
+    let accounts = 0;
+    beforeEach(async () => {
       selected = 347;
       userFormatId = 1;
       mockQMetry();
+      apiKey = `account-${++accounts}`;
+      client = await createConfiguredClient(apiKey);
     });
 
     const createTestCase = (extra: Record<string, unknown> = {}) =>
@@ -350,57 +363,203 @@ describe("QmetryClient", () => {
       expect({ ...(client as any) }).toEqual(before);
     });
 
-    describe("numeric projectID for Create Release / Create Cycle", () => {
-      it("fills release.projectID from the call's projectKey", async () => {
-        const result = await callTool("Create Release", {
-          projectKey: "QT",
-          release: { name: "R1", startDate: "11-18-2026" },
-        });
+    describe("numeric project ID: always the ID of the call's projectKey", () => {
+      const releaseCycleMapping = [{ releaseId: 1, cycleIds: [2] }];
+      const sentGateConfigId = () => {
+        const call = fetchMock.mock.calls.find(([url]) =>
+          String(url).includes("/gate-config"),
+        );
+        return Number(String(call?.[0]).match(/project\/([^/]+)\//)?.[1]);
+      };
+      // [tool, arguments, the ID as a caller might send it, the ID QMetry got]
+      const ID_TOOLS: [
+        title: string,
+        args: Record<string, any>,
+        staleId: Record<string, any>,
+        sentId: () => unknown,
+      ][] = [
+        [
+          "Create Release",
+          { release: { name: "R1" } },
+          { release: { name: "R1", projectID: 46792 } },
+          () => bodyOf("/rest/admin/release")?.release.projectID,
+        ],
+        [
+          "Update Release",
+          { release: { releaseID: 1631, name: "R2" } },
+          { release: { releaseID: 1631, name: "R2", projectID: 46792 } },
+          () => bodyOf("/rest/admin/release")?.release.projectID,
+        ],
+        [
+          "Create Cycle",
+          { cycle: { name: "C1", releaseID: 10 } },
+          { cycle: { name: "C1", releaseID: 10, projectID: 46792 } },
+          () => bodyOf("/rest/admin/cycle")?.cycle.projectID,
+        ],
+        [
+          "Link Release Cycle with Requirement",
+          { releaseCycleMapping, requirements: [{ rqId: 3, rqVersionId: 4 }] },
+          { destinationProjectId: 46792 },
+          () => bodyOf("/rest/requirements/scope/add")?.destinationProjectId,
+        ],
+        [
+          "Link Release Cycle with Test Case",
+          { releaseCycleMapping, testCases: [{ tcID: 3, tcVersionID: 4 }] },
+          { destinationProjectId: 46792 },
+          () => bodyOf("/rest/testcases/scope/add")?.destinationProjectId,
+        ],
+        [
+          "Fetch Quality Gate Configuration",
+          { agentIdentifier: "RR" },
+          { projectId: 46792 },
+          sentGateConfigId,
+        ],
+        [
+          "Execute Quality Gate Report",
+          { reportName: "RR", gateIdentifier: "GATE1" },
+          { projectId: 46792 },
+          () => bodyOf("/rest/aiagent/report")?.projectId,
+        ],
+      ];
+      const createRelease = (projectKey: string) =>
+        callTool("Create Release", { projectKey, release: { name: "R1" } });
+      const sentReleases = () =>
+        fetchMock.mock.calls
+          .filter(([url]) => String(url).endsWith("/rest/admin/release"))
+          .map(([, init]) => [
+            (init?.headers as Record<string, string>).project,
+            JSON.parse(init?.body as string).release.projectID,
+          ]);
+
+      it("covers every tool that needs the ID", () => {
+        expect(ID_TOOLS.map(([title]) => title).sort()).toEqual(
+          TOOLS.filter((t) => PROJECT_ID_FIELD[t.handler])
+            .map((t) => t.title)
+            .sort(),
+        );
+      });
+
+      it.each(
+        ID_TOOLS,
+      )("%s sends and reports it", async (title, args, _staleId, sentId) => {
+        const result = await callTool(title, { projectKey: "QT", ...args });
 
         expect(result.isError).toBeUndefined();
-        expect(bodyOf("/rest/admin/release")?.release.projectID).toBe(192);
-        expect(projectEcho(result)).toMatchObject({ key: "QT", id: 192 });
+        expect(sentId()).toBe(192);
         expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
+        expect(projectEcho(result)).toMatchObject({ key: "QT", id: 192 });
       });
 
-      it("rejects Create Release without projectKey before any request", async () => {
-        await expect(
-          callTool("Create Release", { release: { name: "R1" } }),
-        ).rejects.toThrow();
-        expect(fetchMock).not.toHaveBeenCalled();
+      it.each(
+        ID_TOOLS,
+      )("%s ignores another project's ID sent with the key", async (title, args, staleId, sentId) => {
+        await callTool(title, { projectKey: "QT", ...args, ...staleId });
+
+        expect(sentId()).toBe(192);
       });
 
-      it.each([
-        ["Create Release", { name: "R1", projectID: 46792 }],
-        ["Update Release", { projectID: 46792, releaseID: 1631, name: "R2" }],
-      ])("%s keeps an explicit release.projectID and makes no applicationContext request", async (title, release) => {
-        await callTool(title, { projectKey: "QT", release });
+      it("replaces an ID that reaches the handler without going through the schema", async () => {
+        const register = vi.fn();
+        await client.registerTools(register, vi.fn());
+        const handler = register.mock.calls.find(
+          (c) => c[0].title === "Create Release",
+        )?.[1];
+        await handler(
+          { projectKey: "QT", release: { name: "R1", projectID: 46792 } },
+          {},
+        );
 
-        expect(bodyOf("/rest/admin/release")?.release).toEqual(release);
+        expect(sentReleases()).toEqual([["QT", 192]]);
+      });
+
+      it("changes key and ID together on every project switch, with one lookup per project", async () => {
+        for (const key of ["8d7b", "8d7b", "QT", "ZED", "8d7b"]) {
+          await createRelease(key);
+        }
+
+        expect(sentReleases()).toEqual([
+          ["8d7b", 347],
+          ["8d7b", 347],
+          ["QT", 192],
+          ["ZED", 205],
+          ["8d7b", 347],
+        ]);
+        expect(appContextCalls()).toBe(3);
+      });
+
+      it("reports key and ID when the ID was already known", async () => {
+        await createRelease("QT");
+        const second = await createRelease("QT");
+
+        expect(projectEcho(second)).toEqual({
+          key: "QT",
+          id: 192,
+          source: "explicit",
+        });
+      });
+
+      it("reuses the ID on a new client instance of the same account", async () => {
+        await createRelease("QT");
+        client = await createConfiguredClient(apiKey);
+        await createRelease("QT");
+
+        expect(sentReleases()).toEqual([
+          ["QT", 192],
+          ["QT", 192],
+        ]);
+        expect(appContextCalls()).toBe(1);
+      });
+
+      it("reuses the ID learned by a tool that looked up the project for another reason", async () => {
+        await createTestCase({ projectKey: "QT" });
+        fetchMock.mockClear();
+        await createRelease("QT");
+
+        expect(sentReleases()).toEqual([["QT", 192]]);
         expect(appContextCalls()).toBe(0);
       });
 
-      it("fills cycle.projectID for Create Cycle", async () => {
-        await callTool("Create Cycle", {
-          projectKey: "QT",
-          cycle: { name: "C1", releaseID: 10 },
-        });
+      it.each<[label: string, apiKey: string, baseUrl: string]>([
+        ["another API key", "other-account", "https://qmetry.example"],
+        ["another QMetry URL", "same-account", "https://other.example"],
+      ])("keeps the same project key separate for %s", async (_label, otherKey, otherUrl) => {
+        const run = `${apiKey}-`;
+        client = await createConfiguredClient(`${run}same-account`);
+        await createRelease("QT");
+        // The other account's project QT has a different ID.
+        PROJECTS[1].projectID = 9001;
+        try {
+          client = await createConfiguredClient(`${run}${otherKey}`, otherUrl);
+          await createRelease("QT");
+        } finally {
+          PROJECTS[1].projectID = 192;
+        }
 
-        expect(bodyOf("/rest/admin/cycle")?.cycle.projectID).toBe(192);
+        expect(sentReleases()).toEqual([
+          ["QT", 192],
+          ["QT", 9001],
+        ]);
       });
 
-      it("fills release.projectID for Update Release", async () => {
-        const result = await callTool("Update Release", {
-          projectKey: "QT",
-          release: { releaseID: 1631, name: "R2" },
-        });
+      it.each([
+        ["name", "QTM--to--QTM4J"],
+        ["ID", "192"],
+        ["key in another case", "qt"],
+      ])("uses the project's own key and ID when projectKey holds its %s", async (_label, projectKey) => {
+        await createRelease(projectKey);
+        await createRelease(projectKey);
 
-        expect(result.isError).toBeUndefined();
-        const body = bodyOf("/rest/admin/release");
-        expect(body).toEqual({
-          release: { releaseID: 1631, name: "R2", projectID: 192 },
-        });
-        expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
+        expect(sentReleases()).toEqual([
+          ["QT", 192],
+          ["QT", 192],
+        ]);
+      });
+
+      it.each(
+        ID_TOOLS,
+      )("%s without projectKey is rejected before any request", async (title, args) => {
+        await expect(callTool(title, args)).rejects.toThrow();
+        expect(fetchMock).not.toHaveBeenCalled();
       });
 
       it("sends Update Cycle without projectKey in the body", async () => {
@@ -415,22 +574,80 @@ describe("QmetryClient", () => {
         expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
       });
 
-      it("reports a failed projectID lookup instead of creating without it", async () => {
+      it("stops when the lookup fails, and looks up again on the next call", async () => {
         fetchMock.mockResponse(async (req) =>
           isAppContext(req.url)
             ? { status: 500, body: "boom" }
             : JSON.stringify({ success: true }),
         );
+        await expect(createRelease("QT")).rejects.toThrow(
+          /looking up the numeric ID of project 'QT'/,
+        );
+        expect(sentReleases()).toEqual([]);
 
-        await expect(
-          callTool("Create Release", {
-            projectKey: "QT",
-            release: { name: "R1" },
-          }),
-        ).rejects.toThrow(/resolving the numeric projectID/);
-        expect(bodyOf("/rest/admin/release")).toBeUndefined();
+        mockQMetry();
+        await createRelease("QT");
+        expect(sentReleases()).toEqual([["QT", 192]]);
+      });
+
+      it.each([
+        undefined,
+        null,
+        "",
+        0,
+        "abc",
+      ])("stops when QMetry returns the project ID %j", async (currentProjectId) => {
+        fetchMock.mockResponse(async (req) =>
+          JSON.stringify(
+            isAppContext(req.url)
+              ? { projectInfo: { projectKey: "QT", currentProjectId } }
+              : { success: true },
+          ),
+        );
+
+        await expect(createRelease("QT")).rejects.toThrow(
+          "Could not find the numeric ID of project 'QT'",
+        );
+        expect(sentReleases()).toEqual([]);
+      });
+
+      const answerForAnotherProject = () =>
+        fetchMock.mockResponse(async (req) =>
+          JSON.stringify(
+            isAppContext(req.url)
+              ? {
+                  projectInfo: {
+                    projectKey: "8d7b",
+                    currentProjectId: 347,
+                    currentProjectName: "Pranshu Basic Test",
+                  },
+                }
+              : { success: true },
+          ),
+        );
+
+      it("stays in the requested project when an optional lookup answers for a different one", async () => {
+        answerForAnotherProject();
+
+        const result = await createTestCase({ projectKey: "QT" });
+
+        expect(new Set(sentProjectHeaders())).toEqual(new Set(["QT"]));
+        expect(projectEcho(result)).toEqual({ key: "QT", source: "explicit" });
+      });
+
+      it("stops when QMetry answers for a different project, and remembers nothing", async () => {
+        answerForAnotherProject();
+        await expect(createRelease("QT")).rejects.toThrow(
+          "QMetry returned project '8d7b' instead of 'QT'",
+        );
+        expect(sentReleases()).toEqual([]);
+
+        mockQMetry();
+        await createRelease("QT");
+        expect(sentReleases()).toEqual([["QT", 192]]);
       });
     });
+
     describe("release and cycle dates in the user's date format", () => {
       it("converts ISO release dates to the user's format (MM-dd-yyyy)", async () => {
         await callTool("Create Release", {
@@ -465,18 +682,19 @@ describe("QmetryClient", () => {
         expect(bodyOf("/rest/admin/cycle")?.cycle.startDate).toBe(expected);
       });
 
-      it("still looks up the format when release.projectID is explicit", async () => {
+      it("still looks up the format when the project ID is already known", async () => {
+        await callTool("Create Release", {
+          projectKey: "QT",
+          release: { name: "R1" },
+        });
+        fetchMock.mockClear();
         await callTool("Update Release", {
           projectKey: "QT",
-          release: {
-            projectID: 46792,
-            releaseID: 1631,
-            targetDate: "2026-01-05",
-          },
+          release: { releaseID: 1631, targetDate: "2026-01-05" },
         });
 
         expect(bodyOf("/rest/admin/release")?.release).toEqual({
-          projectID: 46792,
+          projectID: 192,
           releaseID: 1631,
           targetDate: "01-05-2026",
         });

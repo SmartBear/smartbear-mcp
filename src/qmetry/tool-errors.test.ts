@@ -237,6 +237,91 @@ describe("QMetry tool errors through the common tool wrapper", () => {
     expect(listCalls).toHaveLength(1);
   });
 
+  // The /rest/api/1 endpoints report an unknown project as a 403 without a code
+  describe("when QMetry answers 403 'Project not found'", () => {
+    const answerWith = (message: string) =>
+      fetchMock.mockResponse(async (req) =>
+        req.url.includes("/rest/admin/project/list")
+          ? JSON.stringify({
+              data: [
+                { projectID: 150, projectKey: "MCPQTM", name: "MCP Test" },
+                { projectID: 5, projectKey: "ZZZZZZ", name: "Unrelated" },
+              ],
+              total: 2,
+            })
+          : { status: 403, body: JSON.stringify({ success: false, message }) },
+      );
+    const listCalls = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).includes("/rest/admin/project/list"),
+      );
+
+    it.each([
+      ["the tool's own request", "Fetch Releases", {}, undefined],
+      [
+        "the project ID lookup",
+        "Fetch Quality Gate Configuration",
+        { agentIdentifier: "RR" },
+        "Step: looking up the numeric ID of project 'MCPQTMX'",
+      ],
+      [
+        "the integration check",
+        "Create Requirement",
+        { name: "Login", rqFolderId: 1 },
+        undefined,
+      ],
+    ])("suggests close project keys when %s fails", async (_what, title, args, step) => {
+      answerWith("Project not found or you do not have access to it.");
+
+      const result = await callTool(title, { projectKey: "MCPQTMX", ...args });
+
+      expect(result.isError).toBe(true);
+      const text = result.content[0].text;
+      expect(text).toContain("QMetry API error 403: Project not found");
+      expect(text).toContain("Hint: Invalid project key");
+      expect(text).toContain("Did you mean: MCPQTM (MCP Test)");
+      expect(text).not.toContain("ZZZZZZ");
+      expect(text).not.toContain("API key is valid");
+      if (step) expect(text).toContain(step);
+      expect(listCalls()).toHaveLength(1);
+    });
+
+    // cycle/search sends the same 403 for a release of another project
+    it.each([
+      "MCPQTM",
+      "mcpqtm",
+    ])("blames the IDs, not the project key, when the key '%s' is valid", async (projectKey) => {
+      answerWith("Project not found or you do not have access to it.");
+
+      const result = await callTool("Fetch Cycles", {
+        projectKey,
+        releaseId: [1966],
+      });
+
+      expect(result.isError).toBe(true);
+      const text = result.content[0].text;
+      expect(text).toContain("releaseId=[1966]");
+      expect(text).toContain(
+        `Hint: Project '${projectKey}' is valid, so an ID in this call probably does not exist or belongs to another project.`,
+      );
+      expect(text).not.toContain("Invalid project key");
+      expect(text).not.toContain("Did you mean");
+    });
+
+    it("does not look up projects for any other 403", async () => {
+      answerWith("Access denied");
+
+      const result = await callTool("Fetch Releases", {
+        projectKey: "MCPQTMX",
+      });
+
+      const text = result.content[0].text;
+      expect(text).toContain("Hint: Check that the QMetry API key is valid");
+      expect(text).not.toContain("Did you mean");
+      expect(listCalls()).toHaveLength(0);
+    });
+  });
+
   it("keeps the plain hint when the project list lookup also fails", async () => {
     fetchMock.mockResponse({
       status: 400,

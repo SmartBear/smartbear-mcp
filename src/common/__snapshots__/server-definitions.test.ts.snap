@@ -5155,7 +5155,7 @@ Expected Output: Cycle 'Regression Testing Cycle' created with start date 2024-0
 \`\`\`
 Expected Output: Locked cycle 'Final QA Cycle' created in release 12345 to prevent modifications
 
-4. Create a cycle with all details including project ID and dates
+4. Create a cycle with all details including dates
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -5166,14 +5166,13 @@ Expected Output: Locked cycle 'Final QA Cycle' created in release 12345 to preve
     "targetDate": "2024-02-15",
     "isLocked": false,
     "isArchived": false,
-    "projectID": 67890,
     "releaseID": 12345
   }
 }
 \`\`\`
-Expected Output: Cycle 'Sprint 3 - Feature Testing' created with dates and project context in release 12345
+Expected Output: Cycle 'Sprint 3 - Feature Testing' created with dates in release 12345
 
-**Hints:** 1. CRITICAL: cycle.releaseID is REQUIRED - must provide the release ID to associate this cycle with 2. CRITICAL: cycle.name is REQUIRED - must provide a name for the cycle 3. HOW TO GET releaseID: call 'Fetch Releases' (same projectKey) with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs. Example: for 'Create cycle Sprint 2 in Release 2.0', find the release named 'Release 2.0' and pass its releaseId as cycle.releaseID 4. If the release is not found, tell the user and list the available releases. Do not create the cycle in another release 5. If several releases match the name, ask the user which one to use 6. DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent. 7. cycle.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID 8. To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey 9. cycle.isLocked defaults to false if not provided - set to true to prevent modifications 10. cycle.isArchived defaults to false if not provided - set to true to archive immediately (rare) 11. Use descriptive cycle names like 'Sprint 2', 'Regression Cycle', 'Alpha Testing' for better organization 12. startDate and targetDate help with sprint planning and milestone tracking 13. Cycle hierarchy: Project → Release → Cycle → Test Execution 14. After creating a cycle, you can associate test suites and test cases with it 15. Verify the new cycle with 'Fetch Cycles' (releaseId and filter.name) 16. DIFFERENCE FROM CREATE_RELEASE: This tool creates a cycle in an EXISTING release, while CREATE_RELEASE can create a release with an optional cycle 17. If you need to create both a release and a cycle together, use CREATE_RELEASE tool instead 18. If release doesn't exist yet, create it first with CREATE_RELEASE, then add more cycles with this tool",
+**Hints:** 1. CRITICAL: cycle.releaseID is REQUIRED - must provide the release ID to associate this cycle with 2. CRITICAL: cycle.name is REQUIRED - must provide a name for the cycle 3. HOW TO GET releaseID: call 'Fetch Releases' (same projectKey) with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs. Example: for 'Create cycle Sprint 2 in Release 2.0', find the release named 'Release 2.0' and pass its releaseId as cycle.releaseID 4. If the release is not found, tell the user and list the available releases. Do not create the cycle in another release 5. If several releases match the name, ask the user which one to use 6. DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent. 7. cycle.isLocked defaults to false if not provided - set to true to prevent modifications 8. cycle.isArchived defaults to false if not provided - set to true to archive immediately (rare) 9. Use descriptive cycle names like 'Sprint 2', 'Regression Cycle', 'Alpha Testing' for better organization 10. startDate and targetDate help with sprint planning and milestone tracking 11. Cycle hierarchy: Project → Release → Cycle → Test Execution 12. After creating a cycle, you can associate test suites and test cases with it 13. Verify the new cycle with 'Fetch Cycles' (releaseId and filter.name) 14. DIFFERENCE FROM CREATE_RELEASE: This tool creates a cycle in an EXISTING release, while CREATE_RELEASE can create a release with an optional cycle 15. If you need to create both a release and a cycle together, use CREATE_RELEASE tool instead 16. If release doesn't exist yet, create it first with CREATE_RELEASE, then add more cycles with this tool",
     "inputSchema": [
       "cycle",
       "projectKey",
@@ -5374,7 +5373,7 @@ Expected Output: Release 'Release 3.0' created with cycle 'Sprint 1' for test ex
 \`\`\`
 Expected Output: Release 'Summer 2024 Release' created with dates and 'Beta Testing Cycle' for test execution
 
-**Hints:** 1. CRITICAL: release.name is REQUIRED - must provide a name for the release 2. DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent. 3. release.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID 4. To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey 5. cycle parameter is completely optional - omit it if you only want to create a release 6. If providing cycle, cycle.name is REQUIRED 7. cycle.isLocked defaults to false if not provided - set to true to prevent modifications 8. cycle.isArchived defaults to false if not provided - set to true to archive immediately (rare) 9. Releases can have multiple cycles added later using other tools 10. Use descriptive release names like 'Release 2.0', 'Q1 2024', 'Sprint 15' for better organization 11. startDate and targetDate help with sprint planning and milestone tracking 12. Creating a release with a cycle is useful for immediate test planning after release creation 13. Release hierarchy: Project → Release → Cycle → Test Execution 14. After creating a release, you can associate test suites and test cases with it 15. Verify the new release with 'Fetch Releases', and its cycle with 'Fetch Cycles'",
+**Hints:** 1. CRITICAL: release.name is REQUIRED - must provide a name for the release 2. DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent. 3. The release is created in the project given by projectKey 4. cycle parameter is completely optional - omit it if you only want to create a release 5. If providing cycle, cycle.name is REQUIRED 6. cycle.isLocked defaults to false if not provided - set to true to prevent modifications 7. cycle.isArchived defaults to false if not provided - set to true to archive immediately (rare) 8. Releases can have multiple cycles added later using other tools 9. Use descriptive release names like 'Release 2.0', 'Q1 2024', 'Sprint 15' for better organization 10. startDate and targetDate help with sprint planning and milestone tracking 11. Creating a release with a cycle is useful for immediate test planning after release creation 12. Release hierarchy: Project → Release → Cycle → Test Execution 13. After creating a release, you can associate test suites and test cases with it 14. Verify the new release with 'Fetch Releases', and its cycle with 'Fetch Cycles'",
     "inputSchema": [
       "cycle",
       "projectKey",
@@ -5745,7 +5744,6 @@ Expected Output: Test suite created with details and metadata. testSuiteState co
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
 - reportName (string) *required*: Report name identifier (e.g. 'RR' for Release Readiness).
 - gateIdentifier (string) *required*: Gate identifier to execute the report against (e.g. 'GATE1').
-- projectId (number) *required*: Numeric project ID for the report scope.
 - releaseId (number): Optional release ID to scope the report to a specific release. Get it from 'Fetch Releases'.
 - cycleIds (array): Optional array of cycle IDs to scope the report to specific cycles. Get them from 'Fetch Cycles'.
 - extKeys (array): Optional array of external issue keys (e.g. Jira keys like 'PROJ-123') to scope the report to specific external requirements.
@@ -5755,13 +5753,12 @@ Expected Output: Test suite created with details and metadata. testSuiteState co
 **Use Cases:** 1. Generate a release readiness report for a specific project, release, and cycle 2. Execute a quality gate assessment to evaluate project health against gate criteria 3. Run a gate report scoped to specific cycles within a release 4. Run a gate report scoped to specific external (e.g. Jira) issue keys 5. Produce analytics data for quality gate evaluation and decision-making
 
 **Examples:**
-1. Execute a release readiness report for project 45851, release 90698, cycle 129140
+1. Execute a release readiness report for project 'MAC', release 90698, cycle 129140
 \`\`\`json
 {
   "projectKey": "MAC",
   "reportName": "RR",
   "gateIdentifier": "GATE1",
-  "projectId": 45851,
   "releaseId": 90698,
   "cycleIds": [
     129140
@@ -5776,7 +5773,6 @@ Expected Output: { "data": [...], "total": 0, "success": true, "page": {} }
   "projectKey": "MAC",
   "reportName": "RR",
   "gateIdentifier": "GATE1",
-  "projectId": 45851,
   "releaseId": 90698,
   "extKeys": [
     "PROJ-101",
@@ -5791,20 +5787,18 @@ Expected Output: { "data": [...], "total": 0, "success": true, "page": {} }
 {
   "projectKey": "MAC",
   "reportName": "RR",
-  "gateIdentifier": "GATE1",
-  "projectId": 45851
+  "gateIdentifier": "GATE1"
 }
 \`\`\`
 Expected Output: { "data": [...], "total": 0, "success": true, "page": {} }
 
-**Hints:** 1. REQUIRED: 'reportName' identifies the report type (e.g. 'RR' for Release Readiness). 2. REQUIRED: 'gateIdentifier' identifies which gate to evaluate (e.g. 'GATE1'). 3. REQUIRED: 'projectId' must be a valid numeric project ID. 4. OPTIONAL: 'releaseId' scopes the report to a specific release. 5. OPTIONAL: 'cycleIds' scopes the report to specific test cycles within the release. 6. HOW TO GET releaseId AND cycleIds: when the user gives names, call 'Fetch Cycles' (same projectKey) with releaseName and filter.name, match each cycle by name, and use its row's releaseId and cycleId. If the user named only a release, get its releaseId from 'Fetch Releases'. Never guess IDs. If the release or cycle isn't found, tell the user instead of running the report without it, because that report would not be limited to what they asked for. 7. OPTIONAL: 'extKeys' scopes the report to specific external issue keys (e.g. Jira keys like 'PROJ-123'). 8. OPTIONAL: 'page' specifies the page number for paginated report results. 9. OPTIONAL: 'limit' sets the maximum number of records per page (defaults to 100). 10. Call 'Fetch Quality Gate Configuration' first to discover available gates and report parameters. 11. The response is returned exactly as received from the backend — no transformation is applied.",
+**Hints:** 1. REQUIRED: 'reportName' identifies the report type (e.g. 'RR' for Release Readiness). 2. REQUIRED: 'gateIdentifier' identifies which gate to evaluate (e.g. 'GATE1'). 3. OPTIONAL: 'releaseId' scopes the report to a specific release. 4. OPTIONAL: 'cycleIds' scopes the report to specific test cycles within the release. 5. HOW TO GET releaseId AND cycleIds: when the user gives names, call 'Fetch Cycles' (same projectKey) with releaseName and filter.name, match each cycle by name, and use its row's releaseId and cycleId. If the user named only a release, get its releaseId from 'Fetch Releases'. Never guess IDs. If the release or cycle isn't found, tell the user instead of running the report without it, because that report would not be limited to what they asked for. 6. OPTIONAL: 'extKeys' scopes the report to specific external issue keys (e.g. Jira keys like 'PROJ-123'). 7. OPTIONAL: 'page' specifies the page number for paginated report results. 8. OPTIONAL: 'limit' sets the maximum number of records per page (defaults to 100). 9. Call 'Fetch Quality Gate Configuration' first to discover available gates and report parameters. 10. The response is returned exactly as received from the backend — no transformation is applied.",
     "inputSchema": [
       "cycleIds",
       "extKeys",
       "gateIdentifier",
       "limit",
       "page",
-      "projectId",
       "projectKey",
       "releaseId",
       "reportName",
@@ -7042,26 +7036,23 @@ Expected Output: The selected project (projectInfo.currentProjectId, projectInfo
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- projectId (number) *required*: Numeric project ID for which to fetch the quality gate configuration. This is the internal numeric identifier, not the project key.
 - agentIdentifier (string) *required*: Unique identifier of the AI agent whose gate configuration should be retrieved.
 
 **Use Cases:** 1. Retrieve gate criteria and thresholds before generating a quality gate report 2. Check which quality gates are configured for a project and agent 3. Inspect assessment scope and gate parameters for release readiness evaluation
 
 **Examples:**
-1. Fetch gate configuration for project 45851 and agent 'RR'
+1. Fetch gate configuration for project 'MAC' and agent 'RR'
 \`\`\`json
 {
   "projectKey": "MAC",
-  "projectId": 45851,
   "agentIdentifier": "RR"
 }
 \`\`\`
 Expected Output: Gate configuration object with assessment scope, gate criteria, and thresholds.
 
-**Hints:** 1. REQUIRED: 'projectId' must be a valid numeric project ID (not the project key). 2. REQUIRED: 'agentIdentifier' must match a registered AI agent identifier. 3. Call this tool before 'Execute Quality Gate Report' to understand the gate criteria and available gates. 4. If AI Agent is not enabled for the project, the backend will return an appropriate error.",
+**Hints:** 1. REQUIRED: 'agentIdentifier' must match a registered AI agent identifier. 2. Call this tool before 'Execute Quality Gate Report' to understand the gate criteria and available gates. 3. If AI Agent is not enabled for the project, the backend will return an appropriate error.",
     "inputSchema": [
       "agentIdentifier",
-      "projectId",
       "projectKey",
     ],
     "outputSchema": undefined,
@@ -8999,7 +8990,6 @@ Expected Output: Platforms 63004, 63005, 63006 linked to test suite 1511970 succ
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- destinationProjectId (number) *required*: Numeric ID of the project you are working in (the same project as projectKey) - required. If you don't already have it, call 'Fetch QMetry list Projects' with filter [{"value":"<projectKey>","type":"string","field":"projectKey"}] and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). CRITICAL: this is the numeric project ID, NOT the string projectKey.
 - releaseCycleMapping (array) *required*: Releases to link and, for each, the cycles of that release to link (required, at least one release). One entry per release - do NOT repeat a releaseId; put all of its cycles in one entry. Example: [{ releaseId: 92342, cycleIds: [131144] }, { releaseId: 92341, cycleIds: [133715, 133716] }].
 - requirements (array) *required*: Existing requirement versions to link (required, at least one). Every release/cycle in 'releaseCycleMapping' is linked to EVERY requirement listed here. One entry per requirement - do NOT repeat an rqId. Example: [{ rqId: 3976920, rqVersionId: 3987149 }, { rqId: 3976932, rqVersionId: 3987161 }].
 
@@ -9012,7 +9002,6 @@ Expected Output: Platforms 63004, 63005, 63006 linked to test suite 1511970 succ
 \`\`\`json
 {
   "projectKey": "MAC",
-  "destinationProjectId": 46893,
   "releaseCycleMapping": [
     {
       "releaseId": 92342,
@@ -9035,7 +9024,6 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`json
 {
   "projectKey": "MAC",
-  "destinationProjectId": 46893,
   "releaseCycleMapping": [
     {
       "releaseId": 92342,
@@ -9069,9 +9057,8 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`
 Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associated successfully.
 
-**Hints:** 1. CRITICAL: NEVER call this tool right after Create Requirement in the same request. If the user asks to create a requirement AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping in the Create Requirement call itself - one call, no follow-up link. 2. Use this tool only when the requirements already existed before this request (the user names existing requirements by key, ID or name). 3. CRITICAL: ALL parameters are required (projectKey, destinationProjectId, releaseCycleMapping, requirements). Put ALL releases in releaseCycleMapping and ALL requirements in requirements and make ONE call - every listed release/cycle is linked to every listed requirement. Only split into several calls when different requirements need DIFFERENT releases/cycles. 4. STEP 1 - destinationProjectId: the numeric ID of the project you are working in (the projectKey's project). If you don't already have it, call 'Fetch QMetry list Projects' with filter '[{"value":"<projectKey>","type":"string","field":"projectKey"}]' and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). If no active project matches, retry with params.showArchive: true. NOT the string projectKey. 5. STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, match each cycle by name and take releaseId and cycleId from its row. Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under. 6. STEP 3 - requirements[].rqId: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Requirements' call using a comma-separated filter '[{"type":"string","value":"MAC-RQ-730,MAC-RQ-731","field":"entityKeyId"}]' -> data[].id (set limit to at least the number of keys). 7. STEP 4 - requirements[].rqVersionId (a version ID like 3987149, NOT a visible version number): if the user named NO version, use the LATEST: 'Fetch Requirements' (filter on entityKeyId) -> data[].versionId (data[].associatedVersion is the latest visible number). If you only have a numeric rqId, first call 'Fetch Requirement Details' with id=rqId and version=1 to read entityKey, then use 'Fetch Requirements' as above. If the user named a visible version N for a requirement (e.g. 'version 2'), call 'Fetch Requirement Details' with id=rqId and version=N and use rqVersionID. 8. ASK THE USER - do not guess - when a requirement key, requirement version, release name or cycle name cannot be resolved (no match in Fetch Requirements / Fetch Cycles, or Fetch Requirement Details fails for that version number). 9. RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both. 10. RESPONSE: success=true with code RQ.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry. 11. ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only: 12.   CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'. 13.   CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under. 14.   RQ.ENTITY_NOT_FOUND_ERROR: at least one requirement rqId/rqVersionId is wrong - re-resolve the requirements with 'Fetch Requirements' / 'Fetch Requirement Details'.",
+**Hints:** 1. CRITICAL: NEVER call this tool right after Create Requirement in the same request. If the user asks to create a requirement AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping in the Create Requirement call itself - one call, no follow-up link. 2. Use this tool only when the requirements already existed before this request (the user names existing requirements by key, ID or name). 3. CRITICAL: ALL parameters are required (projectKey, releaseCycleMapping, requirements). Put ALL releases in releaseCycleMapping and ALL requirements in requirements and make ONE call - every listed release/cycle is linked to every listed requirement. Only split into several calls when different requirements need DIFFERENT releases/cycles. 4. STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, match each cycle by name and take releaseId and cycleId from its row. Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under. 5. STEP 2 - requirements[].rqId: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Requirements' call using a comma-separated filter '[{"type":"string","value":"MAC-RQ-730,MAC-RQ-731","field":"entityKeyId"}]' -> data[].id (set limit to at least the number of keys). 6. STEP 3 - requirements[].rqVersionId (a version ID like 3987149, NOT a visible version number): if the user named NO version, use the LATEST: 'Fetch Requirements' (filter on entityKeyId) -> data[].versionId (data[].associatedVersion is the latest visible number). If you only have a numeric rqId, first call 'Fetch Requirement Details' with id=rqId and version=1 to read entityKey, then use 'Fetch Requirements' as above. If the user named a visible version N for a requirement (e.g. 'version 2'), call 'Fetch Requirement Details' with id=rqId and version=N and use rqVersionID. 7. ASK THE USER - do not guess - when a requirement key, requirement version, release name or cycle name cannot be resolved (no match in Fetch Requirements / Fetch Cycles, or Fetch Requirement Details fails for that version number). 8. RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both. 9. RESPONSE: success=true with code RQ.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry. 10. ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only: 11.   CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'. 12.   CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under. 13.   RQ.ENTITY_NOT_FOUND_ERROR: at least one requirement rqId/rqVersionId is wrong - re-resolve the requirements with 'Fetch Requirements' / 'Fetch Requirement Details'.",
     "inputSchema": [
-      "destinationProjectId",
       "projectKey",
       "releaseCycleMapping",
       "requirements",
@@ -9093,7 +9080,6 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- destinationProjectId (number) *required*: Numeric ID of the project you are working in (the same project as projectKey) - required. If you don't already have it, call 'Fetch QMetry list Projects' with filter [{"value":"<projectKey>","type":"string","field":"projectKey"}] and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). CRITICAL: this is the numeric project ID, NOT the string projectKey.
 - releaseCycleMapping (array) *required*: Releases to link and, for each, the cycles of that release to link (required, at least one release). One entry per release - do NOT repeat a releaseId; put all of its cycles in one entry. Example: [{ releaseId: 92340, cycleIds: [131142] }, { releaseId: 92341, cycleIds: [131143, 133715] }].
 - testCases (array) *required*: Existing test case versions to link (required, at least one). Every release/cycle in 'releaseCycleMapping' is linked to EVERY test case listed here. One entry per test case - do NOT repeat a tcID. CRITICAL: the parameter name is 'testCases' - do NOT use 'entityData' or 'testcases'. Example: [{ tcID: 4611391, tcVersionID: 4705299 }, { tcID: 4611393, tcVersionID: 4705304 }].
 
@@ -9106,7 +9092,6 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`json
 {
   "projectKey": "MAC",
-  "destinationProjectId": 46893,
   "releaseCycleMapping": [
     {
       "releaseId": 92340,
@@ -9129,7 +9114,6 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`json
 {
   "projectKey": "MAC",
-  "destinationProjectId": 46893,
   "releaseCycleMapping": [
     {
       "releaseId": 92340,
@@ -9159,9 +9143,8 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`
 Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associated successfully.
 
-**Hints:** 1. CRITICAL: NEVER call this tool right after Create Test Case in the same request. If the user asks to create a test case AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping in the Create Test Case call itself - one call, no follow-up link. 2. Use this tool only when the test cases already existed before this request (the user names existing test cases by key, ID or name). 3. CRITICAL: ALL parameters are required (projectKey, destinationProjectId, releaseCycleMapping, testCases). Put ALL releases in releaseCycleMapping and ALL test cases in testCases and make ONE call - every listed release/cycle is linked to every listed test case. Only split into several calls when different test cases need DIFFERENT releases/cycles. 4. STEP 1 - destinationProjectId: the numeric ID of the project you are working in (the projectKey's project). If you don't already have it, call 'Fetch QMetry list Projects' with filter '[{"value":"<projectKey>","type":"string","field":"projectKey"}]' and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). If no active project matches, retry with params.showArchive: true. NOT the string projectKey. 5. STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, match each cycle by name and take releaseId and cycleId from its row. Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under. 6. STEP 3 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call using a comma-separated filter '[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685","field":"entityKeyId"}]' -> data[].tcID (set limit to at least the number of keys). 7. STEP 4 - testCases[].tcVersionID (a version ID like 4705299, NOT the visible version number tcVersion): if the user named NO version, use the LATEST: 'Fetch Test Cases' (filter on entityKeyId) -> data[].tcVersionID. If you only have a numeric tcID, first call 'Fetch Test Case Version Details' with id=tcID and version=1 to read data[0].entityKey, then use 'Fetch Test Cases' as above. If the user named a visible version N for a test case (e.g. 'version 2'), call 'Fetch Test Case Version Details' with id=tcID and version=N and use data[0].tcVersionID. 8. ASK THE USER - do not guess - when a test case key, test case version, release name or cycle name cannot be resolved (no match in Fetch Test Cases / Fetch Cycles, or Fetch Test Case Version Details returns no data for that version number). 9. RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both. 10. RESPONSE: success=true with code TC.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry. 11. ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only: 12.   CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'. 13.   CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under. 14.   RQ.ENTITY_NOT_FOUND_ERROR (QMetry returns this code for test cases too): at least one tcID/tcVersionID is wrong - re-resolve the test cases with 'Fetch Test Cases' / 'Fetch Test Case Version Details'.",
+**Hints:** 1. CRITICAL: NEVER call this tool right after Create Test Case in the same request. If the user asks to create a test case AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping in the Create Test Case call itself - one call, no follow-up link. 2. Use this tool only when the test cases already existed before this request (the user names existing test cases by key, ID or name). 3. CRITICAL: ALL parameters are required (projectKey, releaseCycleMapping, testCases). Put ALL releases in releaseCycleMapping and ALL test cases in testCases and make ONE call - every listed release/cycle is linked to every listed test case. Only split into several calls when different test cases need DIFFERENT releases/cycles. 4. STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, match each cycle by name and take releaseId and cycleId from its row. Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under. 5. STEP 2 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call using a comma-separated filter '[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685","field":"entityKeyId"}]' -> data[].tcID (set limit to at least the number of keys). 6. STEP 3 - testCases[].tcVersionID (a version ID like 4705299, NOT the visible version number tcVersion): if the user named NO version, use the LATEST: 'Fetch Test Cases' (filter on entityKeyId) -> data[].tcVersionID. If you only have a numeric tcID, first call 'Fetch Test Case Version Details' with id=tcID and version=1 to read data[0].entityKey, then use 'Fetch Test Cases' as above. If the user named a visible version N for a test case (e.g. 'version 2'), call 'Fetch Test Case Version Details' with id=tcID and version=N and use data[0].tcVersionID. 7. ASK THE USER - do not guess - when a test case key, test case version, release name or cycle name cannot be resolved (no match in Fetch Test Cases / Fetch Cycles, or Fetch Test Case Version Details returns no data for that version number). 8. RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both. 9. RESPONSE: success=true with code TC.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry. 10. ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only: 11.   CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'. 12.   CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under. 13.   RQ.ENTITY_NOT_FOUND_ERROR (QMetry returns this code for test cases too): at least one tcID/tcVersionID is wrong - re-resolve the test cases with 'Fetch Test Cases' / 'Fetch Test Case Version Details'.",
     "inputSchema": [
-      "destinationProjectId",
       "projectKey",
       "releaseCycleMapping",
       "testCases",
@@ -9588,7 +9571,7 @@ Expected Output: Affected release and affected cycles updated successfully.
 **Use Cases:** 1. Rename a release 2. Update a release description 3. Move a release's start or target date after a schedule change 4. Update several release fields in one call
 
 **Examples:**
-1. Rename a release (projectID filled from the project)
+1. Rename a release
 \`\`\`json
 {
   "projectKey": "MAC",
@@ -9605,7 +9588,6 @@ Expected Output: Release 1631 renamed successfully
 {
   "projectKey": "MAC",
   "release": {
-    "projectID": 347,
     "releaseID": 1631,
     "startDate": "2025-06-25",
     "targetDate": "2025-06-26"
@@ -9619,7 +9601,6 @@ Expected Output: Release 1631 dates updated successfully
 {
   "projectKey": "MAC",
   "release": {
-    "projectID": 347,
     "releaseID": 1631,
     "name": "Release 2.1",
     "description": "<p><strong>Sprint 53</strong></p>",
@@ -9630,7 +9611,7 @@ Expected Output: Release 1631 dates updated successfully
 \`\`\`
 Expected Output: Release 1631 updated with new name, description and dates
 
-**Hints:** 1. CRITICAL: release.releaseID is REQUIRED 2. CRITICAL: provide AT LEAST ONE of release.name, release.description, release.startDate, release.targetDate 3. release.projectID is the NUMERIC project ID, not the projectKey string. Usually omit it: the server fills it from the project given by projectKey. Pass projectKey for the target project; never put the key in projectID 4. HOW TO GET releaseID: call 'Fetch Releases' with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs 5. If several releases match the name, ask the user which one to update 6. Release names must be UNIQUE within a project. Before renaming, call 'Fetch Releases' with filter.name set to the new name; if a release with exactly that name exists, tell the user instead of calling this tool. QMetry otherwise rejects the update with code AD.RELEASE_DUPLICATE ('Duplicate Release name is not allowed.') 7. Omit release.name when not renaming - leaving it out never triggers the duplicate-name check 8. Only include the fields you want to change - omitted fields stay unchanged 9. DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent. 10. release.description accepts HTML (e.g. '<p>text</p>') 11. To update a cycle inside a release use Update Cycle; to create a release use Create Release 12. Verify the change afterwards with 'Fetch Releases' (filter.releaseId)",
+**Hints:** 1. CRITICAL: release.releaseID is REQUIRED 2. CRITICAL: provide AT LEAST ONE of release.name, release.description, release.startDate, release.targetDate 3. projectKey must be the project the release belongs to 4. HOW TO GET releaseID: call 'Fetch Releases' with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs 5. If several releases match the name, ask the user which one to update 6. Release names must be UNIQUE within a project. Before renaming, call 'Fetch Releases' with filter.name set to the new name; if a release with exactly that name exists, tell the user instead of calling this tool. QMetry otherwise rejects the update with code AD.RELEASE_DUPLICATE ('Duplicate Release name is not allowed.') 7. Omit release.name when not renaming - leaving it out never triggers the duplicate-name check 8. Only include the fields you want to change - omitted fields stay unchanged 9. DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent. 10. release.description accepts HTML (e.g. '<p>text</p>') 11. To update a cycle inside a release use Update Cycle; to create a release use Create Release 12. Verify the change afterwards with 'Fetch Releases' (filter.releaseId)",
     "inputSchema": [
       "projectKey",
       "release",

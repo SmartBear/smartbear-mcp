@@ -37,6 +37,7 @@ const mandatoryField = {
 describe("QMetry tool result shape", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(project.getProjectContext).mockResolvedValue({});
   });
 
   it("returns a plain text block without isError on success", async () => {

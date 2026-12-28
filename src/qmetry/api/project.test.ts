@@ -1189,7 +1189,7 @@ describe.each([
     parse: (release: Record<string, unknown>) =>
       UpdateReleaseArgsSchema.safeParse({ projectKey: "MAC", release }),
     field: "release" as const,
-    ids: { projectID: 347, releaseID: 1631 },
+    ids: { releaseID: 1631 },
     update: { description: "d" },
   },
 ])("$name", ({ parse, field, ids, update }) => {
@@ -1210,10 +1210,10 @@ describe.each([
   });
 });
 
-it("UpdateReleaseArgsSchema accepts a request without projectID (filled from the project)", () => {
+it("UpdateReleaseArgsSchema drops a projectID (the server fills it from projectKey)", () => {
   const parsed = UpdateReleaseArgsSchema.parse({
     projectKey: "MAC",
-    release: { releaseID: "1631", name: "R" },
+    release: { projectID: 347, releaseID: "1631", name: "R" },
   });
   expect(parsed.release).toEqual({ releaseID: 1631, name: "R" });
 });

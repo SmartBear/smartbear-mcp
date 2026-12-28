@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { ToolError } from "../common/tools";
 import {
   PROJECT_OPTIONAL_HANDLERS,
@@ -7,6 +8,7 @@ import {
 } from "./client";
 import { QMETRY_HANDLER_MAP } from "./client/handlers";
 import * as projectApi from "./client/project";
+import { PROJECT_ID_FIELD } from "./client/project-id";
 import { TOOLS } from "./client/tools/index";
 import type { QMetryToolParams } from "./client/tools/types";
 import { QMetryToolsHandlers } from "./config/constants";
@@ -132,6 +134,51 @@ describe("QMetry per-call project context", () => {
       expect(missing).toEqual([]);
     });
 
+    // The server gets the numeric project ID from projectKey, so key and ID can
+    // never disagree. A tool that needs the ID adds a line to PROJECT_ID_FIELD
+    // instead of an input.
+    it("no tool asks the AI for a project ID", () => {
+      const projectIdInputs = (node: any, path = ""): string[] => [
+        ...Object.entries<any>(node?.properties ?? {}).flatMap(
+          ([name, sub]) => [
+            ...(/project_?id/i.test(name) ? [`${path}${name}`] : []),
+            ...projectIdInputs(sub, `${path}${name}.`),
+          ],
+        ),
+        ...(node?.items ? projectIdInputs(node.items, path) : []),
+        ...["anyOf", "oneOf", "allOf"].flatMap((k) =>
+          (node?.[k] ?? []).flatMap((sub: any) => projectIdInputs(sub, path)),
+        ),
+      ];
+      const found = PROJECT_SCOPED_TOOLS.flatMap((t) =>
+        projectIdInputs(
+          z.toJSONSchema(t.inputSchema as z.ZodType, {
+            io: "input",
+            unrepresentable: "any",
+          }),
+        ).map((input) => `${t.title}: ${input}`),
+      );
+
+      expect(found.sort()).toEqual([
+        // Names a project by ID, key or name, overriding projectKey.
+        "Import Automation Test Results: projectID",
+        // Part of the step data copied from 'Fetch Test Case Steps'.
+        "Update Test Case: removeSteps.projectID",
+      ]);
+    });
+
+    it.each(
+      TOOLS.filter((t) => PROJECT_ID_FIELD[t.handler]).map(
+        (t) => [t.title, t] as const,
+      ),
+    )("'%s' never mentions its project ID field to the AI", (_title, tool) => {
+      const field = PROJECT_ID_FIELD[tool.handler]?.split(".").pop();
+      expect(field).toBeTruthy();
+      expect(JSON.stringify({ ...tool, inputSchema: undefined })).not.toContain(
+        field,
+      );
+    });
+
     it("no tool registers Set QMetry Project Info", () => {
       expect(TOOLS.map((t) => t.title)).not.toContain(
         "Set QMetry Project Info",
@@ -217,6 +264,7 @@ describe("QMetry per-call project context", () => {
       const tool = toolByTitle(title);
       const apiFn = QMETRY_HANDLER_MAP[tool.handler] as any;
       apiFn.mockResolvedValue({ ok: true });
+      vi.mocked(projectApi.getProjectContext).mockResolvedValue({});
 
       const handler = await handlerFor(await newClient(), title);
       await handler({ projectKey: " MAC " });

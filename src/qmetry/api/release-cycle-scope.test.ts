@@ -229,15 +229,14 @@ describe.each([
 
     it("coerces string IDs to numbers", () => {
       const parsed = parse({
-        destinationProjectId: "46893",
         releaseCycleMapping: [{ releaseId: "92340", cycleIds: ["131142"] }],
         [listField]: [entity("4611391", "4705299")],
       });
-      expect(parsed.data).toMatchObject(validPayload);
+      const { destinationProjectId: _, ...inputs } = validPayload;
+      expect(parsed.data).toEqual({ projectKey: "MAC", ...inputs });
     });
 
     it.each([
-      ["a missing destinationProjectId", { destinationProjectId: undefined }],
       ["an empty releaseCycleMapping", { releaseCycleMapping: [] }],
       [
         "a release with no cycles",

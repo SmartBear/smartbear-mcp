@@ -883,7 +883,6 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
           "Link the latest version of test case 4611391 to release 92340, cycle 131142",
         parameters: {
           projectKey: "MAC",
-          destinationProjectId: 46893,
           releaseCycleMapping: [{ releaseId: 92340, cycleIds: [131142] }],
           testCases: [{ tcID: 4611391, tcVersionID: 4705299 }],
         },
@@ -895,7 +894,6 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
           "Link two releases (each with its own cycles) to two test cases in one call",
         parameters: {
           projectKey: "MAC",
-          destinationProjectId: 46893,
           releaseCycleMapping: [
             { releaseId: 92340, cycleIds: [131142] },
             { releaseId: 92341, cycleIds: [131143, 133715] },
@@ -914,17 +912,14 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
         "If the user asks to create a test case AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping " +
         "in the Create Test Case call itself - one call, no follow-up link.",
       "Use this tool only when the test cases already existed before this request (the user names existing test cases by key, ID or name).",
-      "CRITICAL: ALL parameters are required (projectKey, destinationProjectId, releaseCycleMapping, testCases). Put ALL releases in releaseCycleMapping and ALL test cases in testCases and make ONE call - " +
+      "CRITICAL: ALL parameters are required (projectKey, releaseCycleMapping, testCases). Put ALL releases in releaseCycleMapping and ALL test cases in testCases and make ONE call - " +
         "every listed release/cycle is linked to every listed test case. Only split into several calls when different test cases need DIFFERENT releases/cycles.",
-      "STEP 1 - destinationProjectId: the numeric ID of the project you are working in (the projectKey's project). If you don't already have it, call 'Fetch QMetry list Projects' with " +
-        `filter '[{"value":"<projectKey>","type":"string","field":"projectKey"}]' and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). ` +
-        "If no active project matches, retry with params.showArchive: true. NOT the string projectKey.",
-      "STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
+      "STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
         "match each cycle by name and take releaseId and cycleId from its row. " +
         "Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under.",
-      "STEP 3 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call using a comma-separated filter " +
+      "STEP 2 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call using a comma-separated filter " +
         `'[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685","field":"entityKeyId"}]' -> data[].tcID (set limit to at least the number of keys).`,
-      "STEP 4 - testCases[].tcVersionID (a version ID like 4705299, NOT the visible version number tcVersion): " +
+      "STEP 3 - testCases[].tcVersionID (a version ID like 4705299, NOT the visible version number tcVersion): " +
         "if the user named NO version, use the LATEST: 'Fetch Test Cases' (filter on entityKeyId) -> data[].tcVersionID. " +
         "If you only have a numeric tcID, first call 'Fetch Test Case Version Details' with id=tcID and version=1 to read data[0].entityKey, then use 'Fetch Test Cases' as above. " +
         "If the user named a visible version N for a test case (e.g. 'version 2'), call 'Fetch Test Case Version Details' with id=tcID and version=N and use data[0].tcVersionID.",

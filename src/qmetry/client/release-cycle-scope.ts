@@ -7,7 +7,7 @@ import { ToolError } from "../../common/tools";
  */
 
 export interface ReleaseCycleScopeSource {
-  /** Numeric ID of the project being worked in (the projectKey's project). */
+  /** Numeric ID of the projectKey's project, filled by the server. */
   destinationProjectId: number;
   releaseCycleMapping: Array<{ releaseId: number; cycleIds: number[] }>;
 }
@@ -51,7 +51,7 @@ export function buildReleaseCycleScopeBody<
   const destinationProjectId = payload?.destinationProjectId;
   if (!isValidId(destinationProjectId)) {
     throw new ToolError(
-      `[${fn}] Missing or invalid required parameter: 'destinationProjectId' (the numeric projectID of the projectKey's row in 'Fetch QMetry list Projects').`,
+      `[${fn}] Missing or invalid required parameter: 'destinationProjectId' (the server fills it from projectKey).`,
     );
   }
 

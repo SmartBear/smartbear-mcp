@@ -83,6 +83,41 @@ describe("createQMetryApiError", () => {
     );
   });
 
+  // The /rest/api/1 endpoints answer an unknown project with a 403 and no code.
+  // Both bodies below are the real API's answers.
+  it("reads a 403 'Project not found' as an invalid project key, not an API key problem", () => {
+    const error = createQMetryApiError(
+      403,
+      JSON.stringify({
+        success: false,
+        message: "Project not found or you do not have access to it.",
+      }),
+      url,
+    );
+    expect(error.isInvalidProject).toBe(true);
+    expect(error.details.kind).toBe("client");
+    expect(error.message).toBe(
+      "QMetry API error 403: Project not found or you do not have access to it.\n" +
+        `Request: ${url}\n` +
+        "Hint: Invalid project key: call qmetry_fetch_qmetry_list_projects to see valid keys.",
+    );
+  });
+
+  it.each([
+    [401, "Invalid or missing credentials."],
+    [403, "Access denied"],
+    [401, "Project not found or you do not have access to it."],
+  ])("keeps the API key hint for %s '%s'", (status, message) => {
+    const error = createQMetryApiError(
+      status,
+      JSON.stringify({ success: false, message }),
+      url,
+    );
+    expect(error.isInvalidProject).toBe(false);
+    expect(error.details.kind).toBe("auth");
+    expect(error.message).toContain("Hint: Check that the QMetry API key");
+  });
+
   it("treats CO.INVALID_API_KEY as an auth error whatever the status", () => {
     const error = createQMetryApiError(
       400,

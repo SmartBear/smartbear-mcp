@@ -549,7 +549,6 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
           "Link the latest version of requirement 3976920 to release 92342, cycle 131144",
         parameters: {
           projectKey: "MAC",
-          destinationProjectId: 46893,
           releaseCycleMapping: [{ releaseId: 92342, cycleIds: [131144] }],
           requirements: [{ rqId: 3976920, rqVersionId: 3987149 }],
         },
@@ -561,7 +560,6 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
           "Link two releases (each with its own cycles) to three requirements in one call",
         parameters: {
           projectKey: "MAC",
-          destinationProjectId: 46893,
           releaseCycleMapping: [
             { releaseId: 92342, cycleIds: [131144] },
             { releaseId: 92341, cycleIds: [131143, 133715] },
@@ -581,17 +579,14 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
         "If the user asks to create a requirement AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping " +
         "in the Create Requirement call itself - one call, no follow-up link.",
       "Use this tool only when the requirements already existed before this request (the user names existing requirements by key, ID or name).",
-      "CRITICAL: ALL parameters are required (projectKey, destinationProjectId, releaseCycleMapping, requirements). Put ALL releases in releaseCycleMapping and ALL requirements in requirements and make ONE call - " +
+      "CRITICAL: ALL parameters are required (projectKey, releaseCycleMapping, requirements). Put ALL releases in releaseCycleMapping and ALL requirements in requirements and make ONE call - " +
         "every listed release/cycle is linked to every listed requirement. Only split into several calls when different requirements need DIFFERENT releases/cycles.",
-      "STEP 1 - destinationProjectId: the numeric ID of the project you are working in (the projectKey's project). If you don't already have it, call 'Fetch QMetry list Projects' with " +
-        `filter '[{"value":"<projectKey>","type":"string","field":"projectKey"}]' and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). ` +
-        "If no active project matches, retry with params.showArchive: true. NOT the string projectKey.",
-      "STEP 2 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
+      "STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
         "match each cycle by name and take releaseId and cycleId from its row. " +
         "Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under.",
-      "STEP 3 - requirements[].rqId: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Requirements' call using a comma-separated filter " +
+      "STEP 2 - requirements[].rqId: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Requirements' call using a comma-separated filter " +
         `'[{"type":"string","value":"MAC-RQ-730,MAC-RQ-731","field":"entityKeyId"}]' -> data[].id (set limit to at least the number of keys).`,
-      "STEP 4 - requirements[].rqVersionId (a version ID like 3987149, NOT a visible version number): " +
+      "STEP 3 - requirements[].rqVersionId (a version ID like 3987149, NOT a visible version number): " +
         "if the user named NO version, use the LATEST: 'Fetch Requirements' (filter on entityKeyId) -> data[].versionId (data[].associatedVersion is the latest visible number). " +
         "If you only have a numeric rqId, first call 'Fetch Requirement Details' with id=rqId and version=1 to read entityKey, then use 'Fetch Requirements' as above. " +
         "If the user named a visible version N for a requirement (e.g. 'version 2'), call 'Fetch Requirement Details' with id=rqId and version=N and use rqVersionID.",

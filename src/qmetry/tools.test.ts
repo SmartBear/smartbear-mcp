@@ -28,11 +28,6 @@ type ForwardingCase = [
   args: Record<string, unknown>,
 ];
 
-const releaseCycleMapping = [
-  { releaseId: 92340, cycleIds: [131142] },
-  { releaseId: 92341, cycleIds: [131143] },
-];
-
 // Tools whose handler only forwards the call. Where a tool has two rows, the
 // first passes the minimum and the second its optional arguments.
 const FORWARDING_CASES: ForwardingCase[] = [
@@ -110,32 +105,6 @@ const FORWARDING_CASES: ForwardingCase[] = [
     "Link Test Case to Issues",
     testcase.linkTestcaseToIssues,
     { tcID: "8d7b-TC-63", dfIDs: [2039, 2038, 2037, 1528] },
-  ],
-  [
-    "Link Release Cycle with Test Case",
-    testcase.linkReleaseCycleWithTestCase,
-    {
-      projectKey: "S98e",
-      destinationProjectId: 46893,
-      releaseCycleMapping,
-      testCases: [
-        { tcID: 4611391, tcVersionID: 4705299 },
-        { tcID: 4611393, tcVersionID: 4705304 },
-      ],
-    },
-  ],
-  [
-    "Link Release Cycle with Requirement",
-    requirement.linkReleaseCycleWithRequirement,
-    {
-      projectKey: "S98e",
-      destinationProjectId: 46893,
-      releaseCycleMapping,
-      requirements: [
-        { rqId: 3976920, rqVersionId: 3987149 },
-        { rqId: 3976932, rqVersionId: 3987161 },
-      ],
-    },
   ],
   ["Fetch Requirements", requirement.fetchRequirements, {}],
   [

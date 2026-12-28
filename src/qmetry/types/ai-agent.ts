@@ -4,12 +4,6 @@ import { CommonFields } from "./common";
 export const GetGateConfigurationArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  projectId: z.coerce
-    .number()
-    .describe(
-      "Numeric project ID for which to fetch the quality gate configuration. " +
-        "This is the internal numeric identifier, not the project key.",
-    ),
   agentIdentifier: z
     .string()
     .describe(
@@ -18,7 +12,7 @@ export const GetGateConfigurationArgsSchema = z.object({
 });
 
 export interface GetGateConfigurationPayload {
-  projectId: number;
+  projectId: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
   agentIdentifier: string;
 }
 
@@ -31,9 +25,6 @@ export const ExecuteGateReportArgsSchema = z.object({
   gateIdentifier: z
     .string()
     .describe("Gate identifier to execute the report against (e.g. 'GATE1')."),
-  projectId: z.coerce
-    .number()
-    .describe("Numeric project ID for the report scope."),
   releaseId: z.coerce
     .number()
     .optional()
@@ -68,7 +59,7 @@ export const ExecuteGateReportArgsSchema = z.object({
 export interface ExecuteGateReportPayload {
   reportName: string;
   gateIdentifier: string;
-  projectId: number;
+  projectId: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
   releaseId?: number;
   cycleIds?: number[];
   extKeys?: string[];

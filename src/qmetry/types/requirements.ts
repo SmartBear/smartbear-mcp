@@ -56,7 +56,7 @@ export interface UpdateRequirementPayload {
 // Tool-facing payload; the client builds the QMetry request body from it and
 // adds the fixed fields (sourceScope, entityType).
 export interface LinkReleaseCycleWithRequirementPayload {
-  destinationProjectId: number; // required - projectID of the projectKey's row in Fetch QMetry list Projects
+  destinationProjectId: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
   releaseCycleMapping: Array<{
     releaseId: number; // release to link
     cycleIds: number[]; // one or more cycle IDs of that release

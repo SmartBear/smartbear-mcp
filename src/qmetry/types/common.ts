@@ -143,14 +143,6 @@ export const CommonFields = {
     .optional()
     .describe("Number of records (default 10).")
     .default(10),
-  destinationProjectId: z.coerce
-    .number()
-    .describe(
-      "Numeric ID of the project you are working in (the same project as projectKey) - required. " +
-        'If you don\'t already have it, call \'Fetch QMetry list Projects\' with filter [{"value":"<projectKey>","type":"string","field":"projectKey"}] ' +
-        "and use projectID of the row whose projectKey EXACTLY matches (the filter can also return similar keys). " +
-        "CRITICAL: this is the numeric project ID, NOT the string projectKey.",
-    ),
   tcID: z.coerce
     .number()
     .describe(
@@ -812,12 +804,6 @@ export const CreateReleaseArgsSchema = z.object({
       .describe(
         "Release target/end date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
       ),
-    projectID: z
-      .number()
-      .optional()
-      .describe(
-        "Numeric project ID (NOT the projectKey string). Optional: if omitted, the server fills it with the ID of the project given by projectKey.",
-      ),
   }),
   cycle: z
     .object({
@@ -851,12 +837,6 @@ export const CreateCycleArgsSchema = z.object({
       .optional()
       .describe(
         "Cycle target/end date as ISO 'YYYY-MM-DD' (e.g. '2026-03-31'); the server converts it to the API key user's date format",
-      ),
-    projectID: z
-      .number()
-      .optional()
-      .describe(
-        "Numeric project ID (NOT the projectKey string). Optional: if omitted, the server fills it with the ID of the project given by projectKey.",
       ),
     releaseID: z
       .number()
@@ -919,13 +899,6 @@ export const UpdateReleaseArgsSchema = z.object({
 
   release: z
     .object({
-      projectID: z.coerce
-        .number()
-        .optional()
-        .describe(
-          "Numeric project ID (NOT the projectKey string) of the project the release belongs to. " +
-            "Optional: if omitted, the server fills it with the ID of the project given by projectKey.",
-        ),
       releaseID: z.coerce
         .number()
         .describe(
@@ -1541,7 +1514,6 @@ export const UpdateRequirementArgsSchema = z.object({
 export const LinkReleaseCycleWithRequirementArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  destinationProjectId: CommonFields.destinationProjectId,
   releaseCycleMapping: z
     .array(
       z.object({
@@ -1596,7 +1568,6 @@ export const LinkReleaseCycleWithRequirementArgsSchema = z.object({
 export const LinkReleaseCycleWithTestCaseArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  destinationProjectId: CommonFields.destinationProjectId,
   releaseCycleMapping: z
     .array(
       z.object({

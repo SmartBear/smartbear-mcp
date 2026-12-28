@@ -669,8 +669,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     hints: [
       "CRITICAL: release.name is REQUIRED - must provide a name for the release",
       "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
-      "release.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID",
-      "To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey",
+      "The release is created in the project given by projectKey",
       "cycle parameter is completely optional - omit it if you only want to create a release",
       "If providing cycle, cycle.name is REQUIRED",
       "cycle.isLocked defaults to false if not provided - set to true to prevent modifications",
@@ -752,8 +751,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
           "Locked cycle 'Final QA Cycle' created in release 12345 to prevent modifications",
       },
       {
-        description:
-          "Create a cycle with all details including project ID and dates",
+        description: "Create a cycle with all details including dates",
         parameters: {
           projectKey: "MAC",
           cycle: {
@@ -763,12 +761,11 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
             targetDate: "2024-02-15",
             isLocked: false,
             isArchived: false,
-            projectID: 67890,
             releaseID: 12345,
           },
         },
         expectedOutput:
-          "Cycle 'Sprint 3 - Feature Testing' created with dates and project context in release 12345",
+          "Cycle 'Sprint 3 - Feature Testing' created with dates in release 12345",
       },
     ],
     hints: [
@@ -779,8 +776,6 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
       "If the release is not found, tell the user and list the available releases. Do not create the cycle in another release",
       "If several releases match the name, ask the user which one to use",
       "DATES: send startDate and targetDate as ISO 'YYYY-MM-DD' (user says '31 Mar 2024' → '2024-03-31'). The server converts them to the API key user's date format, so don't call 'Fetch QMetry Project Info' for it. A value that is not a real date is refused before anything is sent.",
-      "cycle.projectID is the numeric project ID, not the projectKey. If omitted, the server fills it from the project given by projectKey. Pass projectKey for the target project; do not put the key in projectID",
-      "To set projectID explicitly, use projectInfo.currentProjectId from Fetch QMetry Project Info for the same projectKey",
       "cycle.isLocked defaults to false if not provided - set to true to prevent modifications",
       "cycle.isArchived defaults to false if not provided - set to true to archive immediately (rare)",
       "Use descriptive cycle names like 'Sprint 2', 'Regression Cycle', 'Alpha Testing' for better organization",
@@ -894,7 +889,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     ],
     examples: [
       {
-        description: "Rename a release (projectID filled from the project)",
+        description: "Rename a release",
         parameters: {
           projectKey: "MAC",
           release: {
@@ -909,7 +904,6 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
         parameters: {
           projectKey: "MAC",
           release: {
-            projectID: 347,
             releaseID: 1631,
             startDate: "2025-06-25",
             targetDate: "2025-06-26",
@@ -922,7 +916,6 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
         parameters: {
           projectKey: "MAC",
           release: {
-            projectID: 347,
             releaseID: 1631,
             name: "Release 2.1",
             description: "<p><strong>Sprint 53</strong></p>",
@@ -937,7 +930,7 @@ export const PROJECT_TOOLS: QMetryToolParams[] = [
     hints: [
       "CRITICAL: release.releaseID is REQUIRED",
       "CRITICAL: provide AT LEAST ONE of release.name, release.description, release.startDate, release.targetDate",
-      "release.projectID is the NUMERIC project ID, not the projectKey string. Usually omit it: the server fills it from the project given by projectKey. Pass projectKey for the target project; never put the key in projectID",
+      "projectKey must be the project the release belongs to",
       "HOW TO GET releaseID: call 'Fetch Releases' with filter.name, match the release by name (case-insensitively) and use its releaseId; never guess IDs",
       "If several releases match the name, ask the user which one to update",
       "Release names must be UNIQUE within a project. Before renaming, call 'Fetch Releases' with filter.name set to the new name; " +

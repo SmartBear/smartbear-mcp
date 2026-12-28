@@ -26,10 +26,9 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
     examples: [
       {
         description:
-          "Fetch gate configuration for project 45851 and agent 'RR'",
+          "Fetch gate configuration for project 'MAC' and agent 'RR'",
         parameters: {
           projectKey: "MAC",
-          projectId: 45851,
           agentIdentifier: "RR",
         },
         expectedOutput:
@@ -37,7 +36,6 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "REQUIRED: 'projectId' must be a valid numeric project ID (not the project key).",
       "REQUIRED: 'agentIdentifier' must match a registered AI agent identifier.",
       "Call this tool before 'Execute Quality Gate Report' to understand the gate criteria and available gates.",
       "If AI Agent is not enabled for the project, the backend will return an appropriate error.",
@@ -68,12 +66,11 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
     examples: [
       {
         description:
-          "Execute a release readiness report for project 45851, release 90698, cycle 129140",
+          "Execute a release readiness report for project 'MAC', release 90698, cycle 129140",
         parameters: {
           projectKey: "MAC",
           reportName: "RR",
           gateIdentifier: "GATE1",
-          projectId: 45851,
           releaseId: 90698,
           cycleIds: [129140],
         },
@@ -87,7 +84,6 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
           projectKey: "MAC",
           reportName: "RR",
           gateIdentifier: "GATE1",
-          projectId: 45851,
           releaseId: 90698,
           extKeys: ["PROJ-101", "PROJ-102"],
         },
@@ -100,7 +96,6 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
           projectKey: "MAC",
           reportName: "RR",
           gateIdentifier: "GATE1",
-          projectId: 45851,
         },
         expectedOutput:
           '{ "data": [...], "total": 0, "success": true, "page": {} }',
@@ -109,7 +104,6 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
     hints: [
       "REQUIRED: 'reportName' identifies the report type (e.g. 'RR' for Release Readiness).",
       "REQUIRED: 'gateIdentifier' identifies which gate to evaluate (e.g. 'GATE1').",
-      "REQUIRED: 'projectId' must be a valid numeric project ID.",
       "OPTIONAL: 'releaseId' scopes the report to a specific release.",
       "OPTIONAL: 'cycleIds' scopes the report to specific test cycles within the release.",
       "HOW TO GET releaseId AND cycleIds: when the user gives names, call 'Fetch Cycles' (same projectKey) with releaseName and filter.name, match each cycle by name, and use its row's releaseId and cycleId. " +

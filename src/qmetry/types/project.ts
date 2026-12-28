@@ -140,7 +140,7 @@ export interface CreateReleasePayload {
     description?: string;
     startDate?: string;
     targetDate?: string;
-    projectID?: number;
+    projectID?: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
   };
   cycle?: {
     name: string;
@@ -163,7 +163,7 @@ export interface CreateCyclePayload {
     name: string;
     startDate?: string;
     targetDate?: string;
-    projectID?: number;
+    projectID?: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
     releaseID: number;
   };
 }
@@ -178,7 +178,7 @@ export const DEFAULT_CREATE_CYCLE_PAYLOAD: {
 
 export interface UpdateReleasePayload {
   release: {
-    projectID: number;
+    projectID: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
     releaseID: number;
     name?: string;
     description?: string;
