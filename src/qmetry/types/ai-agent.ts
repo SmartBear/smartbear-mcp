@@ -37,12 +37,14 @@ export const ExecuteGateReportArgsSchema = z.object({
   releaseId: z.coerce
     .number()
     .optional()
-    .describe("Optional release ID to scope the report to a specific release."),
+    .describe(
+      "Optional release ID to scope the report to a specific release. Get it from 'Fetch Releases'.",
+    ),
   cycleIds: z
     .array(z.coerce.number())
     .optional()
     .describe(
-      "Optional array of cycle IDs to scope the report to specific cycles.",
+      "Optional array of cycle IDs to scope the report to specific cycles. Get them from 'Fetch Cycles'.",
     ),
   extKeys: z
     .array(z.string())

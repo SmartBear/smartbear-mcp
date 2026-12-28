@@ -165,6 +165,8 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       ...internalOnlyHints("IS"),
       "DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key to get its id; entityKey is optional and only used for validation.",
       "Send DefectId plus only the fields to change. IDs come from 'Fetch Custom Lists': issueType → issueType[].id, issuePriority → issuePriority[].id; issueOwner → customListObjs.users[].id from 'Fetch QMetry Project Info'.",
+      "RELEASE/CYCLE: resolve IDs with 'Fetch Cycles' (releaseName and filter.name). Each row has both IDs: pass affectedRelease: <releaseId> (one number here, not an array as in 'Create Defect or Issue') and affectedCycles: [<cycleId>, ...]. " +
+        "If the user named only a release, get its releaseId from 'Fetch Releases'. If the release or cycle isn't found, leave that field out and tell the user.",
       ...updateMandatoryFieldHints("IS", "Fetch Issue Details"),
       "If 'Fetch UDF Layout' returns systemFields: [] (it sometimes does), treat summary, issueType and issuePriority as mandatory.",
       ...namedFieldHints(
@@ -327,6 +329,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       ...linkedListFilterHints(
         "entityKeyId, environmentText (string); typeAlias, stateAlias, priorityAlias, componentAlias, createdByAlias, updatedByAlias, dfOwner, createdSystem, affectedRelease, affectedCycles (list); createdDate, updatedDate (date, with comparison 'gt' or 'lt'); linkedTcrCount, linkedRqCount, attachmentCount (numeric)",
       ),
+      "Exception: IDs for the affectedRelease and affectedCycles filters are not in 'Fetch Custom Lists'. Use the releaseId from 'Fetch Releases' and the cycleId from 'Fetch Cycles'.",
     ],
     outputDescription:
       "{ data: issue rows (dfId, entityKey, summary, issueType, issueState, issuePriority, linkageLevel, tcRunID, executedVersion, release, cycle, platform, …), total, filter }",

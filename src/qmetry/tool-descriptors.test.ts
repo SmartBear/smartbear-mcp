@@ -244,6 +244,47 @@ it.each(
   );
 });
 
+/** Everything that tells the model which inputs a tool takes: schema and hints. */
+const inputText = (tool: (typeof TOOLS)[number]) =>
+  JSON.stringify([
+    z.toJSONSchema(tool.inputSchema as z.ZodType, {
+      io: "input",
+      unrepresentable: "any",
+    }),
+    tool.hints,
+  ]);
+const RELEASE_ID_INPUT = /\b(releaseIds?|affectedRelease)\b/i;
+const CYCLE_ID_INPUT = /\b(cycleIds?|affectedCycles)\b/i;
+
+describe("tools that take release or cycle IDs say where to get them", () => {
+  const otherTools = TOOLS.filter(
+    ({ title }) => title !== "Fetch Releases" && title !== "Fetch Cycles",
+  ).map((tool) => [tool.title, inputText(tool)] as const);
+
+  // Each 'Fetch Cycles' row also has its releaseId, so either tool will do.
+  it.each(
+    otherTools.filter(([, text]) => RELEASE_ID_INPUT.test(text)),
+  )("'%s' names a source for its release ID", (_title, text) => {
+    expect(text).toMatch(/'Fetch (Releases|Cycles)'/);
+  });
+
+  it.each(
+    otherTools.filter(([, text]) => CYCLE_ID_INPUT.test(text)),
+  )("'%s' names a source for its cycle IDs", (_title, text) => {
+    expect(text).toContain("'Fetch Cycles'");
+  });
+
+  it("'Update Issue' takes one release ID, where 'Create Defect or Issue' takes a list", () => {
+    expect(hintText("Create Defect or Issue")).toContain(
+      "affectedRelease: [<releaseId>]",
+    );
+    expect(hintText("Update Issue")).toContain("affectedRelease: <releaseId>");
+    const { affectedRelease } = schemaOf("Update Issue").shape;
+    expect(affectedRelease.safeParse(3730).success).toBe(true);
+    expect(affectedRelease.safeParse([3730]).success).toBe(false);
+  });
+});
+
 describe("Fetch Builds", () => {
   const parse = (args: Record<string, unknown>) =>
     schemaOf("Fetch Builds").safeParse({ projectKey: "MAC", ...args });

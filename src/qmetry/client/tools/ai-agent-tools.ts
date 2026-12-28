@@ -112,6 +112,9 @@ export const AI_AGENT_TOOLS: QMetryToolParams[] = [
       "REQUIRED: 'projectId' must be a valid numeric project ID.",
       "OPTIONAL: 'releaseId' scopes the report to a specific release.",
       "OPTIONAL: 'cycleIds' scopes the report to specific test cycles within the release.",
+      "HOW TO GET releaseId AND cycleIds: when the user gives names, call 'Fetch Cycles' (same projectKey) with releaseName and filter.name, match each cycle by name, and use its row's releaseId and cycleId. " +
+        "If the user named only a release, get its releaseId from 'Fetch Releases'. Never guess IDs. " +
+        "If the release or cycle isn't found, tell the user instead of running the report without it, because that report would not be limited to what they asked for.",
       "OPTIONAL: 'extKeys' scopes the report to specific external issue keys (e.g. Jira keys like 'PROJ-123').",
       "OPTIONAL: 'page' specifies the page number for paginated report results.",
       "OPTIONAL: 'limit' sets the maximum number of records per page (defaults to 100).",

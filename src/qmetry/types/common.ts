@@ -2106,11 +2106,15 @@ export const UpdateIssueArgsSchema = z.object({
   affectedRelease: z
     .number()
     .optional()
-    .describe("ID of the single release affected by this issue"),
+    .describe(
+      "ID of the single release affected by this issue. Get it from 'Fetch Releases'.",
+    ),
   affectedCycles: z
     .array(z.number())
     .optional()
-    .describe("Cycle IDs affected by this issue"),
+    .describe(
+      "Cycle IDs affected by this issue. Get them from 'Fetch Cycles'.",
+    ),
   udfFields: UdfFieldsSchema,
   UDF: z
     .record(z.string(), UdfWrapperFieldSchema)
