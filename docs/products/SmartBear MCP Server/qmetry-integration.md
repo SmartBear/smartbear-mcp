@@ -162,12 +162,13 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 -   Returns: JSON object containing the updated test case information and metadata.
 -   Use case: Update test case metadata or steps with custom fields (UDFs), edit/add/remove test steps with step IDs, change priority/owner/state, update only metadata without affecting steps, modify description or estimated time.
 
-### `list_qmetry_testcases`
+### `fetch_test_cases`
 
--   Purpose: List all QMetry test cases from the current project.
--   Parameters: Test Case required parameters (`folderPath`).
--   Returns: Complete list of test cases available within the current project.
--   Use case: Retrieve available test cases.
+-   Purpose: List or search the test cases of a QMetry project, one page at a time.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`entityKey`, `tcIds`, `summary`, `priority`, `testCaseState`, `testCaseType`, `testingType`, `component`, `owner`, `createdBy`, `approvalStatus`, `executionMinutes`, `isShared`, `isArchived`, `createdDate`, `updatedDate`, `folderId` or `folderPath`, `includeSubFolders`, `version`, `customFields`) and `fields` (standard or custom field names).
+-   Returns: Matching test cases (`data`), oldest first, and `pagination` (`hasMore`, `next`). There is no total count. Archived test cases are left out unless `filter.isArchived` is `true`, which returns archived ones only. Custom fields are returned only when listed in `fields`. Dates are in the API key user's date format.
+-   Use case: Find test cases by key, name, priority, state, owner, folder, date or custom field, or get the IDs other tools need.
+-   Note: Lists and people are filtered by name, not ID. The `summary` filter matches whole words (`log*` for words starting with "log"). Custom date fields take `{ "from", "to" }` with both dates as `yyyy-MM-dd`.
 
 ### `qmetry_testcase_details`
 
@@ -347,6 +348,6 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 
 ## Notes
 
--   `fetch_releases`, `fetch_cycles`, `fetch_builds` and `fetch_platforms` are available from QMetry version 8.31.0 onwards.
+-   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms` and `fetch_test_cases` are available from QMetry version 8.31.0 onwards.
 -   Test Run UDFs support in `qmetry_testcase_executions`, `get_testcase_runs_by_testsuite_run`, and `fetch_issue_executions` is available from QMetry version 8.26.0
 onwards.

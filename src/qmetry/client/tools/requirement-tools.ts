@@ -514,7 +514,7 @@ export const REQUIREMENT_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with an entityKeyId filter and use data[].tcID.",
+      "tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with filter.entityKey and use data[].tcID.",
       ...linkedListFilterHints(
         "entityKeyId, name (string); priorityAlias, requirementStateAlias, createdByAlias, isArchived (list); tcVersion (string)",
       ),

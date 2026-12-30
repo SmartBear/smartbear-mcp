@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchTestCases } from "../client/testcase.js";
 import { fetchTestCaseRunsByTestSuiteRun } from "../client/testsuite.js";
 import { TOOLS } from "../client/tools/index.js";
 import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
@@ -22,26 +21,9 @@ const gridBlocks = {
   },
 };
 
-describe("Fetch Test Cases / Fetch Test Case Runs drop filterTemplate and columns", () => {
+describe("Fetch Test Case Runs drops filterTemplate and columns", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-  });
-
-  it("fetchTestCases removes filterTemplate and columns and keeps everything else", async () => {
-    const row = { tcID: 101, tcVersionID: 201, entityKey: "TP-TC-1" };
-    const rest = { data: [row], total: 1, viewId: 89911, filter: "[]" };
-    global.fetch = vi
-      .fn()
-      .mockResolvedValue(mockOk({ ...rest, ...gridBlocks }));
-
-    const result = await fetchTestCases(token, baseUrl, projectKey, {
-      folderPath: "",
-    } as any);
-
-    expect((global.fetch as any).mock.calls[0][0]).toBe(
-      `${baseUrl}/rest/testcases/list/viewColumns`,
-    );
-    expect(result).toEqual(rest);
   });
 
   it("fetchTestCaseRunsByTestSuiteRun removes filterTemplate and columns and keeps run IDs and flags", async () => {

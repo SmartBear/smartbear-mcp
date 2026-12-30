@@ -307,7 +307,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "IDs: tcID = test case ID (same for every version); tcVersionID = numeric ID of the version you edit or copy from; tcVersion = version NUMBER (1, 2, 3) and is sent only with withVersion=true. Never mix up tcVersionID and tcVersion.",
-      "For an entityKey (e.g. MAC-TC-1684), first call 'Fetch Test Cases' with a filter on entityKeyId to get tcID and tcVersionID.",
+      "For an entityKey (e.g. MAC-TC-1684), first call 'Fetch Test Cases' with filter.entityKey to get tcID and tcVersionID.",
       "MODE — UPDATE EXISTING VERSION (default): user says 'update', 'change', 'modify version X' without asking for a new version. Send tcID + tcVersionID of that version; do NOT send withVersion, tcVersion or versionComment.",
       "MODE — CREATE NEW VERSION: user asks for a 'new version' / 'version 2'. Send tcID, tcVersionID of the source version, tcVersion = the LATEST existing version number (only v1 → 1 creates v2; v1+v2 → 2 creates v3), withVersion=true, and preferably versionComment. notruncurrent/notrunall default to true; use false only in the TC.VERSION_NOT_SYNCED retry. The new version inherits every field you do not send.",
       "If the mode is ambiguous, ask: 'Do you want to create a new version or update the existing version?'",
@@ -338,112 +338,100 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
   {
     title: "Fetch Test Cases",
     toolset: "Test Cases",
-    summary: "Fetch QMetry test cases",
+    summary:
+      "List or search the test cases of a QMetry project, one page at a time, or look up test cases by key",
     handler: QMetryToolsHandlers.FETCH_TEST_CASES,
     inputSchema: TestCaseListArgsSchema,
     purpose:
-      "Get LIST of test cases from QMetry for browsing and bulk operations. " +
-      "CRITICAL: DO NOT use this tool with filters to fetch a single test case by ID or entityKey! " +
-      "Using filters with this API will persist those filters in the production UI, causing only filtered records to be visible. " +
-      "For fetching a SINGLE test case by ID or entityKey, ALWAYS use 'Fetch Test Case Details' tool instead.",
+      "Find test cases by key, summary, priority, state, owner, folder, date or custom field, and get the tcID and tcVersionID other tools need. " +
+      "For the test cases of one test suite or requirement use 'Fetch Test Cases Linked to Test Suite' or 'Fetch Test Cases Linked to Requirement'.",
     useCases: [
-      "List all test cases in a project (without filters)",
-      "Browse test cases in specific folders for bulk operations",
-      "Get paginated test case results for reporting",
-      "Export multiple test cases at once",
+      "Resolve test case keys to tcID and tcVersionID",
+      "List a project's or folder's test cases",
+      "Find test cases by priority, state, type, label, owner, creator, date or words in the summary",
+      "Read or filter by custom field values across many test cases",
+      "Find archived test cases",
     ],
     examples: [
       {
-        description: "Get all test cases from project MAC",
+        description: "List the project's active test cases",
         parameters: { projectKey: "MAC" },
-        expectedOutput: "List of test cases from project MAC",
-      },
-      {
-        description: "Get all test cases from UT project",
-        parameters: { projectKey: "UT" },
-        expectedOutput: "List of test cases from UT project",
-      },
-      {
-        description: "Get test cases by release/cycle filter",
-        parameters: {
-          projectKey: "MAC",
-          filter:
-            '[{"value":[55178],"type":"list","field":"release"},{"value":[111577],"type":"list","field":"cycle"}]',
-        },
         expectedOutput:
-          "Test cases associated with Release 8.12 (ID: 55178) and Cycle 8.12.1 (ID: 111577)",
+          "First 10 active test cases, oldest first, with the default fields and pagination",
       },
       {
-        description: "Get test cases by release only",
+        description: "Resolve test case keys to IDs",
         parameters: {
           projectKey: "MAC",
-          filter: '[{"value":[55178],"type":"list","field":"release"}]',
+          filter: { entityKey: ["MAC-TC-1684", "MAC-TC-1685"] },
         },
-        expectedOutput:
-          "All test cases associated with Release 8.12 (ID: 55178)",
-      },
-      {
-        description: "Get test cases by cycle only",
-        parameters: {
-          projectKey: "MAC",
-          filter: '[{"value":[111577],"type":"list","field":"cycle"}]',
-        },
-        expectedOutput:
-          "All test cases associated with Cycle 8.12.1 (ID: 111577)",
-      },
-      {
-        description: "Search for specific test case by entity key",
-        parameters: {
-          projectKey: "MAC",
-          filter:
-            '[{"type":"string","value":"MAC-TC-1684","field":"entityKeyId"}]',
-        },
-        expectedOutput: "Test cases matching the entity key criteria",
+        expectedOutput: "Both test cases with tcID and tcVersionID",
       },
       {
         description:
-          "Search for multiple test cases by comma-separated entity keys",
+          "Major or critical test cases with the word 'login', created in December 2026",
         parameters: {
           projectKey: "MAC",
-          filter:
-            '[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685,MAC-TC-1686","field":"entityKeyId"}]',
+          filter: {
+            priority: ["Major", "Critical"],
+            summary: "login",
+            createdDate: { from: "2026-12-01", to: "2026-12-31" },
+          },
         },
-        expectedOutput: "Test cases matching any of the specified entity keys",
+        expectedOutput: "Active test cases matching all three filters",
+      },
+      {
+        description: "Get the following page",
+        parameters: {
+          projectKey: "MAC",
+          next: "<pagination.next of the previous response>",
+          limit: 10,
+        },
+        expectedOutput: "The next 10 test cases, with the first call's filter",
+      },
+      {
+        description: "Test cases of a folder and its subfolders",
+        parameters: {
+          projectKey: "MAC",
+          filter: { folderPath: "/Mobile App/Regression" },
+          limit: 100,
+        },
+        expectedOutput: "First 100 active test cases in that folder tree",
+      },
+      {
+        description: "Filter by custom fields and return them",
+        parameters: {
+          projectKey: "MAC",
+          filter: {
+            customFields: {
+              Browser: ["Chrome"],
+              plannedDate: { from: "2026-12-01", to: "2026-12-31" },
+            },
+          },
+          fields: ["entityKey", "summary", "Browser", "plannedDate"],
+        },
+        expectedOutput:
+          "Matching test cases with tcID, entityKey, summary, Browser and plannedDate",
       },
     ],
     hints: [
-      "CRITICAL - FILTER PERSISTENCE WARNING:",
-      "DO NOT use this API with filters to fetch a single test case by ID, entityKey, or name!",
-      "Filters applied to this API persist in the production UI and cause only filtered records to be visible to users.",
-      "This creates a major UX problem where users see incomplete data in their QMetry portal.",
-      "",
-      "CORRECT APPROACH FOR SINGLE TEST CASE:",
-      "When user asks to 'fetch test case VKMCP-TC-5' or 'get test case by ID 123' or 'find test case named X':",
-      "1. Ask user for the numeric test case ID (tcID) if not provided",
-      "2. Use 'Fetch Test Case Details' tool with the numeric tcID parameter",
-      "3. NEVER use 'Fetch Test Cases' with entityKeyId filter for single test case lookup",
-      "",
-      "WHEN TO USE THIS TOOL:",
-      "Only use this tool when user explicitly asks for:",
-      "- 'List all test cases'",
-      "- 'Show me test cases in folder X'",
-      "- 'Get all test cases' (without specifying a single test case)",
-      "- 'Export test cases' (for bulk operations)",
-      "",
-      "PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID.",
-      "DEPRECATED: Do not use filter with entityKeyId for single test case - use 'Fetch Test Case Details' instead",
-      "RELEASE/CYCLE FILTERING: Use release and cycle IDs, not names, for filtering",
-      'For release filter: \'[{"value":[releaseId],"type":"list","field":"release"}]\'',
-      'For cycle filter: \'[{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      'For combined release+cycle: \'[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      "Get release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' before filtering",
-      "FILTER FIELDS: entityKeyId, priorityAlias, createdByAlias, updatedByAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, release, cycle",
-      "SORT FIELDS: entityKey, name, associatedVersion, priorityAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, testCaseStateAlias, testingTypeAlias, executionMinutes",
-      "For multiple entity keys, use comma-separated values in filter",
-      "Use empty string '' as folderPath for root directory",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey, limit and fields. There is no page number. To change the filter, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next.",
+      "There is no total count. To count test cases, page through all of them with limit 500 and fields ['entityKey'], and say so if you stop early.",
+      "ORDER: always oldest first, and it cannot be changed. For recent test cases, filter by createdDate or updatedDate.",
+      "NAMES, NOT IDS: priority, testCaseState, testCaseType, testingType, component, owner and createdBy take the names shown in the results. A name that does not exist returns no rows and no error, so check the spelling with 'Fetch Custom Lists' before telling the user there are none.",
+      "SUMMARY SEARCH matches whole words. If nothing is found, retry with word* before telling the user there are none.",
+      "ARCHIVED test cases are left out unless filter.isArchived is true, which returns archived ones only. If a key is not found, retry with isArchived: true.",
+      "CUSTOM FIELDS: get their exact names and types from 'Fetch UDF Layout' (entityType 'TC'). They are returned only when listed in fields.",
+      "VERSIONS: each row is the latest version (the latest approved one when the approval workflow is on). For an older one use filter.version with one key.",
+      "Release, cycle, linked-item counts and 'updated by' cannot be used as filters. Do not fetch every test case to work around it; tell the user.",
+      "This tool returns no steps: use 'Fetch Test Case Steps'.",
+      "This tool needs QMetry 8.31.0 or later.",
     ],
     outputDescription:
-      "JSON object with 'data' array containing test cases and pagination info",
+      "JSON object with data (test cases) and pagination { hasMore, next }. " +
+      "Default fields: tcID, entityKey, tcVersionID, tcVersion, summary, priority, testCaseState, testCaseType, testingType, owner, folderPath, createdBy, createdDate. " +
+      "A field without a value is an empty string. Dates are in the API key user's own date format.",
     readOnly: true,
     idempotent: true,
     openWorld: false,
@@ -456,16 +444,14 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     handler: QMetryToolsHandlers.FETCH_TEST_CASE_DETAILS,
     inputSchema: TestCaseDetailsArgsSchema,
     purpose:
-      "PREFERRED TOOL for fetching a SINGLE test case by ID or entityKey. " +
-      "Retrieve comprehensive test case information including metadata, status, and basic properties WITHOUT affecting UI filters. " +
-      "This tool does NOT persist filters in the production UI, making it safe for single record lookups.",
+      "PREFERRED TOOL for the full details of a SINGLE test case whose numeric tcID is known. " +
+      "Retrieve comprehensive test case information including metadata, status, and basic properties.",
     useCases: [
       "Get test case details by numeric ID (PREFERRED for single test case)",
       "Fetch test case when user provides entityKey (e.g., 'VKMCP-TC-5')",
       "Retrieve test case metadata for a specific test case",
       "Get test case summary and properties for display or editing",
       "Fetch test case details before accessing steps or version details",
-      "Lookup test case by name or ID without affecting UI filters",
     ],
     examples: [
       {
@@ -478,13 +464,8 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     hints: [
       "USE THIS TOOL when user asks to 'fetch test case VKMCP-TC-5' or 'get test case by ID' or 'find test case X'",
       "This API requires a numeric tcID parameter",
-      "CRITICAL: If user provides entityKey (e.g., MAC-TC-1684), you have TWO options:",
-      "Option 1 (RECOMMENDED): Ask user for the numeric test case ID",
-      "Option 2: If you must resolve entityKey, use FETCH_TEST_CASES with filter ONLY ONCE, then immediately use this tool",
-      "After resolving entityKey → tcID, always use THIS tool (FETCH_TEST_CASE_DETAILS) for subsequent lookups",
+      "If the user gives an entityKey (e.g. MAC-TC-1684), do not ask for the numeric ID: call 'Fetch Test Cases' with filter.entityKey and use data[].tcID.",
       "This tool provides metadata and properties; use FETCH_TEST_CASE_STEPS for step-level details",
-      "This tool does NOT persist filters in UI - safe for single test case lookups",
-      "ALWAYS prefer this tool over FETCH_TEST_CASES with filters for single test case operations",
     ],
     outputDescription:
       "JSON object with test case details including ID, key, summary, description, and metadata",
@@ -515,7 +496,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "Requires numeric ID, not entityKey",
-      "If user provides entityKey (e.g., MAC-TC-1684), first resolve it to numeric ID using FETCH_TEST_CASES",
+      "If user provides entityKey (e.g., MAC-TC-1684), first resolve it to the numeric ID with 'Fetch Test Cases' (filter.entityKey) -> data[].tcID",
       "Version defaults to 1 if not specified",
       "Provides version-specific metadata and history",
     ],
@@ -548,7 +529,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "Requires numeric ID, not entityKey",
-      "If user provides entityKey (e.g., MAC-TC-1684), resolve it first via FETCH_TEST_CASES to get the numeric ID",
+      "If user provides entityKey (e.g., MAC-TC-1684), first resolve it to the numeric ID with 'Fetch Test Cases' (filter.entityKey) -> data[].tcID",
       "Version defaults to 1 if not specified",
       "Use pagination for test cases with many steps",
     ],
@@ -717,7 +698,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "=== END MANDATORY RESPONSE FORMAT ===",
       "",
       "This API requires a numeric tcid parameter, not entity key",
-      "If user provides entityKey (e.g., MAC-TC-1684), first call FETCH_TEST_CASES with filter on entityKeyId to resolve the tcid",
+      "If user provides entityKey (e.g., MAC-TC-1684), first call 'Fetch Test Cases' with filter.entityKey and use data[].tcID as tcid",
       "After resolving entityKey → tcid, call this tool with the resolved numeric tcid",
       "tcversion parameter is optional - omit to get executions for all versions",
       "",
@@ -725,7 +706,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "YOU MUST FIRST get the execution data using this tool to extract tcRunID before fetching issues!",
       "",
       "COMPLETE WORKFLOW FOR TEST CASE → LINKED ISSUES:",
-      "STEP 1: Resolve Test Case ID (if needed) - Use FETCH_TEST_CASES if user provides entity key",
+      "STEP 1: Resolve Test Case ID (if needed) - Use 'Fetch Test Cases' with filter.entityKey if user provides entity key",
       "STEP 2: Fetch Test Case Executions (THIS TOOL) - Input: tcid, Extract: data[].tcRunID values",
       "STEP 3: Fetch Linked Issues - Tool: FETCH_LINKED_ISSUES_BY_TESTCASE_RUN, Input: entityId = tcRunID",
       "",
@@ -848,7 +829,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "To get the tcID, call the 'Fetch Test Cases' tool and use data[<index>].entityKey.",
+      "To get the tcID, call 'Fetch Test Cases' with filter.entityKey and use data[].tcID.",
       "dfIDs must be an array of numeric issue/defect IDs — resolve them using the 'Fetch Defects or Issues' tool.",
       "If the user provides a test case entityKey (e.g., 8d7b-TC-63), use it directly as tcID.",
       "CRITICAL: the parameter name is 'tcID' — do NOT use 'testCaseId' or 'tcId'.",
@@ -917,11 +898,10 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
       "STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, " +
         "match each cycle by name and take releaseId and cycleId from its row. " +
         "Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under.",
-      "STEP 2 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call using a comma-separated filter " +
-        `'[{"type":"string","value":"MAC-TC-1684,MAC-TC-1685","field":"entityKeyId"}]' -> data[].tcID (set limit to at least the number of keys).`,
+      "STEP 2 - testCases[].tcID: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Test Cases' call: " +
+        'filter {"entityKey":["MAC-TC-1684","MAC-TC-1685"]} -> data[].tcID (set limit to at least the number of keys).',
       "STEP 3 - testCases[].tcVersionID (a version ID like 4705299, NOT the visible version number tcVersion): " +
-        "if the user named NO version, use the LATEST: 'Fetch Test Cases' (filter on entityKeyId) -> data[].tcVersionID. " +
-        "If you only have a numeric tcID, first call 'Fetch Test Case Version Details' with id=tcID and version=1 to read data[0].entityKey, then use 'Fetch Test Cases' as above. " +
+        "if the user named NO version, use the LATEST: 'Fetch Test Cases' (filter.entityKey, or filter.tcIds for numeric IDs) -> data[].tcVersionID. " +
         "If the user named a visible version N for a test case (e.g. 'version 2'), call 'Fetch Test Case Version Details' with id=tcID and version=N and use data[0].tcVersionID.",
       "ASK THE USER - do not guess - when a test case key, test case version, release name or cycle name cannot be resolved " +
         "(no match in Fetch Test Cases / Fetch Cycles, or Fetch Test Case Version Details returns no data for that version number).",

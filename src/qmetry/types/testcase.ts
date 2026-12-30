@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import {
   DEFAULT_FILTER,
   DEFAULT_FOLDER_OPTIONS,
@@ -5,6 +6,7 @@ import {
   type FilterPayload,
   type FolderPayload,
   type PaginationPayload,
+  type TestCaseListArgsSchema,
 } from "./common";
 import type { UdfFieldValue, UdfValue } from "./udf";
 
@@ -45,16 +47,9 @@ export interface ReleaseCycleMapping {
 }
 
 export interface FetchTestCasesPayload
-  extends PaginationPayload,
-    FilterPayload,
-    FolderPayload {
-  folderPath: string; // required
-  udfFilter?: string; // only this API uses udfFilter
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: boolean;
+  extends Omit<z.infer<typeof TestCaseListArgsSchema>, "projectKey" | "limit"> {
+  projectId?: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
+  limit?: number;
 }
 
 export interface CreateTestCasesPayload {
@@ -168,18 +163,25 @@ export interface FetchTestCaseExecutionsPayload
   tcversion?: number; // optional - version number of test case
 }
 
-export const DEFAULT_FETCH_TESTCASES_PAYLOAD: FetchTestCasesPayload = {
-  folderPath: "", // root folder
-  ...DEFAULT_PAGINATION,
-  ...DEFAULT_FILTER,
-  ...DEFAULT_FOLDER_OPTIONS,
-  udfFilter: "[]",
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: false,
-};
+/**
+ * Asked for by default: without `fields`, QMetry returns every custom field of
+ * the project in every row, even the empty ones.
+ */
+export const DEFAULT_TESTCASE_FIELDS = [
+  "tcID",
+  "entityKey",
+  "tcVersionID",
+  "tcVersion",
+  "summary",
+  "priority",
+  "testCaseState",
+  "testCaseType",
+  "testingType",
+  "owner",
+  "folderPath",
+  "createdBy",
+  "createdDate",
+];
 
 export const DEFAULT_CREATE_TESTCASES_PAYLOAD: Omit<
   CreateTestCasesPayload,

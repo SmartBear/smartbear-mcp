@@ -1,5 +1,6 @@
 import { ToolError } from "../../common/tools";
 import { QMETRY_PATHS } from "../config/rest-endpoints";
+import { DEFAULT_PAGINATION } from "../types/common.js";
 import {
   type CreateTestCasesPayload,
   DEFAULT_CREATE_TESTCASES_PAYLOAD,
@@ -8,8 +9,8 @@ import {
   DEFAULT_FETCH_TESTCASE_STEPS_PAYLOAD,
   DEFAULT_FETCH_TESTCASE_VERSION_DETAILS_PAYLOAD,
   DEFAULT_FETCH_TESTCASES_LINKED_TO_REQUIREMENT_PAYLOAD,
-  DEFAULT_FETCH_TESTCASES_PAYLOAD,
   DEFAULT_LINKED_REQUIREMENT_TO_TESTCASE_PAYLOAD,
+  DEFAULT_TESTCASE_FIELDS,
   DEFAULT_UPDATE_TESTCASES_PAYLOAD,
   type FetchTestCaseDetailsPayload,
   type FetchTestCaseExecutionsPayload,
@@ -126,9 +127,48 @@ export async function updateTestCase(
   });
 }
 
+/** The `<name>From` / `<name>To` filters QMetry takes for a system date. */
+function systemDateFilter(
+  name: "createdDate" | "updatedDate",
+  date: string | { from?: string; to?: string } | undefined,
+) {
+  const { from, to } =
+    typeof date === "string" ? { from: date, to: date } : (date ?? {});
+  return {
+    ...(from ? { [`${name}From`]: from } : {}),
+    ...(to ? { [`${name}To`]: to } : {}),
+  };
+}
+
+/** Converts the tool's `filter` to the `filters` of `testcase/search`. */
+function buildTestCaseFilters(
+  filter: NonNullable<FetchTestCasesPayload["filter"]>,
+) {
+  const {
+    customFields,
+    createdDate,
+    updatedDate,
+    includeSubFolders = true,
+    ...standard
+  } = filter;
+  const inFolder =
+    standard.folderId !== undefined || standard.folderPath !== undefined;
+  return {
+    ...customFields,
+    // Without isArchived QMetry returns active and archived test cases.
+    isArchived: false,
+    ...standard,
+    ...systemDateFilter("createdDate", createdDate),
+    ...systemDateFilter("updatedDate", updatedDate),
+    ...(inFolder ? { includeSubFolders } : {}),
+  };
+}
+
 /**
- * Fetches a list of test cases.
- * @throws If `folderPath` is missing/invalid.
+ * Fetches one page of the project's test cases.
+ *
+ * Unlike the other search endpoints, the cursor in `next` carries the filters
+ * only, so `projectId`, `limit` and `fields` are sent with every page.
  */
 export async function fetchTestCases(
   token: string,
@@ -140,34 +180,27 @@ export async function fetchTestCases(
     baseUrl,
     project,
   );
+  const {
+    projectId,
+    next,
+    filter = {},
+    limit = DEFAULT_PAGINATION.limit,
+    fields = DEFAULT_TESTCASE_FIELDS,
+  } = payload;
 
-  const body: FetchTestCasesPayload = {
-    ...DEFAULT_FETCH_TESTCASES_PAYLOAD,
-    ...payload,
-  };
-
-  if (typeof body.folderPath !== "string") {
-    throw new ToolError(
-      "[fetchTestCases] Missing or invalid required parameter: 'folderPath'.",
-    );
-  }
-
-  const result = await qmetryRequest<Record<string, unknown>>({
+  return qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.TESTCASE.GET_TC_LIST,
     token,
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
-    body,
+    body: {
+      projectId,
+      limit,
+      fields,
+      ...(next ? { next } : { filters: buildTestCaseFilters(filter) }),
+    },
   });
-
-  // Grid-only metadata (column layout and filter-menu definitions) — not result data.
-  const {
-    filterTemplate: _filterTemplate,
-    columns: _columns,
-    ...rest
-  } = result;
-  return rest;
 }
 
 /**

@@ -409,6 +409,12 @@ describe("QmetryClient", () => {
           () => bodyOf("/rest/testcases/scope/add")?.destinationProjectId,
         ],
         [
+          "Fetch Test Cases",
+          { filter: { priority: ["Major"] } },
+          { projectId: 46792 },
+          () => bodyOf("/rest/api/1/testcase/search")?.projectId,
+        ],
+        [
           "Fetch Quality Gate Configuration",
           { agentIdentifier: "RR" },
           { projectId: 46792 },

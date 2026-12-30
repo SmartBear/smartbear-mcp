@@ -200,15 +200,6 @@ export const CommonFields = {
         'Only specify if user wants specific folder like "Automation/Regression".',
     )
     .default(""),
-  tcFolderPath: z
-    .string()
-    .optional()
-    .describe(
-      "Folder path for test cases - SYSTEM AUTOMATICALLY SETS TO ROOT. " +
-        'Leave empty unless you want specific folder. System will automatically use empty string "" (root directory). ' +
-        'Only specify if user wants specific folder like "Automation/Regression".',
-    )
-    .default(""),
   tsFolderPath: z
     .string()
     .optional()
@@ -218,14 +209,6 @@ export const CommonFields = {
         'Only specify if user wants specific folder like "Automation/Regression".',
     )
     .default(""),
-  folderID: z
-    .number()
-    .optional()
-    .describe(
-      "Folder ID - unique numeric identifier for the specific folder. " +
-        "Use this to target a specific folder within the project hierarchy. " +
-        "Applies to any entity type (test cases, requirements, test suites, etc.).",
-    ),
   tsFolderID: z.coerce
     .number()
     .describe(
@@ -305,10 +288,6 @@ export const CommonFields = {
         'Example: \'[{"type":"list","value":[5108701,5108697],"field":"8260LUP"}]\' filters runs where the UDF field \'8260LUP\' has those list item IDs.',
     )
     .default("[]"),
-  showRootOnly: z
-    .boolean()
-    .optional()
-    .describe("Whether to show only root folders."),
   getSubEntities: z
     .boolean()
     .optional()
@@ -326,10 +305,6 @@ export const CommonFields = {
     .string()
     .optional()
     .describe("Folder sort column (default 'name')"),
-  restoreDefaultColumns: z
-    .boolean()
-    .optional()
-    .describe("Whether to restore default columns (default 'false')"),
   folderSortOrder: z
     .string()
     .optional()
@@ -1269,23 +1244,189 @@ export const UpdateTestCaseArgsSchema = z.object({
     ),
 });
 
+/** Standard fields `testcase/search` can return for each test case. */
+const TESTCASE_FIELDS = [
+  "tcID",
+  "entityKey",
+  "tcVersionID",
+  "tcVersion",
+  "summary",
+  "description",
+  "priority",
+  "testCaseState",
+  "testCaseType",
+  "testingType",
+  "component",
+  "owner",
+  "folderPath",
+  "folderMappings",
+  "executionMinutes",
+  "approvalStatus",
+  "isShared",
+  "isArchived",
+  "createdBy",
+  "createdDate",
+  "updatedBy",
+  "updatedDate",
+] as const;
+
+const SearchLabelsSchema = z.array(z.string().min(1)).min(1).optional();
+
+/**
+ * Text that is only a date. `testcase/search` finds nothing for one on a date
+ * field, or fails with a 500, so it is refused here with the right form.
+ */
+const DATE_ONLY_TEXT =
+  /^\s*(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/](\d{1,2}|[a-z]{3})[-/]\d{4})([ T][\d:.]+Z?( ?[ap]m)?)?\s*$/i;
+
+const CUSTOM_FIELD_FILTER_ERROR =
+  "Use a text, a number, a non-empty list of values or, for a date field, { from, to } with both as yyyy-MM-dd. " +
+  "To search a text field for a date, put it in double quotes inside the text.";
+
+const CustomFieldFilterSchema = z.union(
+  [
+    z
+      .string()
+      .min(1)
+      .refine(
+        (value) => !DATE_ONLY_TEXT.test(value),
+        CUSTOM_FIELD_FILTER_ERROR,
+      ),
+    z.number(),
+    z.array(z.union([z.string().min(1), z.number()])).min(1),
+    z.strictObject({ from: SearchDaySchema, to: SearchDaySchema }),
+  ],
+  { error: CUSTOM_FIELD_FILTER_ERROR },
+);
+
 export const TestCaseListArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  folderPath: CommonFields.tcFolderPath,
-  folderID: CommonFields.folderID,
-  start: CommonFields.start,
-  page: CommonFields.page,
-  limit: CommonFields.limit,
-  scope: CommonFields.scope,
-  showRootOnly: CommonFields.showRootOnly,
-  getSubEntities: CommonFields.getSubEntities,
-  hideEmptyFolders: CommonFields.hideEmptyFolders,
-  folderSortColumn: CommonFields.folderSortColumn,
-  restoreDefaultColumns: CommonFields.restoreDefaultColumns,
-  folderSortOrder: CommonFields.folderSortOrder,
-  filter: CommonFields.filter,
-  udfFilter: CommonFields.udfFilter,
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Test cases per page, 1 to 500 (default 10).")
+    .default(10),
+  next: z
+    .string()
+    .optional()
+    .describe(
+      "Cursor for the following page: pagination.next of the previous response, unchanged. " +
+        "It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.",
+    ),
+  // Strict: a dropped unknown key would return every test case as if it matched.
+  filter: z
+    .strictObject({
+      entityKey: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(500)
+        .optional()
+        .describe(
+          "Any of these test case keys, always a list, even for one key: ['MAC-TC-1684']",
+        ),
+      tcIds: SearchIdListSchema.optional().describe(
+        "Any of these numeric test case IDs (tcID), always a list: [4468020]",
+      ),
+      summary: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Whole-word search in the summary (name), ignoring case. 'login logout' = either word; '+login +reset' = both; " +
+            "'+login -draft' = login without draft; 'log*' = words starting with log; '\"reset password\"' = exact phrase. " +
+            "Part of a word is not found, and '_' does not separate words.",
+        ),
+      priority: SearchLabelsSchema.describe(
+        "Any of these priority names, e.g. ['Major','Critical']",
+      ),
+      testCaseState: SearchLabelsSchema.describe(
+        "Any of these state names, e.g. ['New']",
+      ),
+      testCaseType: SearchLabelsSchema.describe(
+        "Any of these type names, e.g. ['Regression']",
+      ),
+      testingType: SearchLabelsSchema.describe(
+        "Any of these testing type names, e.g. ['Manual']",
+      ),
+      component: SearchLabelsSchema.describe("Any of these label names"),
+      owner: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Owner's full alias as returned in 'owner', not a user ID"),
+      createdBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Creator's full alias as returned in 'createdBy'"),
+      approvalStatus: z.enum(["In Review", "Approved"]).optional(),
+      executionMinutes: SearchCountSchema.describe(
+        "Exact estimated execution time in minutes",
+      ),
+      isShared: z.boolean().optional(),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only.",
+        ),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
+      updatedDate: SearchDateSchema.describe(
+        "Last update date, in the same forms as createdDate",
+      ),
+      folderId: SearchIdSchema.optional().describe(
+        "Test case folder ID (tcFolderID). Use this or folderPath, not both.",
+      ),
+      folderPath: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Full folder path, starting with '/' and the project's name, as returned in folderPath: '/Mobile App/Regression'",
+        ),
+      includeSubFolders: z
+        .boolean()
+        .optional()
+        .describe(
+          "Only with folderId or folderPath: also search its subfolders (default true).",
+        ),
+      version: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          "Return this version number instead of the latest. Needs exactly one entityKey or one tcIds entry.",
+        ),
+      customFields: z
+        .record(z.string().min(1), CustomFieldFilterSchema)
+        .optional()
+        .describe(
+          'Custom fields (UDFs) by field name, not label: { "Browser": ["Chrome","Edge"], "plannedDate": { "from": "2026-12-01", "to": "2026-12-31" } }. ' +
+            "List fields: option name, or a list where any match counts. Date fields: only { from, to }, both required. " +
+            "Text fields: same search rules as summary. Large text fields cannot be filtered.",
+        ),
+    })
+    .refine((f) => f.folderId === undefined || f.folderPath === undefined, {
+      message: "Pass either 'folderId' or 'folderPath', not both.",
+    })
+    .optional()
+    .describe("Only test cases matching every given field are returned."),
+  fields: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      "Fields to return for each test case, instead of the default ones (see the tool's output). " +
+        `Standard fields: ${TESTCASE_FIELDS.join(", ")}. ` +
+        "Add a custom field by its name. tcID and entityKey always come back.",
+    ),
 });
 
 export const TestCaseDetailsArgsSchema = z.object({
@@ -1599,13 +1740,13 @@ export const LinkReleaseCycleWithTestCaseArgsSchema = z.object({
           .number()
           .describe(
             "Test case numeric ID, sent to QMetry as entityId. Not the entity key like 'MAC-TC-1684'. " +
-              "Resolve a key with 'Fetch Test Cases' (filter on entityKeyId) -> data[].tcID.",
+              "Resolve a key with 'Fetch Test Cases' (filter.entityKey) -> data[].tcID.",
           ),
         tcVersionID: z.coerce
           .number()
           .describe(
             "Test case VERSION ID, e.g. 4705299 - NOT the visible version number (tcVersion) like 1 or 2. " +
-              "Latest version: 'Fetch Test Cases' (filter on entityKeyId) -> data[].tcVersionID. " +
+              "Latest version: 'Fetch Test Cases' (filter.entityKey) -> data[].tcVersionID. " +
               "Specific visible version N: 'Fetch Test Case Version Details' with id=tcID and version=N -> data[0].tcVersionID.",
           ),
       }),

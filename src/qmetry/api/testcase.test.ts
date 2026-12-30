@@ -19,7 +19,8 @@ import {
   token,
   UDF_JSON_FORMS,
 } from "../test-helpers.js";
-import { DEFAULT_FETCH_TESTCASES_PAYLOAD } from "../types/testcase.js";
+import { TestCaseListArgsSchema } from "../types/common.js";
+import { DEFAULT_TESTCASE_FIELDS } from "../types/testcase.js";
 
 // linkReleaseCycleWithTestCase is covered in release-cycle-scope.test.ts.
 
@@ -98,7 +99,6 @@ describe("testcase API clients", () => {
   it.each<
     [name: string, field: string, payload: Record<string, unknown>, fn: ApiFn]
   >([
-    ["fetchTestCases", "folderPath", { folderPath: 5 }, fetchTestCases],
     [
       "fetchTestCasesLinkedToRequirement",
       "rqID",
@@ -202,7 +202,7 @@ describe("testcase API clients", () => {
   });
 
   it.each<[string, ApiFn, Record<string, unknown>, number]>([
-    ["fetchTestCases", fetchTestCases, { folderPath: "/" }, 400],
+    ["fetchTestCases", fetchTestCases, { projectId: 150 }, 400],
     [
       "fetchTestCasesLinkedToRequirement",
       fetchTestCasesLinkedToRequirement,
@@ -218,30 +218,174 @@ describe("testcase API clients", () => {
   });
 
   describe("fetchTestCases", () => {
-    it("POSTs the payload unchanged", async () => {
-      const payload = { ...DEFAULT_FETCH_TESTCASES_PAYLOAD, folderPath: "/" };
-      const response = { data: [{ id: 1, name: "Test1" }] };
+    const projectId = 150;
+    const sentBody = async (payload: Record<string, unknown>) => {
+      mockFetchOk({ data: [], pagination: { hasMore: false } });
+      await call(fetchTestCases, { projectId, ...payload });
+      return sentRequest().body;
+    };
+
+    it("searches the project's active test cases with a short field list by default", async () => {
+      const response = {
+        data: [{ tcID: 1, entityKey: "MAC-TC-1" }],
+        pagination: { hasMore: true, next: "abc" },
+      };
       mockFetchOk(response);
 
-      await expect(call(fetchTestCases, payload)).resolves.toEqual(response);
+      await expect(
+        call(fetchTestCases, { projectId, limit: 10 }),
+      ).resolves.toEqual(response);
 
       const { url, method, headers, body } = sentRequest();
-      expect(url).toBe(`${baseUrl}/rest/testcases/list/viewColumns`);
+      expect(url).toBe(`${baseUrl}/rest/api/1/testcase/search`);
       expect(method).toBe("POST");
       expect(headers).toMatchObject({
         ...jsonHeaders,
         "User-Agent": expect.stringContaining("SmartBear MCP Server"),
       });
-      expect(body).toEqual(payload);
+      expect(body).toEqual({
+        projectId,
+        limit: 10,
+        fields: DEFAULT_TESTCASE_FIELDS,
+        filters: { isArchived: false },
+      });
     });
 
-    it("defaults folderPath to root and sends no viewId", async () => {
-      mockFetchOk({ data: [] });
+    it("sends the given filters, fields and archived choice", async () => {
+      const filter = {
+        entityKey: ["MAC-TC-1"],
+        priority: ["Major"],
+        owner: "admin",
+        isArchived: true,
+      };
+      expect(
+        await sentBody({ filter, fields: ["entityKey", "plannedDate"] }),
+      ).toEqual({
+        projectId,
+        limit: 10,
+        fields: ["entityKey", "plannedDate"],
+        filters: filter,
+      });
+    });
 
-      await call(fetchTestCases, {});
+    it.each([
+      [
+        "one day",
+        { createdDate: "2026-12-14" },
+        { createdDateFrom: "2026-12-14", createdDateTo: "2026-12-14" },
+      ],
+      [
+        "a range",
+        { updatedDate: { from: "2026-12-01", to: "2026-12-14" } },
+        { updatedDateFrom: "2026-12-01", updatedDateTo: "2026-12-14" },
+      ],
+      [
+        "an open range",
+        { createdDate: { from: "2026-12-01" } },
+        { createdDateFrom: "2026-12-01" },
+      ],
+    ])("converts %s to QMetry's From/To date filters", async (_label, filter, sent) => {
+      expect((await sentBody({ filter })).filters).toEqual({
+        isArchived: false,
+        ...sent,
+      });
+    });
 
-      expect(sentRequest().body.folderPath).toBe("");
-      expect(sentRequest().body).not.toHaveProperty("viewId");
+    it("sends custom field filters next to the standard ones", async () => {
+      const customFields = {
+        Browser: ["Chrome", "Edge"],
+        plannedDate: { from: "2026-12-01", to: "2026-12-14" },
+      };
+      expect(
+        (await sentBody({ filter: { owner: "admin", customFields } })).filters,
+      ).toEqual({ isArchived: false, owner: "admin", ...customFields });
+    });
+
+    it("lets a custom field filter never replace a standard one", async () => {
+      expect(
+        (
+          await sentBody({
+            filter: { owner: "admin", customFields: { owner: "x" } },
+          })
+        ).filters.owner,
+      ).toBe("admin");
+    });
+
+    it.each([
+      [{ folderId: 46 }, { folderId: 46, includeSubFolders: true }],
+      [
+        { folderPath: "/P/A", includeSubFolders: false },
+        { folderPath: "/P/A", includeSubFolders: false },
+      ],
+    ])("searches a folder with its subfolders unless told not to: %j", async (filter, sent) => {
+      expect((await sentBody({ filter })).filters).toEqual({
+        isArchived: false,
+        ...sent,
+      });
+    });
+
+    it("asks for a later page with the project ID, cursor, limit and fields only", async () => {
+      expect(
+        await sentBody({
+          next: "abc",
+          limit: 25,
+          fields: ["entityKey"],
+          filter: { owner: "admin" },
+        }),
+      ).toEqual({ projectId, next: "abc", limit: 25, fields: ["entityKey"] });
+      expect((await sentBody({ next: "abc" })).fields).toEqual(
+        DEFAULT_TESTCASE_FIELDS,
+      );
+    });
+
+    describe("input schema", () => {
+      const parse = (args: Record<string, unknown>) =>
+        TestCaseListArgsSchema.safeParse({ projectKey: "MAC", ...args });
+
+      it("defaults to 10 test cases per page", () => {
+        expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["an old JSON string filter", { filter: "[]" }],
+        ["an unknown filter field", { filter: { release: [1] } }],
+        ["a date that is not ISO", { filter: { createdDate: "12-14-2026" } }],
+        ["a single key that is not a list", { filter: { entityKey: "T-1" } }],
+        ["two folders", { filter: { folderId: 1, folderPath: "/P" } }],
+        ["a limit above 500", { limit: 501 }],
+        ["an empty field list", { fields: [] }],
+        [
+          "a custom date range with one end",
+          { filter: { customFields: { d: { from: "2026-12-01" } } } },
+        ],
+        [
+          "a custom date as ISO text",
+          { filter: { customFields: { d: "2026-12-01" } } },
+        ],
+        [
+          "a custom date as QMetry shows it",
+          { filter: { customFields: { d: "12-02-2026 00:00:00" } } },
+        ],
+      ])("rejects %s", (_label, args) => {
+        expect(parse(args).success).toBe(false);
+      });
+
+      it("tells the caller how to filter a custom date field", () => {
+        const { error } = parse({
+          filter: { customFields: { d: "2026-12-01" } },
+        });
+        expect(JSON.stringify(error?.issues)).toContain("yyyy-MM-dd");
+      });
+
+      it.each([
+        { d: { from: "2026-12-01", to: "2026-12-02" } },
+        { list: "Chrome" },
+        { list: ["Chrome", "Edge"] },
+        { number: 101 },
+        { text: '"2026-12-01"' },
+      ])("accepts the custom field filter %j", (customFields) => {
+        expect(parse({ filter: { customFields } }).success).toBe(true);
+      });
     });
   });
 

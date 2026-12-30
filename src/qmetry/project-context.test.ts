@@ -277,7 +277,7 @@ describe("QMetry per-call project context", () => {
     });
 
     it("reports the explicit project on a call that made no project-info lookup", async () => {
-      const tool = toolByTitle("Fetch Test Cases");
+      const tool = toolByTitle("Fetch Test Suites");
       (QMETRY_HANDLER_MAP[tool.handler] as any).mockResolvedValue({
         data: [],
       });

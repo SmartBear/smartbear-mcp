@@ -17,7 +17,7 @@ export const QMETRY_PATHS = {
     GET_API_QUOTA_STATUS: "/rest/admin/apiquota/status",
   },
   TESTCASE: {
-    GET_TC_LIST: "/rest/testcases/list/viewColumns",
+    GET_TC_LIST: "/rest/api/1/testcase/search",
     GET_TC_DETAILS: "/rest/testcases/getVersionDetail",
     GET_TC_DETAILS_BY_VERSION: "/rest/testcases/list",
     GET_TC_STEPS: "/rest/testcases/steps/list",

@@ -697,7 +697,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with an entityKeyId filter and use data[].tcID.",
+      "tcID is the numeric test case ID, not the key: for a key like MAC-TC-1684, call 'Fetch Test Cases' with filter.entityKey and use data[].tcID.",
       ...linkedListFilterHints(
         "summary (string); issueType, issuePriority, issueState (list)",
       ),
