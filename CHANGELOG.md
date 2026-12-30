@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Swagger] `swagger_search_apis_and_domains` results include `apiName`, the API Hub name of each API (`name` is its display title).
 
+### Security
+
+- [Common] Updated `axios` to 1.23.0 (GHSA-hxh7-q3v4-r388, GHSA-r7r7-378m-mqq3).
+- [Common] Updated `vite` to 7.3.8 (CVE-2026-140097). [#823](https://github.com/SmartBear/smartbear-mcp/pull/823)
+- [Common] The Docker image now includes `busybox`, `busybox-binsh` and `ssl_client` 1.38.0-r13 (CVE-2026-124747, CVE-2025-60876, CVE-2026-38753, CVE-2026-38755).
+
 ## [0.48.0] - 2026-12-16
 
 ### Fixed
