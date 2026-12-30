@@ -15,6 +15,7 @@ import {
   projectKey,
   sentRequest,
   token,
+  UDF_JSON_FORMS,
 } from "../test-helpers.js";
 
 describe("issues API clients", () => {
@@ -252,6 +253,18 @@ describe("issues API clients", () => {
         hasTcRunUdf: true,
         total: 1,
       });
+    });
+
+    it.each(
+      UDF_JSON_FORMS,
+    )("should read Test Run UDF values from udfjson sent as %s", async (_form, encode) => {
+      mockFetchOk({ data: [{ tcRunID: 1, udfjson: encode({ build: "42" }) }] });
+
+      const result: any = await fetchExecutions({ linkedAsset });
+
+      expect(result.data).toEqual([
+        { tcRunID: 1, testRunUdfs: { build: "42" } },
+      ]);
     });
 
     it.each([

@@ -25,7 +25,7 @@ import {
 } from "../types/testcase.js";
 import { qmetryRequest } from "./api/client-api";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
-import { omitListUiMetadata, resolveDefaults } from "./utils";
+import { omitListUiMetadata, parseUdfJson, resolveDefaults } from "./utils";
 
 /**
  * Create test cases.
@@ -434,14 +434,7 @@ export async function fetchTestCaseExecutions(
   const rows: any[] = result.data ?? [];
 
   const enrichedData = rows.map((row: any) => {
-    let rawUdfs: Record<string, unknown> = {};
-    if (row.udfjson) {
-      try {
-        rawUdfs = JSON.parse(row.udfjson);
-      } catch {
-        rawUdfs = {};
-      }
-    }
+    const rawUdfs = parseUdfJson(row.udfjson);
 
     let testRunUdfs: any;
     if (hasMetadata) {

@@ -18,6 +18,24 @@ export function resolveDefaults(baseUrl?: string, project?: string) {
 }
 
 /**
+ * Reads a run row's `udfjson` as UDF name → value. QMetry sends it as JSON text
+ * or as an already parsed object. Anything unreadable gives no values.
+ */
+export function parseUdfJson(udfjson: unknown): Record<string, unknown> {
+  let parsed = udfjson;
+  if (typeof udfjson === "string") {
+    try {
+      parsed = JSON.parse(udfjson);
+    } catch {
+      return {};
+    }
+  }
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
+}
+
+/**
  * Top-level keys QMetry list endpoints return for the web grid only: column
  * layout, filter-menu definitions, saved-view info, and echoes of request
  * flags. None of them carry result data.

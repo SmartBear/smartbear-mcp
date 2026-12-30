@@ -13,6 +13,7 @@ import {
   projectKey,
   sentRequest,
   token,
+  UDF_JSON_FORMS,
 } from "../test-helpers.js";
 
 describe("UDF API clients", () => {
@@ -337,8 +338,18 @@ describe("UDF API clients", () => {
         tsrunID,
       })) as any;
 
-    it("should enrich UDF values with label and fieldID from the metadata API", async () => {
-      mockRunsAndMetadata();
+    it.each(
+      UDF_JSON_FORMS,
+    )("should enrich UDF values with label and fieldID from the metadata API when udfjson is %s", async (_form, encode) => {
+      mockRunsAndMetadata({
+        ...mockRunsResponse,
+        data: [
+          {
+            ...mockRunsResponse.data[0],
+            udfjson: encode({ planned_execution_date: "06-23-2026" }),
+          },
+        ],
+      });
 
       const result = await fetchValues();
 

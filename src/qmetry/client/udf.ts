@@ -8,7 +8,7 @@ import type {
   FetchUdfLayoutPayload,
 } from "../types/udf";
 import { qmetryRequest } from "./api/client-api";
-import { resolveDefaults } from "./utils";
+import { parseUdfJson, resolveDefaults } from "./utils";
 
 type TestRunUdfSourceContext = NonNullable<
   FetchTestRunUdfValuesPayload["sourceContext"]
@@ -132,15 +132,7 @@ export function parseRawUdfs(
     return row.testRunUdfs;
   }
 
-  if (row.udfjson) {
-    try {
-      return JSON.parse(row.udfjson);
-    } catch {
-      return {};
-    }
-  }
-
-  return {};
+  return parseUdfJson(row.udfjson);
 }
 
 function enrichUdfsForRow(

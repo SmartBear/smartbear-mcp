@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bulkUpdateExecutionStatus } from "../client/testsuite.js";
-import { baseUrl, mockOk, projectKey, token } from "../test-helpers.js";
+import {
+  baseUrl,
+  mockOk,
+  projectKey,
+  token,
+  UDF_JSON_FORMS,
+} from "../test-helpers.js";
 import type { BulkUpdateExecutionStatusPayload } from "../types/testsuite.js";
 
 const STATUS_URL = `${baseUrl}/rest/execution/runstatus/bulkupdate`;
@@ -154,15 +160,17 @@ describe("testsuite bulk update execution status API", () => {
       });
     });
 
-    it("should update status when mandatory UDFs are already populated", async () => {
+    it.each(
+      UDF_JSON_FORMS,
+    )("should update status when mandatory UDFs are already populated and udfjson is %s", async (_form, encode) => {
       mockQmetry({
         metadata: MANDATORY_METADATA,
         runPages: [
           {
             total: 2,
             data: [
-              runRow(66095069, { test_env: "QA" }),
-              runRow(66095075, { test_env: "UAT" }),
+              { ...runRow(66095069), udfjson: encode({ test_env: "QA" }) },
+              { ...runRow(66095075), udfjson: encode({ test_env: "UAT" }) },
             ],
           },
         ],

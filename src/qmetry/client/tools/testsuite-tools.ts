@@ -13,6 +13,7 @@ import {
   TestSuitesForTestCaseArgsSchema,
   UpdateTestSuiteArgsSchema,
 } from "../../types/common";
+import { parseUdfJson } from "../utils";
 import {
   DATE_FIELD_HINTS,
   linkedListFilterHints,
@@ -755,32 +756,26 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
         ...result,
         data: result.data.map((row: any) => {
           if (!row.udfjson) return row;
-          let testRunUdfs: Record<string, unknown> = {};
-          try {
-            const parsed = JSON.parse(row.udfjson);
-            testRunUdfs = Object.fromEntries(
-              Object.entries(parsed).map(([key, val]) => {
-                if (typeof val === "string" && /<[^>]+>/.test(val)) {
-                  const text = val
-                    .replace(/<[^>]*>/g, " ")
-                    .replace(/&(nbsp|amp|lt|gt|quot);/g, (_, entity) => {
-                      if (entity === "nbsp") return " ";
-                      if (entity === "amp") return "&";
-                      if (entity === "lt") return "<";
-                      if (entity === "gt") return ">";
-                      if (entity === "quot") return '"';
-                      return `&${entity};`;
-                    })
-                    .replace(/\s+/g, " ")
-                    .trim();
-                  return [key, text];
-                }
-                return [key, val];
-              }),
-            );
-          } catch {
-            testRunUdfs = {};
-          }
+          const testRunUdfs = Object.fromEntries(
+            Object.entries(parseUdfJson(row.udfjson)).map(([key, val]) => {
+              if (typeof val === "string" && /<[^>]+>/.test(val)) {
+                const text = val
+                  .replace(/<[^>]*>/g, " ")
+                  .replace(/&(nbsp|amp|lt|gt|quot);/g, (_, entity) => {
+                    if (entity === "nbsp") return " ";
+                    if (entity === "amp") return "&";
+                    if (entity === "lt") return "<";
+                    if (entity === "gt") return ">";
+                    if (entity === "quot") return '"';
+                    return `&${entity};`;
+                  })
+                  .replace(/\s+/g, " ")
+                  .trim();
+                return [key, text];
+              }
+              return [key, val];
+            }),
+          );
           const { udfjson: _udfjson, ...rest } = row;
           return { ...rest, testRunUdfs };
         }),

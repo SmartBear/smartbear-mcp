@@ -33,6 +33,15 @@ export const mockFail = (status: number, body: unknown) => ({
   text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
 });
 
+/** QMetry returns a row's `udfjson` as JSON text or as an already parsed object. */
+export const UDF_JSON_FORMS: [
+  form: string,
+  encode: (udfs: Record<string, unknown>) => unknown,
+][] = [
+  ["JSON text", (udfs) => JSON.stringify(udfs)],
+  ["an object", (udfs) => udfs],
+];
+
 /** Makes every fetch succeed with `data`. */
 export const mockFetchOk = (data: unknown = {}) => {
   globalThis.fetch = vi.fn().mockResolvedValue(mockOk(data));

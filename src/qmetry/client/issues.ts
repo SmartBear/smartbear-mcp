@@ -23,7 +23,7 @@ import {
 } from "./integration-gate";
 import { getExternalTrackerInfo } from "./project";
 import { fetchUdfLayout } from "./udf";
-import { omitListUiMetadata, resolveDefaults } from "./utils";
+import { omitListUiMetadata, parseUdfJson, resolveDefaults } from "./utils";
 
 /**
  * Create Defect/Issue. Internal (QMetry-native) issues only.
@@ -388,18 +388,7 @@ export async function fetchIssueExecutions(
   const rows: any[] = result.data ?? [];
 
   const enrichedData = rows.map((row: any) => {
-    let rawUdfs: Record<string, unknown> = {};
-    if (row.udfjson) {
-      if (typeof row.udfjson === "string") {
-        try {
-          rawUdfs = JSON.parse(row.udfjson);
-        } catch {
-          rawUdfs = {};
-        }
-      } else {
-        rawUdfs = row.udfjson as Record<string, unknown>;
-      }
-    }
+    const rawUdfs = parseUdfJson(row.udfjson);
 
     let testRunUdfs: any;
     if (hasMetadata) {

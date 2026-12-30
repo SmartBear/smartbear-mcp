@@ -8,6 +8,7 @@ import * as requirement from "./client/requirement";
 import * as testcase from "./client/testcase";
 import * as testsuite from "./client/testsuite";
 import * as udf from "./client/udf";
+import { UDF_JSON_FORMS } from "./test-helpers";
 
 // Domain API clients are mocked: these tests cover what the registered tool
 // handlers do around them. The HTTP calls are covered in api/*.test.ts.
@@ -529,15 +530,21 @@ describe("QmetryClient tools", () => {
     await expect(getHandler(title)(args)).rejects.toBe(error);
   });
 
-  it("Fetch Test Case Runs by Test Suite Run parses udfjson and strips HTML from rich text UDF values", async () => {
+  it.each(
+    UDF_JSON_FORMS,
+  )("Fetch Test Case Runs by Test Suite Run reads udfjson sent as %s and strips HTML from rich text UDF values", async (_form, encode) => {
     (testsuite.fetchTestCaseRunsByTestSuiteRun as any).mockResolvedValue({
       data: [
         {
           tcRunID: 41572006,
           entityKey: "VKT-TC-19",
           runStatus: "Failed",
-          udfjson:
-            '{"8260LUP":"l1","NB_Multilppup_TR":["ahd"],"Jal_Largetext":"<b>hello</b><div>world</div>","cascade_vK":{"child":"aa","parent":"abc"}}',
+          udfjson: encode({
+            "8260LUP": "l1",
+            NB_Multilppup_TR: ["ahd"],
+            Jal_Largetext: "<b>hello</b><div>world</div>",
+            cascade_vK: { child: "aa", parent: "abc" },
+          }),
         },
         {
           tcRunID: 41572007,

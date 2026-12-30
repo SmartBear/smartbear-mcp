@@ -17,6 +17,7 @@ import {
   projectKey,
   sentRequest,
   token,
+  UDF_JSON_FORMS,
 } from "../test-helpers.js";
 import { DEFAULT_FETCH_TESTCASES_PAYLOAD } from "../types/testcase.js";
 
@@ -163,6 +164,41 @@ describe("testcase API clients", () => {
     expect(method).toBe("POST");
     expect(headers).toMatchObject(jsonHeaders);
     expect(body).toMatchObject(payload);
+  });
+
+  it.each(
+    UDF_JSON_FORMS,
+  )("fetchTestCaseExecutions reads Test Run UDF values from udfjson sent as %s", async (_form, encode) => {
+    const udfjson = encode({
+      build: "42",
+      notes: "<p>a &amp; b</p>",
+      browsers: ["Chrome", "Edge"],
+    });
+    mockFetchOk({ data: [{ tcRunID: 1, udfjson }] });
+
+    await expect(call(fetchTestCaseExecutions, { tcid: 1 })).resolves.toEqual({
+      data: [
+        {
+          tcRunID: 1,
+          testRunUdfs: {
+            build: "42",
+            notes: "a & b",
+            browsers: ["Chrome", "Edge"],
+          },
+        },
+      ],
+    });
+  });
+
+  it.each([
+    "not json",
+    "null",
+  ])("fetchTestCaseExecutions returns no UDF values when udfjson is unreadable: %s", async (udfjson) => {
+    mockFetchOk({ data: [{ tcRunID: 1, udfjson }] });
+
+    await expect(call(fetchTestCaseExecutions, { tcid: 1 })).resolves.toEqual({
+      data: [{ tcRunID: 1, testRunUdfs: {} }],
+    });
   });
 
   it.each<[string, ApiFn, Record<string, unknown>, number]>([
