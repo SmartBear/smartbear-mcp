@@ -830,7 +830,7 @@ export const TESTCASE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "To get the tcID, call 'Fetch Test Cases' with filter.entityKey and use data[].tcID.",
-      "dfIDs must be an array of numeric issue/defect IDs — resolve them using the 'Fetch Defects or Issues' tool.",
+      "dfIDs must be an array of numeric issue/defect IDs — resolve keys with 'Fetch Defects or Issues' (filter.entityKey) and use data[].id.",
       "If the user provides a test case entityKey (e.g., 8d7b-TC-63), use it directly as tcID.",
       "CRITICAL: the parameter name is 'tcID' — do NOT use 'testCaseId' or 'tcId'.",
       "CRITICAL: the parameter name is 'dfIDs' — do NOT use 'issueIds' or 'defectIds'.",

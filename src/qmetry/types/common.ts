@@ -1272,7 +1272,7 @@ const TESTCASE_FIELDS = [
 
 const SearchLabelsSchema = z.array(z.string().min(1)).min(1).optional();
 
-/** How the test case and test suite searches match text, for `describe()`. */
+/** How the test case, issue and test suite searches match text, for `describe()`. */
 const TEXT_SEARCH_RULES =
   "'login logout' = either word; '+login +reset' = both; " +
   "'+login -draft' = login without draft; 'log*' = words starting with log; '\"reset password\"' = exact phrase. " +
@@ -2162,7 +2162,7 @@ export const FetchIssueDetailsArgsSchema = z.object({
     .int()
     .positive()
     .describe(
-      "Issue DefectId (numeric ID) — use data[<index>].id from Fetch Issues/Defects response. The field in the list API response is named 'id', not 'DefectId'.",
+      "Issue DefectId (numeric ID) — use data[].id from 'Fetch Defects or Issues'. The field there is named 'id', not 'DefectId'.",
     ),
 });
 
@@ -2389,24 +2389,171 @@ export const UpdateIssueArgsSchema = z.object({
     ),
 });
 
+/** Standard fields `issue/search` can return for each issue. */
+const ISSUE_FIELDS = [
+  "id",
+  "entityKey",
+  "externalKey",
+  "summary",
+  "issueType",
+  "issueState",
+  "issuePriority",
+  "issueOwner",
+  "component",
+  "environment",
+  "associatedReleases",
+  "associatedCycles",
+  "createdSystem",
+  "createdBy",
+  "createdDate",
+  "updatedBy",
+  "updatedDate",
+  "attachmentCount",
+  "linkedRqCount",
+  "linkedTcCount",
+  "linkedTcrCount",
+  "isWatcher",
+  "projectId",
+  "projectName",
+] as const;
+
 export const IssuesListArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  start: CommonFields.start,
-  page: CommonFields.page,
-  limit: CommonFields.limit,
-  filter: CommonFields.filter.describe(
-    "Filter criteria as a JSON string. Applies to internal (QMetry-native) issues only — " +
-      "ignored when the project's Issue module is integrated with Jira/Azure.",
-  ),
-  sort: z
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Issues per page, 1 to 500 (default 10).")
+    .default(10),
+  next: z
     .string()
     .optional()
     .describe(
-      "Sort Records - refer json schema, Possible property - entityKey, name, typeAlias, stateAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, priorityAlias, createdSystem, linkedTcrCount, linkedRqCount, dfOwner, attachmentCount, environmentText. " +
-        "Applies to internal (QMetry-native) issues only — ignored when the project's Issue module is integrated with Jira/Azure.",
-    )
-    .default('[{"property":"name","direction":"ASC"}]'),
+      "Cursor for the following page: pagination.next of the previous response, unchanged. " +
+        "It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.",
+    ),
+  // Strict: a dropped unknown key would return every issue as if it matched.
+  filter: z
+    .strictObject({
+      entityKey: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(500)
+        .optional()
+        .describe(
+          "Any of these QMetry issue keys, always a list, even for one key: ['MAC-IS-636']",
+        ),
+      dfIds: SearchIdListSchema.optional().describe(
+        "Any of these numeric issue IDs ('id' in the results), always a list: [118150]",
+      ),
+      externalKey: z
+        .string()
+        .min(1)
+        .regex(/^[^"]+$/, "Give the key without double quotes")
+        .optional()
+        .describe(
+          "One Jira/Azure key of an issue synced from there: 'ZPS-1'. For a QMetry key use entityKey.",
+        ),
+      summary: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `Whole-word search in the summary (name), ignoring case. ${TEXT_SEARCH_RULES}`,
+        ),
+      issueType: SearchLabelsSchema.describe(
+        "Any of these type names, with the same capitals, e.g. ['Bug']",
+      ),
+      issueState: SearchLabelsSchema.describe(
+        "Any of these state names, with the same capitals, e.g. ['Open']",
+      ),
+      issuePriority: SearchLabelsSchema.describe(
+        "Any of these priority names, with the same capitals, e.g. ['Major','Critical']",
+      ),
+      component: SearchLabelsSchema.describe(
+        "Any of these label names, with the same capitals",
+      ),
+      issueOwner: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Owner exactly as returned in 'issueOwner', not a user ID"),
+      createdBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Creator exactly as returned in 'createdBy', with the login in brackets: 'Jane Doe (jdoe)'",
+        ),
+      updatedBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Login only of the last person to update it, unlike createdBy: 'jdoe' for 'Jane Doe (jdoe)'",
+        ),
+      associatedReleases: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("One affected release by its exact name, not an ID"),
+      associatedCycles: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("One affected cycle by its exact name, not an ID"),
+      environment: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Whole-word search in the environment text, same rules as summary",
+        ),
+      createdSystem: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "System the issue was created in, as returned in 'createdSystem', e.g. 'QMetry' or 'JIRA'",
+        ),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
+      updatedDate: SearchDateSchema.describe(
+        "Last update date, in the same forms as createdDate",
+      ),
+      attachmentCount: SearchCountSchema.describe(
+        "Exact number of attachments",
+      ),
+      linkedRqCount: SearchCountSchema.describe(
+        "Exact number of linked requirements",
+      ),
+      linkedTcCount: SearchCountSchema.describe(
+        "Exact number of linked test cases",
+      ),
+      linkedTcrCount: SearchCountSchema.describe(
+        "Exact number of linked test case runs",
+      ),
+      isWatcher: z
+        .boolean()
+        .optional()
+        .describe("true = only issues the API key's user watches"),
+      customFields: CustomFieldFiltersSchema,
+    })
+    .optional()
+    .describe("Only issues matching every given field are returned."),
+  fields: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      "Fields to return for each issue, instead of the default ones (see the tool's output). " +
+        `Standard fields: ${ISSUE_FIELDS.join(", ")}. ` +
+        "Add a custom field by its name. id and entityKey always come back.",
+    ),
 });
 
 // Export for Link Issues to Testcase Run tool
@@ -2431,7 +2578,7 @@ export const IssueExecutionsArgsSchema = z.object({
     .describe(
       "Numeric defect ID of the QMetry issue. CRITICAL: parameter name is 'linkedAssetId' — do NOT use 'issueId', 'defectId', 'id', or other variants. " +
         "Accepts a string or number. " +
-        "To get this ID, call the Fetch Defects or Issues tool and use data[<index>].id from the response.",
+        "To get this ID, call 'Fetch Defects or Issues' (filter.entityKey) and use data[].id.",
     ),
   start: CommonFields.start,
   page: CommonFields.page,

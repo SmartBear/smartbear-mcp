@@ -1,10 +1,10 @@
+import type { z } from "zod";
 import {
   DEFAULT_FILTER,
   DEFAULT_PAGINATION,
-  DEFAULT_SORT,
   type FilterPayload,
+  type IssuesListArgsSchema,
   type PaginationPayload,
-  type SortPayload,
 } from "./common";
 import type { UdfFieldValue, UdfValue } from "./udf";
 
@@ -103,16 +103,9 @@ export const DEFAULT_FETCH_ISSUES_LINKED_TO_EXECUTION_PAYLOAD: Omit<
 };
 
 export interface FetchIssuesPayload
-  extends PaginationPayload,
-    FilterPayload,
-    SortPayload {
-  isJiraIntegated?: boolean; // optional - default false
-  udfFilter?: string; // only this API uses udfFilter
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: boolean;
+  extends Omit<z.infer<typeof IssuesListArgsSchema>, "projectKey" | "limit"> {
+  projectId?: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
+  limit?: number;
 }
 
 export interface FetchIssueExecutionsPayload
@@ -133,15 +126,21 @@ export const DEFAULT_FETCH_ISSUE_EXECUTIONS_PAYLOAD: Omit<
   filter: "[]",
 };
 
-export const DEFAULT_FETCH_ISSUES_PAYLOAD: FetchIssuesPayload = {
-  ...DEFAULT_PAGINATION,
-  ...DEFAULT_FILTER,
-  ...DEFAULT_SORT,
-  udfFilter: "[]",
-  isJiraIntegated: false,
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: false,
-};
+/**
+ * Asked for by default: without `fields`, QMetry returns every custom field of
+ * the project in every row, even the empty ones.
+ */
+export const DEFAULT_ISSUE_FIELDS = [
+  "id",
+  "entityKey",
+  "externalKey",
+  "summary",
+  "issueType",
+  "issueState",
+  "issuePriority",
+  "issueOwner",
+  "associatedReleases",
+  "associatedCycles",
+  "createdBy",
+  "createdDate",
+];

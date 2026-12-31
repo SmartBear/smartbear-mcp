@@ -11,12 +11,13 @@ import {
   jsonHeaders,
   mockFetchFail,
   mockFetchOk,
-  mockOk,
   projectKey,
   sentRequest,
   token,
   UDF_JSON_FORMS,
 } from "../test-helpers.js";
+import { IssuesListArgsSchema } from "../types/common.js";
+import { DEFAULT_ISSUE_FIELDS } from "../types/issues.js";
 
 describe("issues API clients", () => {
   beforeEach(() => {
@@ -24,119 +25,151 @@ describe("issues API clients", () => {
   });
 
   describe("fetchIssues", () => {
-    const internalList = {
-      data: [{ id: 1, entityKey: "MAC-IS-1", name: "Internal issue" }],
-      total: 1,
-      filterTemplate: [{ field: "x" }],
-      columns: { visibleColumns: [] },
+    const projectId = 150;
+    const search = (payload: Record<string, unknown>) =>
+      fetchIssues(token, baseUrl, projectKey, { projectId, ...payload });
+    const sentBody = async (payload: Record<string, unknown>) => {
+      mockFetchOk({ data: [], pagination: { hasMore: false } });
+      await search(payload);
+      return sentRequest().body;
     };
 
-    const externalList = {
-      data: [
-        {
-          id: 9746487,
-          ext_entityKey: "TEP-IS-3",
-          ext_name: "hb",
-          ext_externalKey: "ZPS-1",
-          ext_status: "To Do",
-        },
-      ],
-      total: 1,
-      viewId: 90986,
-      jiraFilter: "[]",
-      sort: null,
-      viewName: "Custom",
-      columns: { visibleColumns: [], hiddenColumns: [] },
-      JQLFilterValue: ["Yes", "No"],
-    };
+    it("searches the project's issues with a short field list by default", async () => {
+      const response = {
+        data: [{ id: 1, entityKey: "MAC-IS-1" }],
+        pagination: { hasMore: true, next: "abc" },
+      };
+      mockFetchOk(response);
 
-    const mockProjectInfoThen = (
-      isExtTrackerConfigured: boolean,
-      list: any,
-    ) => {
-      global.fetch = vi
-        .fn()
-        .mockResolvedValueOnce(mockOk({ isExtTrackerConfigured }))
-        .mockResolvedValueOnce(mockOk(list));
-    };
+      await expect(search({})).resolves.toEqual(response);
 
-    it("should use the internal endpoint with filter and sort when no external tracker is configured", async () => {
-      mockProjectInfoThen(false, internalList);
-
-      const result = await fetchIssues(token, baseUrl, projectKey, {
-        filter: '[{"type":"string","value":"MAC-IS-1","field":"entityKeyId"}]',
-      } as any);
-
-      expect(global.fetch).toHaveBeenCalledTimes(2);
-      const [infoUrl, infoInit] = (global.fetch as any).mock.calls[0];
-      expect(infoInit.method).toBe("GET");
-      expect(infoUrl).toContain("/rest/api/1/project/externaltracker");
-
-      const [url, init] = (global.fetch as any).mock.calls[1];
-      expect(url).toBe(`${baseUrl}/rest/issues/list/viewColumns`);
-      expect(init.method).toBe("POST");
-      expect(init.headers.project).toBe(projectKey);
-      const body = JSON.parse(init.body);
-      expect(body).toMatchObject({
-        start: 0,
-        page: 1,
+      const { url, method, headers, body } = sentRequest();
+      expect(url).toBe(`${baseUrl}/rest/api/1/issue/search`);
+      expect(method).toBe("POST");
+      expect(headers).toMatchObject({
+        ...jsonHeaders,
+        "User-Agent": expect.stringContaining("SmartBear MCP Server"),
+      });
+      expect(body).toEqual({
+        projectId,
         limit: 10,
-        filter: '[{"type":"string","value":"MAC-IS-1","field":"entityKeyId"}]',
-        sort: '[{"property":"name","direction":"ASC"}]',
-        udfFilter: "[]",
-        isFilterSaveRequired: false,
-      });
-
-      expect(result).toEqual({ data: internalList.data, total: 1 });
-    });
-
-    it("should use the external v1 endpoint with pagination only when an external tracker is configured", async () => {
-      mockProjectInfoThen(true, externalList);
-
-      const result = await fetchIssues(token, baseUrl, projectKey, {
-        start: 100,
-        page: 2,
-        limit: 100,
-        filter: '[{"type":"string","value":"X","field":"entityKeyId"}]',
-        sort: '[{"property":"name","direction":"DESC"}]',
-        udfFilter: '[{"field":"y"}]',
-      } as any);
-
-      expect(global.fetch).toHaveBeenCalledTimes(2);
-      const [url, init] = (global.fetch as any).mock.calls[1];
-      expect(url).toBe(`${baseUrl}/rest/issues/list/viewColumns/v1`);
-      expect(init.method).toBe("POST");
-      expect(init.headers.project).toBe(projectKey);
-      expect(JSON.parse(init.body)).toEqual({
-        start: 100,
-        limit: 100,
-        page: 2,
-      });
-
-      expect(result).toEqual({
-        data: externalList.data,
-        total: 1,
-        viewId: 90986,
-        sort: null,
+        fields: DEFAULT_ISSUE_FIELDS,
+        filters: {},
       });
     });
 
-    it("should apply default pagination on the external endpoint", async () => {
-      mockProjectInfoThen(true, externalList);
-
-      await fetchIssues(token, baseUrl, projectKey, {} as any);
-
-      const [, init] = (global.fetch as any).mock.calls[1];
-      expect(JSON.parse(init.body)).toEqual({ start: 0, limit: 10, page: 1 });
-    });
-
-    it("should not fetch the issue list when the project info lookup fails", async () => {
-      mockFetchFail(403, "Access denied");
-
-      await expect(
-        fetchIssues(token, baseUrl, projectKey, {} as any),
-      ).rejects.toThrow(/QMetry API error 403/);
+    it("uses the same single request for internal and Jira/Azure projects", async () => {
+      await sentBody({});
       expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the given filters and fields", async () => {
+      const filter = {
+        entityKey: ["MAC-IS-1"],
+        dfIds: [118150],
+        issuePriority: ["Major"],
+        issueOwner: "admin",
+        associatedReleases: "R1",
+        linkedTcrCount: 0,
+      };
+      expect(
+        await sentBody({ filter, fields: ["entityKey", "plannedDate"] }),
+      ).toEqual({
+        projectId,
+        limit: 10,
+        fields: ["entityKey", "plannedDate"],
+        filters: filter,
+      });
+    });
+
+    // Without quotes QMetry finds every issue whose key has "ZPS" in it.
+    it("searches a Jira/Azure key as an exact phrase", async () => {
+      expect(
+        (await sentBody({ filter: { externalKey: "ZPS-1" } })).filters,
+      ).toEqual({ externalKey: '"ZPS-1"' });
+    });
+
+    it("converts dates to QMetry's From/To filters", async () => {
+      expect(
+        (
+          await sentBody({
+            filter: {
+              createdDate: "2026-12-14",
+              updatedDate: { from: "2026-12-01" },
+            },
+          })
+        ).filters,
+      ).toEqual({
+        createdDateFrom: "2026-12-14",
+        createdDateTo: "2026-12-14",
+        updatedDateFrom: "2026-12-01",
+      });
+    });
+
+    it("sends custom field filters without replacing a standard one", async () => {
+      const customFields = {
+        Browser: ["Chrome", "Edge"],
+        plannedDate: { from: "2026-12-01", to: "2026-12-14" },
+      };
+      expect(
+        (
+          await sentBody({
+            filter: {
+              issueOwner: "admin",
+              customFields: { ...customFields, issueOwner: "x" },
+            },
+          })
+        ).filters,
+      ).toEqual({ issueOwner: "admin", ...customFields });
+    });
+
+    it("asks for a later page with the project ID, cursor, limit and fields only", async () => {
+      expect(
+        await sentBody({
+          next: "abc",
+          limit: 25,
+          fields: ["entityKey"],
+          filter: { issueOwner: "admin" },
+        }),
+      ).toEqual({ projectId, next: "abc", limit: 25, fields: ["entityKey"] });
+      expect((await sentBody({ next: "abc" })).fields).toEqual(
+        DEFAULT_ISSUE_FIELDS,
+      );
+    });
+
+    it("reports a QMetry error", async () => {
+      mockFetchFail(403, "Access denied");
+      await expect(search({})).rejects.toThrow(/QMetry API error 403/);
+    });
+
+    describe("input schema", () => {
+      const parse = (args: Record<string, unknown>) =>
+        IssuesListArgsSchema.safeParse({ projectKey: "MAC", ...args });
+
+      it("defaults to 10 issues per page", () => {
+        expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["an old JSON string filter", { filter: "[]" }],
+        ["an unknown filter field", { filter: { release: [1] } }],
+        ["an archived filter", { filter: { isArchived: true } }],
+        ["a single key that is not a list", { filter: { entityKey: "I-1" } }],
+        ["one priority that is not a list", { filter: { issuePriority: "x" } }],
+        ["a list of releases", { filter: { associatedReleases: ["R1"] } }],
+        ["a quoted external key", { filter: { externalKey: '"ZPS-1"' } }],
+        ["a date that is not ISO", { filter: { createdDate: "12-14-2026" } }],
+        [
+          "a custom date as ISO text",
+          { filter: { customFields: { d: "2026-12-01" } } },
+        ],
+        // QMetry returns every issue for limit 0.
+        ["a limit of 0", { limit: 0 }],
+        ["a limit above 500", { limit: 501 }],
+        ["an empty field list", { fields: [] }],
+      ])("rejects %s", (_label, args) => {
+        expect(parse(args).success).toBe(false);
+      });
     });
   });
 

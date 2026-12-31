@@ -232,12 +232,6 @@ const FORWARDING_CASES: ForwardingCase[] = [
     testsuite.linkPlatformsToTestSuite,
     { qmTsId: 1511970, qmPlatformId: "63004,63005,63006" },
   ],
-  ["Fetch Defects or Issues", issues.fetchIssues, {}],
-  [
-    "Fetch Defects or Issues",
-    issues.fetchIssues,
-    { filter: '[{"type":"string","value":"IS-003","field":"entityKeyId"}]' },
-  ],
   [
     "Fetch Issues Linked to Test Case",
     issues.fetchIssuesLinkedToTestCase,

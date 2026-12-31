@@ -50,8 +50,7 @@ export const QMETRY_PATHS = {
     GET_TS_DETAIL: "/rest/testsuites/latest/detail/data",
   },
   ISSUES: {
-    GET_ISSUES_LIST: "/rest/issues/list/viewColumns",
-    GET_EXTERNAL_ISSUES_LIST: "/rest/issues/list/viewColumns/v1",
+    GET_ISSUES_LIST: "/rest/api/1/issue/search",
     CREATE_UPDATE_ISSUE: "/rest/issues",
     GET_ISSUES_LINKED_TO_TC: "/rest/issues/list/ForTC",
     LINK_ISSUES_TO_TESTCASE_RUN: "/rest/execution/link/issue",

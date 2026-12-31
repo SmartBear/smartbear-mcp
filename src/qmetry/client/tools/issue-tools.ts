@@ -163,7 +163,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       ...internalOnlyHints("IS"),
-      "DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key to get its id; entityKey is optional and only used for validation.",
+      "DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key (filter.entityKey) to get its id; entityKey is optional and only used for validation.",
       "Send DefectId plus only the fields to change. IDs come from 'Fetch Custom Lists': issueType → issueType[].id, issuePriority → issuePriority[].id; issueOwner → customListObjs.users[].id from 'Fetch QMetry Project Info'.",
       "RELEASE/CYCLE: resolve IDs with 'Fetch Cycles' (releaseName and filter.name). Each row has both IDs: pass affectedRelease: <releaseId> (one number here, not an array as in 'Create Defect or Issue') and affectedCycles: [<cycleId>, ...]. " +
         "If the user named only a release, get its releaseId from 'Fetch Releases'. If the release or cycle isn't found, leave that field out and tell the user.",
@@ -186,103 +186,108 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
   {
     title: "Fetch Defects or Issues",
     toolset: "Issues",
-    summary: "Fetch QMetry defects or issues",
+    summary:
+      "List or search the defects or issues of a QMetry project, one page at a time, or look up issues by key",
     handler: QMetryToolsHandlers.FETCH_ISSUES,
     inputSchema: IssuesListArgsSchema,
     purpose:
-      "Get defects or issues from QMetry. A project's Issue module is either internal (issues created in QMetry) " +
-      "or external (issues created in Jira or Azure and synced into QMetry), never both. " +
-      "The tool checks the project's external tracker setting (isExtTrackerConfigured) itself and returns the right kind automatically — " +
-      "no extra call to 'Fetch QMetry Project Info' is needed.",
+      "Find issues by key, summary, priority, state, type, owner, release, cycle, date or custom field, and get the numeric id other tools need. " +
+      "Works the same for issues created in QMetry and for issues synced into QMetry from Jira or Azure. " +
+      "For the issues of one test case, test case run or execution use 'Fetch Issues Linked to Test Case', 'Fetch Linked Issues of Test Case Run' or 'Fetch Issues Linked to Execution'.",
     useCases: [
-      "List all issues in a project",
-      "List Jira/Azure issues synced into a Jira- or Azure-integrated project",
-      "Search for specific internal issues using filters",
-      "Get paginated issue results",
+      "Resolve issue keys to the numeric issue ID",
+      "List a project's issues, including issues synced from Jira or Azure",
+      "Find issues by priority, state, type, owner, creator, date or words in the summary",
+      "Find the issues of a release or cycle",
+      "Read or filter by custom field values across many issues",
     ],
     examples: [
       {
-        description: "Get all issues from project MAC",
+        description: "List the project's issues",
         parameters: { projectKey: "MAC" },
-        expectedOutput: "List of issues from project MAC",
-      },
-      {
-        description: "Get all issues from UT project",
-        parameters: { projectKey: "UT" },
-        expectedOutput: "List of issues from UT project",
-      },
-      {
-        description: "Get issues by release/cycle filter",
-        parameters: {
-          projectKey: "MAC",
-          filter:
-            '[{"value":[55178],"type":"list","field":"release"},{"value":[111577],"type":"list","field":"cycle"}]',
-        },
         expectedOutput:
-          "Issues associated with Release 8.12 (ID: 55178) and Cycle 8.12.1 (ID: 111577)",
+          "First 10 issues, oldest first, with the default fields and pagination",
       },
       {
-        description: "Get issues by release only",
+        description: "Resolve issue keys to IDs",
         parameters: {
           projectKey: "MAC",
-          filter: '[{"value":[55178],"type":"list","field":"release"}]',
+          filter: { entityKey: ["MAC-IS-636", "MAC-IS-637"] },
         },
+        expectedOutput: "Both issues with their numeric id",
+      },
+      {
+        description: "Find the QMetry issue of a Jira key",
+        parameters: { projectKey: "TEP", filter: { externalKey: "ZPS-1" } },
         expectedOutput:
-          "All defects or issues associated with Release 8.12 (ID: 55178)",
-      },
-      {
-        description: "Get issues by cycle only",
-        parameters: {
-          projectKey: "MAC",
-          filter: '[{"value":[111577],"type":"list","field":"cycle"}]',
-        },
-        expectedOutput:
-          "All defects or issues associated with Cycle 8.12.1 (ID: 111577)",
-      },
-      {
-        description: "Search for specific issue by entity key",
-        parameters: {
-          projectKey: "MAC",
-          filter:
-            '[{"type":"string","value":"MAC-IS-636","field":"entityKeyId"}]',
-        },
-        expectedOutput: "Issues matching the entity key criteria",
+          "The issue synced from ZPS-1, with its id and entityKey",
       },
       {
         description:
-          "Search for multiple defects or issues by comma-separated entity keys",
+          "Open major or critical issues with the word 'login', created in December 2026",
         parameters: {
           projectKey: "MAC",
-          filter:
-            '[{"type":"string","value":"MAC-IS-636,MAC-IS-637,MAC-IS-638","field":"entityKeyId"}]',
+          filter: {
+            issueState: ["Open"],
+            issuePriority: ["Major", "Critical"],
+            summary: "login",
+            createdDate: { from: "2026-12-01", to: "2026-12-31" },
+          },
         },
-        expectedOutput: "Issues matching any of the specified entity keys",
+        expectedOutput: "Issues matching all four filters",
+      },
+      {
+        description: "Issues of a release and cycle",
+        parameters: {
+          projectKey: "MAC",
+          filter: {
+            associatedReleases: "Release 8.12",
+            associatedCycles: "Cycle 8.12.1",
+          },
+          limit: 100,
+        },
+        expectedOutput:
+          "First 100 issues that affect both Release 8.12 and Cycle 8.12.1",
+      },
+      {
+        description: "Get the following page",
+        parameters: {
+          projectKey: "MAC",
+          next: "<pagination.next of the previous response>",
+          limit: 10,
+        },
+        expectedOutput: "The next 10 issues, with the first call's filter",
+      },
+      {
+        description: "Filter by a custom field and return it",
+        parameters: {
+          projectKey: "MAC",
+          filter: { customFields: { Browser: ["Chrome"] } },
+          fields: ["entityKey", "summary", "Browser"],
+        },
+        expectedOutput:
+          "Matching issues with id, entityKey, summary and Browser",
       },
     ],
     hints: [
-      "PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID.",
-      "INTERNAL vs EXTERNAL: the tool reads the project's isExtTrackerConfigured itself. false → internal QMetry issues; true → issues synced from Jira/Azure. A project never has both.",
-      "EXTERNAL (Jira/Azure-integrated) projects: only start, page and limit apply — filter and sort are IGNORED. To find a specific external issue, page through the results and match on ext_entityKey (QMetry key, e.g. TEP-IS-3) or ext_externalKey (Jira/Azure key, e.g. ZPS-1).",
-      "The filter/sort guidance below applies to INTERNAL issues only.",
-      'For search by issues key (like MAC-IS-1684), use filter: \'[{"type":"string","value":"MAC-IS-1684","field":"entityKeyId"}]\'',
-      "RELEASE/CYCLE FILTERING: Use release and cycle IDs, not names, for filtering",
-      'For release filter: \'[{"value":[releaseId],"type":"list","field":"release"}]\'',
-      'For cycle filter: \'[{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      'For combined release+cycle: \'[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      "Get release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' before filtering",
-      "FILTER FIELDS: name, stateAlias, typeAlias, entityKeyId, createdDate, createdByAlias, updatedDate, updatedByAlias, createdSystem, dfOwner, priorityAlias, linkedTcrCount, linkedRqCount, attachmentCount, componentAlias, environmentText",
-      "SORT FIELDS: entityKey, name, typeAlias, stateAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, priorityAlias, createdSystem, linkedTcrCount, linkedRqCount, dfOwner, attachmentCount, environmentText",
-      "For multiple entity keys, use comma-separated values in filter",
-      "Use pagination for large result sets (start, page, limit parameters)",
-      "This tool is essential for defect management and issue tracking",
-      "Critical for quality assurance and defect lifecycle analysis",
-      "Use for compliance reporting and issue traceability",
-      "Helps maintain visibility into project defects and issues",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey, limit and fields. There is no page number. To change the filter, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next.",
+      "There is no total count. To count issues, page through all of them with limit 500 and fields ['entityKey'], and say so if you stop early.",
+      "ORDER: always oldest first, and it cannot be changed. For recent issues, filter by createdDate or updatedDate.",
+      "NAMES, NOT IDS: every filter except dfIds takes the names shown in the results. issueType, issueState, issuePriority and component must have the same capitals ('Critical', not 'critical'). A name that does not exist returns no rows and no error, so check it with 'Fetch Custom Lists' before telling the user there are none.",
+      "RELEASE/CYCLE: one exact name each. If the user gave part of a name or an ID, get the exact name from 'Fetch Releases' or 'Fetch Cycles' first.",
+      "JIRA/AZURE ISSUES (createdSystem is not 'QMetry'): for now QMetry returns issueState, issuePriority and issueType empty for issues synced from Jira, and filtering by them finds none of these issues. Tell the user to look these up in the external tracker by externalKey; never say the issue has no status or priority.",
+      "externalKey finds nothing when every part of the key is shorter than 3 characters (e.g. QA-12): page through the issues with fields ['externalKey'] instead.",
+      "SUMMARY SEARCH matches whole words. If nothing is found, retry with word* before telling the user there are none.",
+      "CUSTOM FIELDS: get their exact names and types from 'Fetch UDF Layout' (entityType 'IS'). They are returned only when listed in fields.",
+      "Archived issues are never returned, and the description is not available here: use 'Fetch Issue Details' with the issue's id.",
+      "This tool needs QMetry 8.31.0 or later.",
     ],
     outputDescription:
-      "JSON object with 'data' array and 'total'. Each issue has 'id' (numeric defect ID — use this as defectId for Fetch Issue Details); there is no 'DefectId' field — 'id' is the defect identifier. " +
-      "Internal issues carry 'entityKey', 'name' and other QMetry fields. " +
-      "External (Jira/Azure) issues carry ext_-prefixed fields: ext_entityKey (QMetry key), ext_externalKey (Jira/Azure key), ext_name (summary), ext_type, ext_status, ext_priority, ext_reporter, ext_projectName, ext_createdOn, ext_updatedOn, plus trackerURL, inJqlFilterScope, externalID and linked Tc/Tcr/Rq counts.",
+      "JSON object with data (issues) and pagination { hasMore, next }. " +
+      "id is the numeric issue ID other tools take as DefectId, defectId, dfIDs, issueIds or linkedAssetId; entityKey is the QMetry key and externalKey the Jira/Azure key. " +
+      "Default fields: id, entityKey, externalKey, summary, issueType, issueState, issuePriority, issueOwner, associatedReleases, associatedCycles, createdBy, createdDate. " +
+      "A field without a value is an empty string. Dates are in the API key user's own date format.",
     readOnly: true,
     idempotent: true,
     openWorld: false,
@@ -469,7 +474,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       "The issue execution API (/rest/execution/getExecutionsForIssue) already returns Test Run UDF saved values in each row's udfjson field. " +
       "This tool parses that udfjson and enriches it with Test Run UDF metadata so all configured UDF fields are included, even when a value is empty. " +
       "Do NOT call 'Fetch Test Run UDF Values' after this tool for issue execution UDFs; that generic UDF tool uses the test-suite-run execution API, which is not the correct issue execution source. " +
-      "To get linkedAssetId, call Fetch Defects or Issues tool and use data[<index>].id from the response. " +
+      "To get linkedAssetId, call 'Fetch Defects or Issues' (filter.entityKey) and use data[].id. " +
       "IMPORTANT: Every execution record always contains key identification fields — " +
       "Test Suite Key (tsEntityKey), Test Suite Name (tsName), Release (releaseName), Cycle (cycleName), " +
       "Platform (platformName), Executed Version (executedVersion), and Test Run UDF values (testRunUdfs). " +
@@ -619,9 +624,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       "=== END MANDATORY RESPONSE FORMAT ===",
       "",
       "CRITICAL: linkedAssetId is REQUIRED - this is the numeric defect ID from QMetry (not entity key like VKT-IS-5)",
-      "HOW TO GET linkedAssetId: Call Fetch Defects or Issues tool → use data[<index>].id from the response",
-      "AUTO-RESOLVE: If user provides an issue entity key (e.g. VKT-IS-5, MAC-IS-10), first call Fetch Defects or Issues with that entity key as filter, extract data[<index>].id, then use it as linkedAssetId",
-      'AUTO-RESOLVE FILTER EXAMPLE: to resolve VKT-IS-5 → use filter \'[{"type":"string","value":"VKT-IS-5","field":"entityKeyId"}]\' in Fetch Defects or Issues tool',
+      "HOW TO GET linkedAssetId: for an issue key like VKT-IS-5, call 'Fetch Defects or Issues' with filter { entityKey: ['VKT-IS-5'] } and use data[].id.",
       "This tool supports QMetry-native issues only — do NOT use for Jira-integrated projects",
       "API SOURCE: Execution rows and saved UDF values come from /rest/execution/getExecutionsForIssue. The udfjson field contains saved Test Run UDF values, e.g. Tested_By, execution_type, Country_mcp_udf, environments_udf.",
       "METADATA SOURCE: This tool also calls Test Run UDF metadata once to get all available labels, fieldIDs, field types, list options (qmUDFList), and empty fields. Merge metadata fields with udfjson values by UDF name.",
@@ -715,7 +718,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
     handler: QMetryToolsHandlers.FETCH_ISSUE_DETAILS,
     inputSchema: FetchIssueDetailsArgsSchema,
     purpose:
-      "Get complete issue details including UDF values. Use this when you need UDF field data for a specific issue — the list API (Fetch Issues) omits UDF values.",
+      "Get complete issue details including UDF values. Use this when you need UDF field data for a specific issue — 'Fetch Defects or Issues' returns only the UDFs listed in its fields.",
     useCases: [
       "Get UDF field values for a specific issue",
       "Retrieve full issue metadata including custom fields",
@@ -730,10 +733,9 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "CRITICAL: Use 'data[<index>].id' from Fetch Issues/Defects response as 'defectId'. The list API response field is named 'id' — there is no 'DefectId' field in the list response. Do NOT guess or derive defectId from the entity key suffix.",
-      'AUTO-RESOLVE: If user provides an issue entity key (e.g. VKMCP2-IS-1, MAC-IS-10), first call Fetch Defects or Issues with filter \'[{"type":"string","value":"VKMCP2-IS-1","field":"entityKeyId"}]\', then use \'data[<index>].id\' as defectId.',
+      "defectId is the numeric issue ID, not the key: for a key like MAC-IS-10, call 'Fetch Defects or Issues' with filter { entityKey: ['MAC-IS-10'] } and use data[].id. Do NOT guess it from the number in the key.",
       "UDF VALUES: Response includes a 'UDFTypeData' map with all UDF field values for the issue.",
-      "WORKFLOW: To fetch issue UDF values — (1) Fetch Issues with entityKey filter → get data[0].id, (2) in parallel Fetch UDF Layout entityType='IS' pageName='DETAIL' → get field labels/types, (3) call this tool with defectId=data[0].id → read UDFTypeData.",
+      "WORKFLOW: To fetch issue UDF values — (1) resolve the key to its id as above, (2) in parallel 'Fetch UDF Layout' entityType='IS' pageName='DETAIL' → get field labels/types, (3) call this tool with defectId=<id> → read UDFTypeData.",
     ],
     outputDescription:
       "JSON object with data property containing full issue details including UDFTypeData map and all UDF field values",

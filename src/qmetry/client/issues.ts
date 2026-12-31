@@ -1,12 +1,13 @@
 import { ToolError } from "../../common/tools";
 import { QMETRY_PATHS } from "../config/rest-endpoints";
+import { DEFAULT_PAGINATION } from "../types/common";
 import {
   type CreateIssuePayload,
   DEFAULT_CREATE_ISSUE_PAYLOAD,
   DEFAULT_FETCH_ISSUE_EXECUTIONS_PAYLOAD,
   DEFAULT_FETCH_ISSUES_LINKED_TO_EXECUTION_PAYLOAD,
   DEFAULT_FETCH_ISSUES_LINKED_TO_TESTCASE_PAYLOAD,
-  DEFAULT_FETCH_ISSUES_PAYLOAD,
+  DEFAULT_ISSUE_FIELDS,
   DEFAULT_LINK_ISSUES_TO_TESTCASE_RUN_PAYLOAD,
   DEFAULT_UPDATE_ISSUE_PAYLOAD,
   type FetchIssueExecutionsPayload,
@@ -21,9 +22,13 @@ import {
   assertModuleNotIntegrated,
   type QMetryCallContext,
 } from "./integration-gate";
-import { getExternalTrackerInfo } from "./project";
 import { fetchUdfLayout } from "./udf";
-import { omitListUiMetadata, parseUdfJson, resolveDefaults } from "./utils";
+import {
+  omitListUiMetadata,
+  parseUdfJson,
+  resolveDefaults,
+  systemDateFilter,
+} from "./utils";
 
 /**
  * Create Defect/Issue. Internal (QMetry-native) issues only.
@@ -198,15 +203,26 @@ export async function updateIssue(
   });
 }
 
+/** Converts the tool's `filter` to the `filters` of `issue/search`. */
+function buildIssueFilters(filter: NonNullable<FetchIssuesPayload["filter"]>) {
+  const { customFields, createdDate, updatedDate, externalKey, ...standard } =
+    filter;
+  return {
+    ...customFields,
+    ...standard,
+    // Unquoted, "ZPS-1" finds every issue whose key has the word "ZPS".
+    ...(externalKey ? { externalKey: `"${externalKey}"` } : {}),
+    ...systemDateFilter("createdDate", createdDate),
+    ...systemDateFilter("updatedDate", updatedDate),
+  };
+}
+
 /**
- * Fetches a list of defects or issues.
+ * Fetches one page of the project's issues, whether they were created in QMetry
+ * or synced from Jira/Azure.
  *
- * A project's Issue module is either internal (issues created in QMetry) or
- * external (issues synced from Jira/Azure), never both. Project info's
- * `isExtTrackerConfigured` tells them apart:
- * - internal → `GET_ISSUES_LIST`, with filter/sort/udfFilter.
- * - external → `GET_EXTERNAL_ISSUES_LIST`, pagination only (filter and sort are
- *   not supported there and are dropped).
+ * As in `testcase/search`, the cursor in `next` carries the filters only, so
+ * `projectId`, `limit` and `fields` are sent with every page.
  */
 export async function fetchIssues(
   token: string,
@@ -218,53 +234,27 @@ export async function fetchIssues(
     baseUrl,
     project,
   );
+  const {
+    projectId,
+    next,
+    filter = {},
+    limit = DEFAULT_PAGINATION.limit,
+    fields = DEFAULT_ISSUE_FIELDS,
+  } = payload;
 
-  const body: FetchIssuesPayload = {
-    ...DEFAULT_FETCH_ISSUES_PAYLOAD,
-    ...payload,
-  };
-
-  const projectInfo = await getExternalTrackerInfo(
-    token,
-    resolvedBaseUrl,
-    resolvedProject,
-  );
-
-  if (projectInfo.isExtTrackerConfigured === true) {
-    const result = await qmetryRequest<Record<string, unknown>>({
-      method: "POST",
-      path: QMETRY_PATHS.ISSUES.GET_EXTERNAL_ISSUES_LIST,
-      token,
-      project: resolvedProject,
-      baseUrl: resolvedBaseUrl,
-      body: { start: body.start, limit: body.limit, page: body.page },
-    });
-
-    const {
-      jiraFilter: _jiraFilter,
-      JQLFilterValue: _jqlFilterValue,
-      viewName: _viewName,
-      columns: _columns,
-      ...rest
-    } = result;
-    return rest;
-  }
-
-  const result = await qmetryRequest<Record<string, unknown>>({
+  return qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.ISSUES.GET_ISSUES_LIST,
     token,
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
-    body,
+    body: {
+      projectId,
+      limit,
+      fields,
+      ...(next ? { next } : { filters: buildIssueFilters(filter) }),
+    },
   });
-
-  const {
-    filterTemplate: _filterTemplate,
-    columns: _columns,
-    ...rest
-  } = result;
-  return rest;
 }
 
 /**

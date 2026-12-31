@@ -298,12 +298,14 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 -   Returns: JSON object with update status and details.
 -   Use case: Update issue summary/title with custom fields (UDFs), change issue priority/type/owner, update affected release or cycles, modify description, bulk update using DefectId and entityKey.
 
-### `fetch_issues`
+### `fetch_defects_or_issues`
 
--   Purpose: Fetch QMetry issues from the current project.
--   Parameters: Optional pagination and filter parameters.
--   Returns: Complete list of issues with pagination info and issue details including priorities, status, and metadata.
--   Use case: List all issues in a project, search for specific issues using filters, get paginated issue results.
+-   Purpose: List or search the issues of a QMetry project, one page at a time, including issues synced from Jira or Azure.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`entityKey`, `dfIds`, `externalKey`, `summary`, `issueType`, `issueState`, `issuePriority`, `component`, `issueOwner`, `createdBy`, `updatedBy`, `associatedReleases`, `associatedCycles`, `environment`, `createdSystem`, `createdDate`, `updatedDate`, `attachmentCount`, `linkedRqCount`, `linkedTcCount`, `linkedTcrCount`, `isWatcher`, `customFields`) and `fields` (standard or custom field names).
+-   Returns: Matching issues (`data`), oldest first, and `pagination` (`hasMore`, `next`). There is no total count, and archived issues are not returned. Custom fields are returned only when listed in `fields`. Dates are in the API key user's date format.
+-   Use case: Find issues by key, Jira/Azure key, summary, priority, state, owner, release, cycle, date or custom field, or get the numeric issue ID other tools need.
+-   Note: Lists, people, releases and cycles are filtered by name, not ID, and list names must have the same capitals. The `summary` filter matches whole words (`log*` for words starting with "log"). Custom date fields take `{ "from", "to" }` with both dates as `yyyy-MM-dd`.
+-   Known limitation: for issues synced from Jira, QMetry currently returns `issueState`, `issuePriority` and `issueType` empty, and filtering by them does not find these issues.
 
 ### `link_issues_to_testcase_run`
 
@@ -350,6 +352,6 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 
 ## Notes
 
--   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms`, `fetch_test_cases` and `fetch_test_suites` are available from QMetry version 8.31.0 onwards.
+-   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms`, `fetch_test_cases`, `fetch_test_suites` and `fetch_defects_or_issues` are available from QMetry version 8.31.0 onwards.
 -   Test Run UDFs support in `qmetry_testcase_executions`, `get_testcase_runs_by_testsuite_run`, and `fetch_issue_executions` is available from QMetry version 8.26.0
 onwards.

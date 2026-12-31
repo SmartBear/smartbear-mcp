@@ -6206,92 +6206,127 @@ Expected Output: Archived cycles of 'Release 0.9'
       "readOnlyHint": true,
       "title": "QMetry: Fetch Defects or Issues",
     },
-    "description": "Fetch QMetry defects or issues
+    "description": "List or search the defects or issues of a QMetry project, one page at a time, or look up issues by key
 
 **Toolset:** Issues
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- start (number): Start index for pagination - defaults to 0 (default: 0)
-- page (number): Page number to return (starts from 1) (default: 1)
-- limit (number): Number of records (default 10). (default: 10)
-- filter (string): Filter criteria as a JSON string. Applies to internal (QMetry-native) issues only — ignored when the project's Issue module is integrated with Jira/Azure. (default: "[]")
-- sort (string): Sort Records - refer json schema, Possible property - entityKey, name, typeAlias, stateAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, priorityAlias, createdSystem, linkedTcrCount, linkedRqCount, dfOwner, attachmentCount, environmentText. Applies to internal (QMetry-native) issues only — ignored when the project's Issue module is integrated with Jira/Azure. (default: "[{\\"property\\":\\"name\\",\\"direction\\":\\"ASC\\"}]")
+- limit (number): Issues per page, 1 to 500 (default 10). (default: 10)
+- next (string): Cursor for the following page: pagination.next of the previous response, unchanged. It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.
+- filter (object): Only issues matching every given field are returned.
+- fields (array): Fields to return for each issue, instead of the default ones (see the tool's output). Standard fields: id, entityKey, externalKey, summary, issueType, issueState, issuePriority, issueOwner, component, environment, associatedReleases, associatedCycles, createdSystem, createdBy, createdDate, updatedBy, updatedDate, attachmentCount, linkedRqCount, linkedTcCount, linkedTcrCount, isWatcher, projectId, projectName. Add a custom field by its name. id and entityKey always come back.
 
-**Output Description:** JSON object with 'data' array and 'total'. Each issue has 'id' (numeric defect ID — use this as defectId for Fetch Issue Details); there is no 'DefectId' field — 'id' is the defect identifier. Internal issues carry 'entityKey', 'name' and other QMetry fields. External (Jira/Azure) issues carry ext_-prefixed fields: ext_entityKey (QMetry key), ext_externalKey (Jira/Azure key), ext_name (summary), ext_type, ext_status, ext_priority, ext_reporter, ext_projectName, ext_createdOn, ext_updatedOn, plus trackerURL, inJqlFilterScope, externalID and linked Tc/Tcr/Rq counts.
+**Output Description:** JSON object with data (issues) and pagination { hasMore, next }. id is the numeric issue ID other tools take as DefectId, defectId, dfIDs, issueIds or linkedAssetId; entityKey is the QMetry key and externalKey the Jira/Azure key. Default fields: id, entityKey, externalKey, summary, issueType, issueState, issuePriority, issueOwner, associatedReleases, associatedCycles, createdBy, createdDate. A field without a value is an empty string. Dates are in the API key user's own date format.
 
-**Use Cases:** 1. List all issues in a project 2. List Jira/Azure issues synced into a Jira- or Azure-integrated project 3. Search for specific internal issues using filters 4. Get paginated issue results
+**Use Cases:** 1. Resolve issue keys to the numeric issue ID 2. List a project's issues, including issues synced from Jira or Azure 3. Find issues by priority, state, type, owner, creator, date or words in the summary 4. Find the issues of a release or cycle 5. Read or filter by custom field values across many issues
 
 **Examples:**
-1. Get all issues from project MAC
+1. List the project's issues
 \`\`\`json
 {
   "projectKey": "MAC"
 }
 \`\`\`
-Expected Output: List of issues from project MAC
+Expected Output: First 10 issues, oldest first, with the default fields and pagination
 
-2. Get all issues from UT project
-\`\`\`json
-{
-  "projectKey": "UT"
-}
-\`\`\`
-Expected Output: List of issues from UT project
-
-3. Get issues by release/cycle filter
+2. Resolve issue keys to IDs
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[55178],\\"type\\":\\"list\\",\\"field\\":\\"release\\"},{\\"value\\":[111577],\\"type\\":\\"list\\",\\"field\\":\\"cycle\\"}]"
+  "filter": {
+    "entityKey": [
+      "MAC-IS-636",
+      "MAC-IS-637"
+    ]
+  }
 }
 \`\`\`
-Expected Output: Issues associated with Release 8.12 (ID: 55178) and Cycle 8.12.1 (ID: 111577)
+Expected Output: Both issues with their numeric id
 
-4. Get issues by release only
+3. Find the QMetry issue of a Jira key
+\`\`\`json
+{
+  "projectKey": "TEP",
+  "filter": {
+    "externalKey": "ZPS-1"
+  }
+}
+\`\`\`
+Expected Output: The issue synced from ZPS-1, with its id and entityKey
+
+4. Open major or critical issues with the word 'login', created in December 2026
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[55178],\\"type\\":\\"list\\",\\"field\\":\\"release\\"}]"
+  "filter": {
+    "issueState": [
+      "Open"
+    ],
+    "issuePriority": [
+      "Major",
+      "Critical"
+    ],
+    "summary": "login",
+    "createdDate": {
+      "from": "2026-12-01",
+      "to": "2026-12-31"
+    }
+  }
 }
 \`\`\`
-Expected Output: All defects or issues associated with Release 8.12 (ID: 55178)
+Expected Output: Issues matching all four filters
 
-5. Get issues by cycle only
+5. Issues of a release and cycle
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[111577],\\"type\\":\\"list\\",\\"field\\":\\"cycle\\"}]"
+  "filter": {
+    "associatedReleases": "Release 8.12",
+    "associatedCycles": "Cycle 8.12.1"
+  },
+  "limit": 100
 }
 \`\`\`
-Expected Output: All defects or issues associated with Cycle 8.12.1 (ID: 111577)
+Expected Output: First 100 issues that affect both Release 8.12 and Cycle 8.12.1
 
-6. Search for specific issue by entity key
+6. Get the following page
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-IS-636\\",\\"field\\":\\"entityKeyId\\"}]"
+  "next": "<pagination.next of the previous response>",
+  "limit": 10
 }
 \`\`\`
-Expected Output: Issues matching the entity key criteria
+Expected Output: The next 10 issues, with the first call's filter
 
-7. Search for multiple defects or issues by comma-separated entity keys
+7. Filter by a custom field and return it
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-IS-636,MAC-IS-637,MAC-IS-638\\",\\"field\\":\\"entityKeyId\\"}]"
+  "filter": {
+    "customFields": {
+      "Browser": [
+        "Chrome"
+      ]
+    }
+  },
+  "fields": [
+    "entityKey",
+    "summary",
+    "Browser"
+  ]
 }
 \`\`\`
-Expected Output: Issues matching any of the specified entity keys
+Expected Output: Matching issues with id, entityKey, summary and Browser
 
-**Hints:** 1. PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID. 2. INTERNAL vs EXTERNAL: the tool reads the project's isExtTrackerConfigured itself. false → internal QMetry issues; true → issues synced from Jira/Azure. A project never has both. 3. EXTERNAL (Jira/Azure-integrated) projects: only start, page and limit apply — filter and sort are IGNORED. To find a specific external issue, page through the results and match on ext_entityKey (QMetry key, e.g. TEP-IS-3) or ext_externalKey (Jira/Azure key, e.g. ZPS-1). 4. The filter/sort guidance below applies to INTERNAL issues only. 5. For search by issues key (like MAC-IS-1684), use filter: '[{"type":"string","value":"MAC-IS-1684","field":"entityKeyId"}]' 6. RELEASE/CYCLE FILTERING: Use release and cycle IDs, not names, for filtering 7. For release filter: '[{"value":[releaseId],"type":"list","field":"release"}]' 8. For cycle filter: '[{"value":[cycleId],"type":"list","field":"cycle"}]' 9. For combined release+cycle: '[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]' 10. Get release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' before filtering 11. FILTER FIELDS: name, stateAlias, typeAlias, entityKeyId, createdDate, createdByAlias, updatedDate, updatedByAlias, createdSystem, dfOwner, priorityAlias, linkedTcrCount, linkedRqCount, attachmentCount, componentAlias, environmentText 12. SORT FIELDS: entityKey, name, typeAlias, stateAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, priorityAlias, createdSystem, linkedTcrCount, linkedRqCount, dfOwner, attachmentCount, environmentText 13. For multiple entity keys, use comma-separated values in filter 14. Use pagination for large result sets (start, page, limit parameters) 15. This tool is essential for defect management and issue tracking 16. Critical for quality assurance and defect lifecycle analysis 17. Use for compliance reporting and issue traceability 18. Helps maintain visibility into project defects and issues",
+**Hints:** 1. PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey, limit and fields. There is no page number. To change the filter, start again without next. 2. 'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next. 3. There is no total count. To count issues, page through all of them with limit 500 and fields ['entityKey'], and say so if you stop early. 4. ORDER: always oldest first, and it cannot be changed. For recent issues, filter by createdDate or updatedDate. 5. NAMES, NOT IDS: every filter except dfIds takes the names shown in the results. issueType, issueState, issuePriority and component must have the same capitals ('Critical', not 'critical'). A name that does not exist returns no rows and no error, so check it with 'Fetch Custom Lists' before telling the user there are none. 6. RELEASE/CYCLE: one exact name each. If the user gave part of a name or an ID, get the exact name from 'Fetch Releases' or 'Fetch Cycles' first. 7. JIRA/AZURE ISSUES (createdSystem is not 'QMetry'): for now QMetry returns issueState, issuePriority and issueType empty for issues synced from Jira, and filtering by them finds none of these issues. Tell the user to look these up in the external tracker by externalKey; never say the issue has no status or priority. 8. externalKey finds nothing when every part of the key is shorter than 3 characters (e.g. QA-12): page through the issues with fields ['externalKey'] instead. 9. SUMMARY SEARCH matches whole words. If nothing is found, retry with word* before telling the user there are none. 10. CUSTOM FIELDS: get their exact names and types from 'Fetch UDF Layout' (entityType 'IS'). They are returned only when listed in fields. 11. Archived issues are never returned, and the description is not available here: use 'Fetch Issue Details' with the issue's id. 12. This tool needs QMetry 8.31.0 or later.",
     "inputSchema": [
+      "fields",
       "filter",
       "limit",
-      "page",
+      "next",
       "projectKey",
-      "sort",
-      "start",
     ],
     "outputSchema": undefined,
     "title": "QMetry: Fetch Defects or Issues",
@@ -6447,7 +6482,7 @@ Expected Output: Paginated list of executions with 25 items per page using speci
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- defectId (number) *required*: Issue DefectId (numeric ID) — use data[<index>].id from Fetch Issues/Defects response. The field in the list API response is named 'id', not 'DefectId'.
+- defectId (number) *required*: Issue DefectId (numeric ID) — use data[].id from 'Fetch Defects or Issues'. The field there is named 'id', not 'DefectId'.
 
 **Output Description:** JSON object with data property containing full issue details including UDFTypeData map and all UDF field values
 
@@ -6463,7 +6498,7 @@ Expected Output: Paginated list of executions with 25 items per page using speci
 \`\`\`
 Expected Output: Full issue detail object with UDFTypeData map and all UDF field values including MUL1, TCR_STR, etc.
 
-**Hints:** 1. CRITICAL: Use 'data[<index>].id' from Fetch Issues/Defects response as 'defectId'. The list API response field is named 'id' — there is no 'DefectId' field in the list response. Do NOT guess or derive defectId from the entity key suffix. 2. AUTO-RESOLVE: If user provides an issue entity key (e.g. VKMCP2-IS-1, MAC-IS-10), first call Fetch Defects or Issues with filter '[{"type":"string","value":"VKMCP2-IS-1","field":"entityKeyId"}]', then use 'data[<index>].id' as defectId. 3. UDF VALUES: Response includes a 'UDFTypeData' map with all UDF field values for the issue. 4. WORKFLOW: To fetch issue UDF values — (1) Fetch Issues with entityKey filter → get data[0].id, (2) in parallel Fetch UDF Layout entityType='IS' pageName='DETAIL' → get field labels/types, (3) call this tool with defectId=data[0].id → read UDFTypeData.",
+**Hints:** 1. defectId is the numeric issue ID, not the key: for a key like MAC-IS-10, call 'Fetch Defects or Issues' with filter { entityKey: ['MAC-IS-10'] } and use data[].id. Do NOT guess it from the number in the key. 2. UDF VALUES: Response includes a 'UDFTypeData' map with all UDF field values for the issue. 3. WORKFLOW: To fetch issue UDF values — (1) resolve the key to its id as above, (2) in parallel 'Fetch UDF Layout' entityType='IS' pageName='DETAIL' → get field labels/types, (3) call this tool with defectId=<id> → read UDFTypeData.",
     "inputSchema": [
       "defectId",
       "projectKey",
@@ -6485,7 +6520,7 @@ Expected Output: Full issue detail object with UDFTypeData map and all UDF field
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- linkedAssetId (number) *required*: Numeric defect ID of the QMetry issue. CRITICAL: parameter name is 'linkedAssetId' — do NOT use 'issueId', 'defectId', 'id', or other variants. Accepts a string or number. To get this ID, call the Fetch Defects or Issues tool and use data[<index>].id from the response.
+- linkedAssetId (number) *required*: Numeric defect ID of the QMetry issue. CRITICAL: parameter name is 'linkedAssetId' — do NOT use 'issueId', 'defectId', 'id', or other variants. Accepts a string or number. To get this ID, call 'Fetch Defects or Issues' (filter.entityKey) and use data[].id.
 - start (number): Start index for pagination - defaults to 0 (default: 0)
 - page (number): Page number to return (starts from 1) (default: 1)
 - limit (number): Number of records (default 10). (default: 10)
@@ -6587,7 +6622,7 @@ Expected Output: Executions with failed/passed status including archived test su
 \`\`\`
 Expected Output: Executions at Test Case linkage level for version 1
 
-**Hints:** 1. === MANDATORY RESPONSE FORMAT — READ THIS BEFORE RENDERING ANY OUTPUT === 2.  3. PIVOT RULE — CRITICAL: 4. The 'testRunUdfs' field on each execution is an array of { name, label, fieldID, fieldType, value }. 5. You MUST pivot this array into TABLE COLUMNS — do NOT render it as rows. 6.   → Each testRunUdfs[i].label  = a column header in the unified table 7.   → Each testRunUdfs[i].value  = the cell value for that execution's row 8.   → testRunUdfs[i].fieldType   = INTERNAL METADATA — NEVER show this as a column 9.   → testRunUdfs[i].fieldID     = INTERNAL METADATA — NEVER show this as a column 10.  11. FORBIDDEN PATTERNS — NEVER do any of these: 12.   ❌ Do NOT render a separate sub-table (UDF Label | Type | Value) per execution 13.   ❌ Do NOT show 'Type' or 'fieldType' as a visible column 14.   ❌ Do NOT group output by tcRunID with individual breakdowns beneath each 15.   ❌ Do NOT show raw UDF field keys (e.g. 'TRString', '8260LUP') as headers — use 'label' 16.  17. REQUIRED OUTPUT — ONE unified table, all executions as rows: 18. | Test Suite Key | Test Suite Name | Release | Cycle | Platform | Executed Version | Execution Status | <UDF Label 1> | <UDF Label 2> | ... | 19. |----------------|-----------------|---------|-------|----------|------------------|------------------|---------------|---------------|-----| 20. | MAC-TS-42      | Login Suite     | R1      | S1    | Chrome   | v1               | Failed           | varis         | chrome, edge  | ... | 21.  22. MANDATORY COLUMNS (always first, in this order): 23.   1. Test Suite Key    → tsEntityKey    (e.g. 'MAC-TS-42') 24.   2. Test Suite Name   → tsName         (test suite display name) 25.   3. Release           → releaseName 26.   4. Cycle             → cycleName 27.   5. Platform          → platformName 28.   6. Executed Version  → executedVersion 29.   7. Execution Status  → runStatusName 30.   8. Tested By         → executionCreatedByLoginAlias/testedBy when present 31.   9+. One column per UDF field — use testRunUdfs[i].label as header, testRunUdfs[i].value as cell. 32.  33. Null UDF values → show as '-'. If hasTcRunUdf is false, show columns 1-8 only. 34. ISSUE EXECUTION UDF SOURCE — CRITICAL: 35. Do NOT call 'Fetch Test Run UDF Values' for issue execution UDFs. 36. Do NOT create or use another issue-specific UDF fetch tool. 37. Use this tool's response directly: it calls /rest/execution/getExecutionsForIssue for execution rows, parses each row's udfjson for saved UDF values, and uses Test Run UDF metadata to include all configured UDF labels with null/empty values. 38. === END MANDATORY RESPONSE FORMAT === 39.  40. CRITICAL: linkedAssetId is REQUIRED - this is the numeric defect ID from QMetry (not entity key like VKT-IS-5) 41. HOW TO GET linkedAssetId: Call Fetch Defects or Issues tool → use data[<index>].id from the response 42. AUTO-RESOLVE: If user provides an issue entity key (e.g. VKT-IS-5, MAC-IS-10), first call Fetch Defects or Issues with that entity key as filter, extract data[<index>].id, then use it as linkedAssetId 43. AUTO-RESOLVE FILTER EXAMPLE: to resolve VKT-IS-5 → use filter '[{"type":"string","value":"VKT-IS-5","field":"entityKeyId"}]' in Fetch Defects or Issues tool 44. This tool supports QMetry-native issues only — do NOT use for Jira-integrated projects 45. API SOURCE: Execution rows and saved UDF values come from /rest/execution/getExecutionsForIssue. The udfjson field contains saved Test Run UDF values, e.g. Tested_By, execution_type, Country_mcp_udf, environments_udf. 46. METADATA SOURCE: This tool also calls Test Run UDF metadata once to get all available labels, fieldIDs, field types, list options (qmUDFList), and empty fields. Merge metadata fields with udfjson values by UDF name. 47. RESPONSE FIELDS: hasTcRunUdf=true means executions have UDF data; each execution includes a 'testRunUdfs' array with ALL project-defined UDF fields 48. ALL UDF FIELDS: ALL project-defined Test Run UDF fields are returned for every execution — including fields not yet set (value: null) 49. Each element in testRunUdfs: { name, label, fieldID, fieldType, value } — use fieldID when calling 'Bulk Update Test Run UDFs' 50. VALUE RESOLUTION: For LOOKUPLIST and MULTILOOKUPLIST fields, values are resolved from their internal uniqueLabel key to the human-readable display name using qmUDFList lookup options. Always display the resolved name, not the raw uniqueLabel. 51. EXAMPLE testRunUdfs: [{ "name": "TRString", "label": "TR String", "fieldID": 229241, "fieldType": "STRING", "value": "test" }, { "name": "lookup_browser", "label": "Lookup Browser MCP", "fieldID": 229433, "fieldType": "LOOKUPLIST", "value": "Chrome" }, { "name": "dateField", "label": "Date", "fieldID": 229255, "fieldType": "DATETIMEPICKER", "value": null }] 52. FILTER FIELDS: 53.   - tcName (string): filter by test case name substring 54.   - linkageLevel (string): 'Test Case' or 'Test Step' 55.   - executedVersion (string): version number as string e.g. '1' 56.   - runStatusName (list): e.g. ["failed","passed","in progress"] 57.   - platformID (list): numeric platform IDs e.g. [100145]. Use platformId from 'Fetch Platforms' 58.   - executionCreatedByLoginAlias (list): usernames/login aliases e.g. ["john.doe"] 59.   - isTestSuiteArchived (list): [1] active only, [0] archived only, [1,0] both 60. FILTER FORMAT: JSON string array — '[{"type":"list","field":"runStatusName","value":["failed"]}]' 61. Multiple filter conditions are combined with AND logic 62. Use pagination (page, start, limit) for large result sets 63. Get platform IDs (platformId) from 'Fetch Platforms' before filtering by platformID 64. Execution status names are case-sensitive — use lowercase: 'failed', 'passed', 'in progress', 'blocked', 'not run' 65. hasTcRunUdf: false → No Test Run UDFs configured; testRunUdfs will not appear; a 'testRunUdfNote' field explains this.",
+**Hints:** 1. === MANDATORY RESPONSE FORMAT — READ THIS BEFORE RENDERING ANY OUTPUT === 2.  3. PIVOT RULE — CRITICAL: 4. The 'testRunUdfs' field on each execution is an array of { name, label, fieldID, fieldType, value }. 5. You MUST pivot this array into TABLE COLUMNS — do NOT render it as rows. 6.   → Each testRunUdfs[i].label  = a column header in the unified table 7.   → Each testRunUdfs[i].value  = the cell value for that execution's row 8.   → testRunUdfs[i].fieldType   = INTERNAL METADATA — NEVER show this as a column 9.   → testRunUdfs[i].fieldID     = INTERNAL METADATA — NEVER show this as a column 10.  11. FORBIDDEN PATTERNS — NEVER do any of these: 12.   ❌ Do NOT render a separate sub-table (UDF Label | Type | Value) per execution 13.   ❌ Do NOT show 'Type' or 'fieldType' as a visible column 14.   ❌ Do NOT group output by tcRunID with individual breakdowns beneath each 15.   ❌ Do NOT show raw UDF field keys (e.g. 'TRString', '8260LUP') as headers — use 'label' 16.  17. REQUIRED OUTPUT — ONE unified table, all executions as rows: 18. | Test Suite Key | Test Suite Name | Release | Cycle | Platform | Executed Version | Execution Status | <UDF Label 1> | <UDF Label 2> | ... | 19. |----------------|-----------------|---------|-------|----------|------------------|------------------|---------------|---------------|-----| 20. | MAC-TS-42      | Login Suite     | R1      | S1    | Chrome   | v1               | Failed           | varis         | chrome, edge  | ... | 21.  22. MANDATORY COLUMNS (always first, in this order): 23.   1. Test Suite Key    → tsEntityKey    (e.g. 'MAC-TS-42') 24.   2. Test Suite Name   → tsName         (test suite display name) 25.   3. Release           → releaseName 26.   4. Cycle             → cycleName 27.   5. Platform          → platformName 28.   6. Executed Version  → executedVersion 29.   7. Execution Status  → runStatusName 30.   8. Tested By         → executionCreatedByLoginAlias/testedBy when present 31.   9+. One column per UDF field — use testRunUdfs[i].label as header, testRunUdfs[i].value as cell. 32.  33. Null UDF values → show as '-'. If hasTcRunUdf is false, show columns 1-8 only. 34. ISSUE EXECUTION UDF SOURCE — CRITICAL: 35. Do NOT call 'Fetch Test Run UDF Values' for issue execution UDFs. 36. Do NOT create or use another issue-specific UDF fetch tool. 37. Use this tool's response directly: it calls /rest/execution/getExecutionsForIssue for execution rows, parses each row's udfjson for saved UDF values, and uses Test Run UDF metadata to include all configured UDF labels with null/empty values. 38. === END MANDATORY RESPONSE FORMAT === 39.  40. CRITICAL: linkedAssetId is REQUIRED - this is the numeric defect ID from QMetry (not entity key like VKT-IS-5) 41. HOW TO GET linkedAssetId: for an issue key like VKT-IS-5, call 'Fetch Defects or Issues' with filter { entityKey: ['VKT-IS-5'] } and use data[].id. 42. This tool supports QMetry-native issues only — do NOT use for Jira-integrated projects 43. API SOURCE: Execution rows and saved UDF values come from /rest/execution/getExecutionsForIssue. The udfjson field contains saved Test Run UDF values, e.g. Tested_By, execution_type, Country_mcp_udf, environments_udf. 44. METADATA SOURCE: This tool also calls Test Run UDF metadata once to get all available labels, fieldIDs, field types, list options (qmUDFList), and empty fields. Merge metadata fields with udfjson values by UDF name. 45. RESPONSE FIELDS: hasTcRunUdf=true means executions have UDF data; each execution includes a 'testRunUdfs' array with ALL project-defined UDF fields 46. ALL UDF FIELDS: ALL project-defined Test Run UDF fields are returned for every execution — including fields not yet set (value: null) 47. Each element in testRunUdfs: { name, label, fieldID, fieldType, value } — use fieldID when calling 'Bulk Update Test Run UDFs' 48. VALUE RESOLUTION: For LOOKUPLIST and MULTILOOKUPLIST fields, values are resolved from their internal uniqueLabel key to the human-readable display name using qmUDFList lookup options. Always display the resolved name, not the raw uniqueLabel. 49. EXAMPLE testRunUdfs: [{ "name": "TRString", "label": "TR String", "fieldID": 229241, "fieldType": "STRING", "value": "test" }, { "name": "lookup_browser", "label": "Lookup Browser MCP", "fieldID": 229433, "fieldType": "LOOKUPLIST", "value": "Chrome" }, { "name": "dateField", "label": "Date", "fieldID": 229255, "fieldType": "DATETIMEPICKER", "value": null }] 50. FILTER FIELDS: 51.   - tcName (string): filter by test case name substring 52.   - linkageLevel (string): 'Test Case' or 'Test Step' 53.   - executedVersion (string): version number as string e.g. '1' 54.   - runStatusName (list): e.g. ["failed","passed","in progress"] 55.   - platformID (list): numeric platform IDs e.g. [100145]. Use platformId from 'Fetch Platforms' 56.   - executionCreatedByLoginAlias (list): usernames/login aliases e.g. ["john.doe"] 57.   - isTestSuiteArchived (list): [1] active only, [0] archived only, [1,0] both 58. FILTER FORMAT: JSON string array — '[{"type":"list","field":"runStatusName","value":["failed"]}]' 59. Multiple filter conditions are combined with AND logic 60. Use pagination (page, start, limit) for large result sets 61. Get platform IDs (platformId) from 'Fetch Platforms' before filtering by platformID 62. Execution status names are case-sensitive — use lowercase: 'failed', 'passed', 'in progress', 'blocked', 'not run' 63. hasTcRunUdf: false → No Test Run UDFs configured; testRunUdfs will not appear; a 'testRunUdfNote' field explains this.",
     "inputSchema": [
       "filter",
       "limit",
@@ -9268,7 +9303,7 @@ Expected Output: Requirements linked to test case VT-TC-26 successfully.
 \`\`\`
 Expected Output: Issues linked to test case 8d7b-TC-63 successfully.
 
-**Hints:** 1. To get the tcID, call 'Fetch Test Cases' with filter.entityKey and use data[].tcID. 2. dfIDs must be an array of numeric issue/defect IDs — resolve them using the 'Fetch Defects or Issues' tool. 3. If the user provides a test case entityKey (e.g., 8d7b-TC-63), use it directly as tcID. 4. CRITICAL: the parameter name is 'tcID' — do NOT use 'testCaseId' or 'tcId'. 5. CRITICAL: the parameter name is 'dfIDs' — do NOT use 'issueIds' or 'defectIds'.",
+**Hints:** 1. To get the tcID, call 'Fetch Test Cases' with filter.entityKey and use data[].tcID. 2. dfIDs must be an array of numeric issue/defect IDs — resolve keys with 'Fetch Defects or Issues' (filter.entityKey) and use data[].id. 3. If the user provides a test case entityKey (e.g., 8d7b-TC-63), use it directly as tcID. 4. CRITICAL: the parameter name is 'tcID' — do NOT use 'testCaseId' or 'tcId'. 5. CRITICAL: the parameter name is 'dfIDs' — do NOT use 'issueIds' or 'defectIds'.",
     "inputSchema": [
       "dfIDs",
       "projectKey",
@@ -9567,7 +9602,7 @@ Expected Output: Issue priority and type updated successfully.
 \`\`\`
 Expected Output: Affected release and affected cycles updated successfully.
 
-**Hints:** 1. INTERNAL ISSUES ONLY: if the project's Issue module is integrated with Jira or Azure (isExtTrackerConfigured=true in 'Fetch QMetry Project Info'; the server checks this itself), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key to get its id; entityKey is optional and only used for validation. 3. Send DefectId plus only the fields to change. IDs come from 'Fetch Custom Lists': issueType → issueType[].id, issuePriority → issuePriority[].id; issueOwner → customListObjs.users[].id from 'Fetch QMetry Project Info'. 4. RELEASE/CYCLE: resolve IDs with 'Fetch Cycles' (releaseName and filter.name). Each row has both IDs: pass affectedRelease: <releaseId> (one number here, not an array as in 'Create Defect or Issue') and affectedCycles: [<cycleId>, ...]. If the user named only a release, get its releaseId from 'Fetch Releases'. If the release or cycle isn't found, leave that field out and tell the user. 5. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 6. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='IS') has no value on the issue (check with 'Fetch Issue Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the issue cannot be updated without it. 7. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 8. If 'Fetch UDF Layout' returns systemFields: [] (it sometimes does), treat summary, issueType and issuePriority as mandatory. 9. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (owner→issueOwner via customListObjs.users ('Fetch QMetry Project Info'), priority→issuePriority via issuePriority, type→issueType via issueType). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole issue update. 10. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 11. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 12. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 13. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 14. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { is_field: 'value' }, UDF: { is_field: { fieldID: 3001, value: 'value' } }.",
+**Hints:** 1. INTERNAL ISSUES ONLY: if the project's Issue module is integrated with Jira or Azure (isExtTrackerConfigured=true in 'Fetch QMetry Project Info'; the server checks this itself), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. DefectId is the numeric issue ID (data[].id from 'Fetch Defects or Issues'). For an issue key (e.g. MAC-IS-10), first fetch the issue by key (filter.entityKey) to get its id; entityKey is optional and only used for validation. 3. Send DefectId plus only the fields to change. IDs come from 'Fetch Custom Lists': issueType → issueType[].id, issuePriority → issuePriority[].id; issueOwner → customListObjs.users[].id from 'Fetch QMetry Project Info'. 4. RELEASE/CYCLE: resolve IDs with 'Fetch Cycles' (releaseName and filter.name). Each row has both IDs: pass affectedRelease: <releaseId> (one number here, not an array as in 'Create Defect or Issue') and affectedCycles: [<cycleId>, ...]. If the user named only a release, get its releaseId from 'Fetch Releases'. If the release or cycle isn't found, leave that field out and tell the user. 5. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 6. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='IS') has no value on the issue (check with 'Fetch Issue Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the issue cannot be updated without it. 7. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 8. If 'Fetch UDF Layout' returns systemFields: [] (it sometimes does), treat summary, issueType and issuePriority as mandatory. 9. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (owner→issueOwner via customListObjs.users ('Fetch QMetry Project Info'), priority→issuePriority via issuePriority, type→issueType via issueType). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole issue update. 10. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 11. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='IS', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 12. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 13. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 14. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { is_field: 'value' }, UDF: { is_field: { fieldID: 3001, value: 'value' } }.",
     "inputSchema": [
       "DefectId",
       "UDF",
