@@ -35,6 +35,19 @@ export function parseUdfJson(udfjson: unknown): Record<string, unknown> {
     : {};
 }
 
+/** The `<name>From` / `<name>To` filters QMetry takes for a system date. */
+export function systemDateFilter(
+  name: "createdDate" | "updatedDate" | "dateLastExecuted",
+  date: string | { from?: string; to?: string } | undefined,
+) {
+  const { from, to } =
+    typeof date === "string" ? { from: date, to: date } : (date ?? {});
+  return {
+    ...(from ? { [`${name}From`]: from } : {}),
+    ...(to ? { [`${name}To`]: to } : {}),
+  };
+}
+
 /**
  * Top-level keys QMetry list endpoints return for the web grid only: column
  * layout, filter-menu definitions, saved-view info, and echoes of request

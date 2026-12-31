@@ -6345,7 +6345,7 @@ Expected Output: Array of statuses, each { id, name, displayName, priority, defa
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' and use data[<index>].id of the matching suite.
+- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' (filter.entityKey for a key like MAC-TS-12) and use data[].tsID.
 - tsFolderID (number): Test Suite folder ID. CRITICAL: the parameter name is 'tsFolderID' — do NOT use 'testSuiteFolderId', 'folderId', 'folderID', or other variants. Accepts a string or number. Get from project info response → projectInfo.rootFolders.TS.id. Use 'Fetch QMetry Project Info' first if not provided by user.
 - gridName (string): Grid Name to be displayed (default 'TESTEXECUTIONLIST')
 - start (number): Start index for pagination - defaults to 0 (default: 0)
@@ -6419,7 +6419,7 @@ Expected Output: Active executions that are not archived
 \`\`\`
 Expected Output: Paginated list of executions with 25 items per page using specific grid configuration
 
-**Hints:** 1. CRITICAL: tsID parameter is REQUIRED - this is the Test Suite numeric ID 2. HOW TO GET tsID: 3. 1. Call API 'Testsuite/Fetch Testsuite' to get available test suites 4. 2. From the response, get value of following attribute -> data[<index>].id 5. 3. Example: Test Suite 'Regression Suite' might have ID 194955 6. HOW TO GET tsFolderID (optional): 7. 1. Call API 'Testsuite/List of folders' to get test suite folders 8. 2. From the response, get value of following attribute -> data[<index>].id 9. 3. Example: Test Suite folder might have ID 126554 10. FILTER CAPABILITIES: Extensive filtering by execution properties 11. FILTER FIELDS: releaseID (list), cycleID (list), platformID (list), isAutomatedFlag (boolean), isArchived (list) 12. RELEASE/CYCLE FILTERING: Use numeric IDs in list format (release IDs from 'Fetch Releases', cycle IDs from 'Fetch Cycles') 13. PLATFORM FILTERING: Use numeric platform IDs (platformId from 'Fetch Platforms') 14. AUTOMATION STATUS: Use boolean true/false for isAutomatedFlag field 15. ARCHIVE STATUS: 0=Active executions, 1=Archived executions 16. GRID NAME: Default is 'TESTEXECUTIONLIST' - used for execution list display configuration 17. VIEW ID: Optional numeric identifier for specific execution view configurations 18. Multiple filter conditions are combined with AND logic 19. Use pagination for large execution result sets (start, page, limit parameters) 20. This tool is essential for test execution analysis and reporting 21. Critical for monitoring test suite performance and execution trends 22. Use for compliance reporting and execution audit trails 23. Essential for test execution planning and resource optimization 24. LINKED DEFECTS/ISSUES: Each execution record can expose TWO separate defect counts - 'linkedDfCount' is the count of defects/issues linked to the TEST EXECUTION itself, and 'linkedStepDfCount' is the count of defects/issues linked to that execution's TEST STEP executions. Whenever asked about linked defects/issues for an execution, report BOTH counts (linkedDfCount and linkedStepDfCount) - do not report only one.",
+**Hints:** 1. CRITICAL: tsID parameter is REQUIRED - this is the Test Suite numeric ID 2. HOW TO GET tsID: 3. 1. Call 'Fetch Test Suites' (filter.entityKey for a key, filter.name for a name) 4. 2. From the response, get value of following attribute -> data[].tsID 5. 3. Example: Test Suite 'Regression Suite' might have ID 194955 6. HOW TO GET tsFolderID (optional): 7. 1. Call API 'Testsuite/List of folders' to get test suite folders 8. 2. From the response, get value of following attribute -> data[<index>].id 9. 3. Example: Test Suite folder might have ID 126554 10. FILTER CAPABILITIES: Extensive filtering by execution properties 11. FILTER FIELDS: releaseID (list), cycleID (list), platformID (list), isAutomatedFlag (boolean), isArchived (list) 12. RELEASE/CYCLE FILTERING: Use numeric IDs in list format (release IDs from 'Fetch Releases', cycle IDs from 'Fetch Cycles') 13. PLATFORM FILTERING: Use numeric platform IDs (platformId from 'Fetch Platforms') 14. AUTOMATION STATUS: Use boolean true/false for isAutomatedFlag field 15. ARCHIVE STATUS: 0=Active executions, 1=Archived executions 16. GRID NAME: Default is 'TESTEXECUTIONLIST' - used for execution list display configuration 17. VIEW ID: Optional numeric identifier for specific execution view configurations 18. Multiple filter conditions are combined with AND logic 19. Use pagination for large execution result sets (start, page, limit parameters) 20. This tool is essential for test execution analysis and reporting 21. Critical for monitoring test suite performance and execution trends 22. Use for compliance reporting and execution audit trails 23. Essential for test execution planning and resource optimization 24. LINKED DEFECTS/ISSUES: Each execution record can expose TWO separate defect counts - 'linkedDfCount' is the count of defects/issues linked to the TEST EXECUTION itself, and 'linkedStepDfCount' is the count of defects/issues linked to that execution's TEST STEP executions. Whenever asked about linked defects/issues for an execution, report BOTH counts (linkedDfCount and linkedStepDfCount) - do not report only one.",
     "inputSchema": [
       "filter",
       "gridName",
@@ -6648,7 +6648,7 @@ Total linked issues: 1
 \`\`\`
 Expected Output: Header, total count and issues 11-20 linked to the execution
 
-**Hints:** 1. HOW TO GET tsRunID: 2. A) If the user provides the execution / test suite run ID, pass it directly as tsRunID. 3. B) Otherwise the user MUST provide all four: Test Suite, Release, Cycle and Platform. If any is missing, ASK the user for it — do not assume defaults. 4.    1. Resolve the test suite numeric ID (tsID) with 'Fetch Test Suites' (data[<index>].id; e.g. filter by entityKeyId for a key like PT-TS-1). 5.    2. Resolve the release and cycle IDs with one 'Fetch Cycles' call (releaseName and filter.name; each row has releaseId and cycleId), and the platform ID with 'Fetch Platforms'. 6.    3. Call 'Fetch Executions by Test Suite' with tsID and filter '[{"type":"list","value":[releaseId],"field":"releaseID"},{"type":"list","value":[cycleId],"field":"cycleID"},{"type":"list","value":[platformId],"field":"platformID"}]'. 7.    4. Take data[<index>].tsRunID from the matching execution and pass it as tsRunID. 8.    - If exactly one execution matches, use it. 9.    - If MORE THAN ONE execution matches, show the matches (test suite, release, cycle, platform, tsRunID) and ASK the user to pick one. Do not pick for them. 10.    - If NONE match, tell the user no execution exists for that combination and do not call this tool. 11. CRITICAL: the parameter name is 'tsRunID' (capital R) — not 'tsrunID' as used by 'Fetch Test Case Runs by Test Suite Run'. 12. Filtering and sorting are not supported by this tool yet. 13. DISPLAY RULES: 14. 1. ALWAYS show the response 'header' first: Test Suite Key (testSuiteKey), Test Suite Summary (testSuiteSummary), Release (release), Cycle (cycle), Platform (platform). 15. 2. ALWAYS show the total count ('total'). 16. 3. Show the 'data' array as a table with columns: Issue Key (entityKey) | Summary (summary) | Type (issueType) | State (issueState) | Priority (issuePriority). 17. 4. If the user asks for other fields (e.g. associatedCycle, attachmentCount, linkedExecutionCount, dfId), add those columns. 18. 5. If 'total' is 0, still show the header and say no issues are linked to this execution. 19. 6. If 'total' is greater than the rows returned, say more issues exist and offer the next page (increase page/start). 20. dfId in each row is the numeric issue ID — use it as defectId for 'Fetch Issue Details'.",
+**Hints:** 1. HOW TO GET tsRunID: 2. A) If the user provides the execution / test suite run ID, pass it directly as tsRunID. 3. B) Otherwise the user MUST provide all four: Test Suite, Release, Cycle and Platform. If any is missing, ASK the user for it — do not assume defaults. 4.    1. Resolve the test suite numeric ID (tsID) with 'Fetch Test Suites' (data[].tsID; use filter.entityKey for a key like PT-TS-1). 5.    2. Resolve the release and cycle IDs with one 'Fetch Cycles' call (releaseName and filter.name; each row has releaseId and cycleId), and the platform ID with 'Fetch Platforms'. 6.    3. Call 'Fetch Executions by Test Suite' with tsID and filter '[{"type":"list","value":[releaseId],"field":"releaseID"},{"type":"list","value":[cycleId],"field":"cycleID"},{"type":"list","value":[platformId],"field":"platformID"}]'. 7.    4. Take data[<index>].tsRunID from the matching execution and pass it as tsRunID. 8.    - If exactly one execution matches, use it. 9.    - If MORE THAN ONE execution matches, show the matches (test suite, release, cycle, platform, tsRunID) and ASK the user to pick one. Do not pick for them. 10.    - If NONE match, tell the user no execution exists for that combination and do not call this tool. 11. CRITICAL: the parameter name is 'tsRunID' (capital R) — not 'tsrunID' as used by 'Fetch Test Case Runs by Test Suite Run'. 12. Filtering and sorting are not supported by this tool yet. 13. DISPLAY RULES: 14. 1. ALWAYS show the response 'header' first: Test Suite Key (testSuiteKey), Test Suite Summary (testSuiteSummary), Release (release), Cycle (cycle), Platform (platform). 15. 2. ALWAYS show the total count ('total'). 16. 3. Show the 'data' array as a table with columns: Issue Key (entityKey) | Summary (summary) | Type (issueType) | State (issueState) | Priority (issuePriority). 17. 4. If the user asks for other fields (e.g. associatedCycle, attachmentCount, linkedExecutionCount, dfId), add those columns. 18. 5. If 'total' is 0, still show the header and say no issues are linked to this execution. 19. 6. If 'total' is greater than the rows returned, say more issues exist and offer the next page (increase page/start). 20. dfId in each row is the numeric issue ID — use it as defectId for 'Fetch Issue Details'.",
     "inputSchema": [
       "limit",
       "page",
@@ -8202,7 +8202,7 @@ Expected Output: Linked test cases with that priority
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' and use data[<index>].id of the matching suite.
+- tsID (number) *required*: Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' (filter.entityKey for a key like MAC-TS-12) and use data[].tsID.
 - getLinked (boolean): True (default) returns test cases linked to this test suite; false returns test cases not linked to it. (default: true)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
 - page (number): Page number to return (starts from 1) (default: 1)
@@ -8244,7 +8244,7 @@ Expected Output: data[] of test cases that are not in the suite
 \`\`\`
 Expected Output: Up to 25 linked test cases in that state
 
-**Hints:** 1. tsID is the numeric test suite ID, not the key and not tsFolderID: for a key like MAC-TS-12, call 'Fetch Test Suites' with an entityKeyId filter and use data[].id. 2. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner (list). 3. List values are numeric IDs from 'Fetch Custom Lists' (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
+**Hints:** 1. tsID is the numeric test suite ID, not the key and not tsFolderID: for a key like MAC-TS-12, call 'Fetch Test Suites' with filter.entityKey and use data[].tsID. 2. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner (list). 3. List values are numeric IDs from 'Fetch Custom Lists' (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "filter",
       "getLinked",
@@ -8389,100 +8389,128 @@ Expected Output: Full test suite detail object with UDFTypeData, UDF field value
       "readOnlyHint": true,
       "title": "QMetry: Fetch Test Suites",
     },
-    "description": "Fetch QMetry test suites
+    "description": "List or search the test suites of a QMetry project, one page at a time, or look up test suites by key
 
 **Toolset:** Test Suites
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- folderPath (string): Folder path for test suites - SYSTEM AUTOMATICALLY SETS TO ROOT. Leave empty unless you want specific folder. System will automatically use empty string "" (root directory). Only specify if user wants specific folder like "Automation/Regression". (default: "")
-- start (number): Start index for pagination - defaults to 0 (default: 0)
-- page (number): Page number to return (starts from 1) (default: 1)
-- limit (number): Number of records (default 10). (default: 10)
-- scope (string): Scope of the operation - defines the context for data retrieval. Common values: 'project' (default), 'folder', 'release', 'cycle'. Applies to any entity type being fetched or operated upon. (default: "project")
-- getSubEntities (boolean): Whether to include sub-entities.
-- filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
-- udfFilter (string): User-defined field filter as JSON string (default '[]') (default: "[]")
-- sort (string): Sort Records - refer json schema, Possible property - entityKey, name, testsuiteStatus, linkedPlatformCount, linkedTcCount, createdDate, createdByAlias, updatedDate, updatedByAlias, attachmentCount, owner, remExecutionTime, totalExecutionTime (default: "[{\\"property\\":\\"name\\",\\"direction\\":\\"ASC\\"}]")
+- limit (number): Test suites per page, 1 to 500 (default 10). (default: 10)
+- next (string): Cursor for the following page: pagination.next of the previous response, unchanged. It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.
+- filter (object): Only test suites matching every given field are returned.
+- fields (array): Fields to return for each test suite, instead of the default ones (see the tool's output). Standard fields: tsID, entityKey, name, testSuiteState, testsuiteStatus, testsuiteOwner, platform, releaseNameList, cycleNameList, folderPath, folderMappings, linkedTcCount, linkedPlatform, attachmentCount, totalTestRunExecution, totalExecutionTime, dateLastExecuted, reflectCreated, isArchived, createdBy, createdDate, updatedBy, updatedDate. Add a custom field by its name. tsID and entityKey always come back.
 
-**Output Description:** JSON object with 'data' array containing test suites and pagination info
+**Output Description:** JSON object with data (test suites) and pagination { hasMore, next }. tsID is the numeric test suite ID other tools take as tsID, qmTsId or id; entityKey is the key. Default fields: tsID, entityKey, name, testSuiteState, testsuiteStatus, testsuiteOwner, platform, releaseNameList, cycleNameList, linkedTcCount, folderPath, createdBy, createdDate. A field without a value is an empty string. Dates are in the API key user's own date format.
 
-**Use Cases:** 1. List all test suites in a project 2. Search for specific test suites using filters 3. Browse test suites in specific folders 4. Get paginated test suite results
+**Use Cases:** 1. Resolve test suite keys to the numeric tsID 2. List a project's or folder's test suites 3. Find the test suites of a release, cycle or platform 4. Find test suites by state, owner, creator, date or words in the name 5. Read or filter by custom field values across many test suites 6. Find archived test suites
 
 **Examples:**
-1. Get all test suites from project MAC
+1. List the project's active test suites
 \`\`\`json
 {
   "projectKey": "MAC"
 }
 \`\`\`
-Expected Output: List of test suites from project MAC
+Expected Output: First 10 active test suites, oldest first, with the default fields and pagination
 
-2. Get all test suites from UT project
-\`\`\`json
-{
-  "projectKey": "UT"
-}
-\`\`\`
-Expected Output: List of test suites from UT project
-
-3. Get test suites by release/cycle filter
+2. Resolve test suite keys to IDs
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[55178],\\"type\\":\\"list\\",\\"field\\":\\"release\\"},{\\"value\\":[111577],\\"type\\":\\"list\\",\\"field\\":\\"cycle\\"}]"
+  "filter": {
+    "entityKey": [
+      "MAC-TS-1684",
+      "MAC-TS-1685"
+    ]
+  }
 }
 \`\`\`
-Expected Output: Test suites associated with Release 8.12 (ID: 55178) and Cycle 8.12.1 (ID: 111577)
+Expected Output: Both test suites with their tsID
 
-4. Get test suites by release only
+3. Test suites of a release and cycle
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[55178],\\"type\\":\\"list\\",\\"field\\":\\"release\\"}]"
+  "filter": {
+    "releaseNameList": [
+      "Release 8.12"
+    ],
+    "cycleNameList": [
+      "Cycle 8.12.1"
+    ]
+  },
+  "limit": 100
 }
 \`\`\`
-Expected Output: All test suites associated with Release 8.12 (ID: 55178)
+Expected Output: First 100 active test suites linked to Release 8.12 and to Cycle 8.12.1
 
-5. Get test suites by cycle only
+4. Test suites on Chrome or Edge with the word 'login', last executed in December 2026
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[111577],\\"type\\":\\"list\\",\\"field\\":\\"cycle\\"}]"
+  "filter": {
+    "platform": [
+      "Chrome",
+      "Edge"
+    ],
+    "name": "login",
+    "dateLastExecuted": {
+      "from": "2026-12-01",
+      "to": "2026-12-31"
+    }
+  }
 }
 \`\`\`
-Expected Output: All test suites associated with Cycle 8.12.1 (ID: 111577)
+Expected Output: Active test suites matching all three filters
 
-6. Search for specific test suite by entity key
+5. Test suites of a folder and its subfolders
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-TS-1684\\",\\"field\\":\\"entityKeyId\\"}]"
+  "filter": {
+    "folderPath": "/Mobile App/Regression"
+  }
 }
 \`\`\`
-Expected Output: Test suites matching the entity key criteria
+Expected Output: First 10 active test suites in that folder tree
 
-7. Search for multiple test suites by comma-separated entity keys
+6. Get the following page
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-TS-1684,MAC-TS-1685,MAC-TS-1686\\",\\"field\\":\\"entityKeyId\\"}]"
+  "next": "<pagination.next of the previous response>",
+  "limit": 10
 }
 \`\`\`
-Expected Output: Test suites matching any of the specified entity keys
+Expected Output: The next 10 test suites, with the first call's filter
 
-**Hints:** 1. PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID. 2. For search by test suite key (like MAC-TS-1684), use filter: '[{"type":"string","value":"MAC-TS-1684","field":"entityKeyId"}]' 3. RELEASE/CYCLE FILTERING: Use release and cycle IDs, not names, for filtering 4. For release filter: '[{"value":[releaseId],"type":"list","field":"release"}]' 5. For cycle filter: '[{"value":[cycleId],"type":"list","field":"cycle"}]' 6. For combined release+cycle: '[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]' 7. Get release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' before filtering 8. FILTER FIELDS: name, release, cycle, platform, isArchived, testsuiteStatus, createdByAlias, createdDate, entityKeyId, attachmentCount, linkedPlatformCount, linkedTcCount, updatedByAlias, updatedDate, owner, remExecutionTime, and totalExecutionTime 9. SORT FIELDS: entityKey, name, testsuiteStatus, linkedPlatformCount, linkedTcCount, createdDate, createdByAlias, updatedDate, updatedByAlias, attachmentCount, remExecutionTime, and totalExecutionTime 10. For multiple entity keys, use comma-separated values in filter 11. Use empty string '' as folderPath for root directory",
+7. Filter by a custom field and return it
+\`\`\`json
+{
+  "projectKey": "MAC",
+  "filter": {
+    "customFields": {
+      "Browser": [
+        "Chrome"
+      ]
+    }
+  },
+  "fields": [
+    "entityKey",
+    "name",
+    "Browser"
+  ]
+}
+\`\`\`
+Expected Output: Matching test suites with tsID, entityKey, name and Browser
+
+**Hints:** 1. PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey, limit and fields. There is no page number. To change the filter, start again without next. 2. 'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next. 3. There is no total count. To count test suites, page through all of them with limit 500 and fields ['entityKey'], and say so if you stop early. 4. ORDER: always oldest first, and it cannot be changed. For recent test suites, filter by createdDate, updatedDate or dateLastExecuted. 5. NAMES, NOT IDS: testSuiteState, testsuiteStatus, platform, releaseNameList, cycleNameList and the people filters take the full names shown in the results; testSuiteState also needs the same capitals ('New', not 'new'). A name that does not exist returns no rows and no error, so check it before telling the user there are none: states with 'Fetch Custom Lists', platforms with 'Fetch Platforms'. 6. RELEASE/CYCLE: exact names, always as lists. If the user gave part of a name or an ID, get the exact name from 'Fetch Releases' or 'Fetch Cycles' first. Cycle names repeat across releases (e.g. 'Default Cycle'), so give the release too. 7. RELEASE AND CYCLE TOGETHER: for now QMetry checks each one separately, so a suite in several releases can be returned although it is not in that cycle of that release. Before reporting a suite whose releaseNameList has more than one release, confirm it with 'Fetch Executions by Test Suite': releaseName and cycleName must be in the same row. 8. NAME SEARCH matches whole words, and words under 3 characters are ignored. For a full name put it in double quotes inside the text: '"tcrun A5"'. If nothing is found, retry with word* before telling the user there are none. 9. ARCHIVED test suites are left out unless filter.isArchived is true, which returns archived ones only. If a key is not found, retry with isArchived: true. 10. CUSTOM FIELDS: get their exact names and types from 'Fetch UDF Layout' (entityType 'TS'). They are returned only when listed in fields. 11. Execution time cannot be used as a filter, and for now QMetry returns totalExecutionTime as 0 for every test suite. Do not report it as the real time. 12. The description is not available here: use 'Fetch Test Suite Details' with the suite's tsID as id. 13. This tool needs QMetry 8.31.0 or later.",
     "inputSchema": [
+      "fields",
       "filter",
-      "folderPath",
-      "getSubEntities",
       "limit",
-      "page",
+      "next",
       "projectKey",
-      "scope",
-      "sort",
-      "start",
-      "udfFilter",
     ],
     "outputSchema": undefined,
     "title": "QMetry: Fetch Test Suites",
@@ -8852,7 +8880,7 @@ Expected Output: Results linked to Build 1.2.3, Safari 17 platform, Release 1.2,
 \`\`\`
 Expected Output: Test suite and test cases created with custom fields and UDFs
 
-**Hints:** 1. 1. CRITICAL: User MUST upload a valid result file before calling this tool 2. 2. USER FILE UPLOAD REQUIRED: Ask user to provide file in chat - system will convert to base64 3. 3. FILE REQUIREMENTS: 4.    - Supported extensions: .json, .xml, .zip 5.    - Maximum size: 30 MB 6.    - ZIP files must contain files matching the specified entityType format 7. 4. REQUIRED PARAMETERS: 8.    - file: Base64 encoded content or file path 9.    - fileName: Original filename with extension 10.    - entityType: TESTNG, CUCUMBER, JUNIT, HPUFT, QAF, or ROBOT 11. 5. ENTITY TYPES: 12.    - TESTNG: TestNG XML format 13.    - JUNIT: JUnit XML format 14.    - CUCUMBER: Cucumber JSON format 15.    - ROBOT: Robot Framework XML format 16.    - HPUFT: HP UFT format 17.    - QAF: QAF format 18. 6. AUTOMATION HIERARCHY (TestNG/JUnit only): 19.    - TestNG: 20.      * 1 (default): <class name> = Test Case, <test-method> = Test Step 21.      * 2: <test-method> = Test Case only 22.      * 3: <name> under <test> = Test Case, <test-method> = Test Step 23.    - JUnit: 24.      * 1 (default): <testsuite> = Test Case, <testcase> = Test Step 25.      * 2: <testcase> = Test Case only 26.      * 3: <testsuite> = Test Suite, <testcase> = Test Case (creates multiple test suites) 27. 7. TEST SUITE OPTIONS: 28.    - testsuiteName: Custom name for new test suite 29.    - testsuiteId: Reuse existing test suite by ID or Entity Key (e.g., 'PROJ-TS-42') 30.    - tsFolderPath: Create test suite in specific folder (e.g., '/Automation/Regression') 31.    - Note: testsuiteName/testsuiteId ignored if automationHierarchy=3 for JUnit or =2 for ROBOT 32. 8. TEST CASE OPTIONS: 33.    - tcFolderPath: Create test cases in specific folder (e.g., '/Automation/API Tests') 34.    - Folders created automatically if they don't exist 35. 9. LINKING OPTIONS: 36.    - platformID: Platform ID or name (e.g., 'Chrome 120', 'Safari 17') 37.    - projectID: Project ID, key, or name (overrides header project) 38.    - releaseID: Release ID or name (requires projectID) 39.    - cycleID: Cycle ID or name (requires releaseID and projectID) 40.    - buildID: Build ID or name 41. 10. GET IDs FROM OTHER TOOLS: 42.     - Platform IDs: Use platformId from 'Fetch Platforms' 43.     - Project IDs: Use 'Project/List' API (FETCH_PROJECTS tool) 44.     - Release IDs: Use releaseId from 'Fetch Releases' 45.     - Cycle IDs: Use cycleId from 'Fetch Cycles' (each row also has its releaseId) 46.     - Build IDs: Use buildId from 'Fetch Builds' 47.     - Test Suite IDs: Use 'Testsuite/Fetch' API (FETCH_TEST_SUITES tool) 48. 11. CUSTOM FIELDS (testcase_fields): 49.     - JSON string with system fields and UDFs 50.     - System fields: component, priority, testCaseState, testCaseType, testcaseOwner, estimatedTime, description 51.     - Example: {"component":["API"], "priority":"High", "testcaseOwner":"user"} 52.     - Ignored if reusing existing test case 53. 12. CUSTOM FIELDS (testsuite_fields): 54.     - JSON string with system fields and UDFs 55.     - System fields: testSuiteState, testsuiteOwner, description 56.     - Example: {"testSuiteState":"Open", "testsuiteOwner":"user"} 57.     - Ignored if reusing existing test suite 58. 13. USER DEFINED FIELDS (UDFs): 59.     - Include in testcase_fields or testsuite_fields under 'userDefinedFields' key 60.     - Example: {"userDefinedFields": {"reviewedDate": "11-20-2024", "environment": "Staging"}} 61.     - UDF types: STRING, LARGETEXT, LOOKUPLIST, MULTILOOKUPLIST, DATEPICKER, NUMBER 62.     - See tool metadata for UDF validation rules and auto-create behavior 63. 14. SKIP WARNING OPTIONS: 64.     - skipWarning='0' (default): Fail import if test case summary >255 characters 65.     - skipWarning='1': Truncate summary to 255 characters and continue import 66. 15. MATCHING BEHAVIOR: 67.     - is_matching_required='true' (default): Create new TC/version if summary/steps don't match 68.     - is_matching_required='false': Reuse existing TC version if entity key or summary matches 69. 16. IMPORT BEHAVIOR EXAMPLES: 70.     - Only file + entityType → Auto-generated test suite, 'No Platform', test cases auto-linked 71.     - file + entityType + platformID → Auto-generated test suite with specified platform 72.     - file + entityType + testsuiteId → Results updated in existing test suite 73.     - file + entityType + platformID + testsuiteId → Results updated in existing test suite with platform 74. 17. FOLDER CREATION: 75.     - If tsFolderPath or tcFolderPath specified and doesn't exist, it will be created automatically 76.     - Use forward slashes for folder paths (e.g., '/Parent/Child') 77. 18. ESTIMATED TIME FORMAT: 78.     - Format: '2h:30m:15s' or '4h' or '7m' or '0s' 79.     - Range: 0 to 99999 minutes 80. 19. OWNER FIELDS: 81.     - Use userAlias (username) not display name 82.     - testcaseOwner: User must have Test Case module rights 83.     - testsuiteOwner: User must have Test Suite module rights 84.     - Owner not set if user not found or lacks permissions 85. 20. LOOKUPLIST/MULTILOOKUPLIST BEHAVIOR: 86.     - If value doesn't exist and auto-create is ON: Value added to list 87.     - If value doesn't exist and auto-create is OFF: Field blank or default value 88.     - MULTILOOKUPLIST: New values added, old values persist 89. 21. MANDATORY FIELD VALIDATION: 90.     - If mandatory system/UDF field missing: 91.       * Auto-create OFF + value doesn't exist = Import FAIL 92.       * Auto-create ON + value doesn't exist = Import SUCCESS (value created) 93.       * Value exists = Import SUCCESS 94. 22. ERROR HANDLING: 95.     - Check file size before upload (must be ≤30 MB) 96.     - Validate file extension matches entityType 97.     - Ensure required dependencies: cycleID requires releaseID and projectID 98.     - If import fails, check QMetry UI for detailed error messages 99. 23. WORKFLOW: 100.     Step 1: Ask user to upload result file in chat 101.     Step 2: System converts file to base64 102.     Step 3: Collect entityType and optional parameters 103.     Step 4: Call this tool with file data and configuration 104.     Step 5: QMetry processes file and creates/updates test artifacts 105.     Step 6: Return import results with test suite and execution details 106. 24. USER INTERACTION REQUIRED: 107.     - ALWAYS ask user to upload file before calling this tool 108.     - Display supported formats: .json, .xml, .zip (up to 30 MB) 109.     - Ask for entityType (framework used) 110.     - Ask for optional parameters based on user's needs 111. 25. PERFORMANCE TIPS: 112.     - For large imports, consider using ZIP files 113.     - Reusing existing test suites is faster than creating new ones 114.     - Use automationHierarchy wisely to control test case/suite structure",
+**Hints:** 1. 1. CRITICAL: User MUST upload a valid result file before calling this tool 2. 2. USER FILE UPLOAD REQUIRED: Ask user to provide file in chat - system will convert to base64 3. 3. FILE REQUIREMENTS: 4.    - Supported extensions: .json, .xml, .zip 5.    - Maximum size: 30 MB 6.    - ZIP files must contain files matching the specified entityType format 7. 4. REQUIRED PARAMETERS: 8.    - file: Base64 encoded content or file path 9.    - fileName: Original filename with extension 10.    - entityType: TESTNG, CUCUMBER, JUNIT, HPUFT, QAF, or ROBOT 11. 5. ENTITY TYPES: 12.    - TESTNG: TestNG XML format 13.    - JUNIT: JUnit XML format 14.    - CUCUMBER: Cucumber JSON format 15.    - ROBOT: Robot Framework XML format 16.    - HPUFT: HP UFT format 17.    - QAF: QAF format 18. 6. AUTOMATION HIERARCHY (TestNG/JUnit only): 19.    - TestNG: 20.      * 1 (default): <class name> = Test Case, <test-method> = Test Step 21.      * 2: <test-method> = Test Case only 22.      * 3: <name> under <test> = Test Case, <test-method> = Test Step 23.    - JUnit: 24.      * 1 (default): <testsuite> = Test Case, <testcase> = Test Step 25.      * 2: <testcase> = Test Case only 26.      * 3: <testsuite> = Test Suite, <testcase> = Test Case (creates multiple test suites) 27. 7. TEST SUITE OPTIONS: 28.    - testsuiteName: Custom name for new test suite 29.    - testsuiteId: Reuse existing test suite by ID or Entity Key (e.g., 'PROJ-TS-42') 30.    - tsFolderPath: Create test suite in specific folder (e.g., '/Automation/Regression') 31.    - Note: testsuiteName/testsuiteId ignored if automationHierarchy=3 for JUnit or =2 for ROBOT 32. 8. TEST CASE OPTIONS: 33.    - tcFolderPath: Create test cases in specific folder (e.g., '/Automation/API Tests') 34.    - Folders created automatically if they don't exist 35. 9. LINKING OPTIONS: 36.    - platformID: Platform ID or name (e.g., 'Chrome 120', 'Safari 17') 37.    - projectID: Project ID, key, or name (overrides header project) 38.    - releaseID: Release ID or name (requires projectID) 39.    - cycleID: Cycle ID or name (requires releaseID and projectID) 40.    - buildID: Build ID or name 41. 10. GET IDs FROM OTHER TOOLS: 42.     - Platform IDs: Use platformId from 'Fetch Platforms' 43.     - Project IDs: Use 'Project/List' API (FETCH_PROJECTS tool) 44.     - Release IDs: Use releaseId from 'Fetch Releases' 45.     - Cycle IDs: Use cycleId from 'Fetch Cycles' (each row also has its releaseId) 46.     - Build IDs: Use buildId from 'Fetch Builds' 47.     - Test Suite IDs: Use tsID from 'Fetch Test Suites' 48. 11. CUSTOM FIELDS (testcase_fields): 49.     - JSON string with system fields and UDFs 50.     - System fields: component, priority, testCaseState, testCaseType, testcaseOwner, estimatedTime, description 51.     - Example: {"component":["API"], "priority":"High", "testcaseOwner":"user"} 52.     - Ignored if reusing existing test case 53. 12. CUSTOM FIELDS (testsuite_fields): 54.     - JSON string with system fields and UDFs 55.     - System fields: testSuiteState, testsuiteOwner, description 56.     - Example: {"testSuiteState":"Open", "testsuiteOwner":"user"} 57.     - Ignored if reusing existing test suite 58. 13. USER DEFINED FIELDS (UDFs): 59.     - Include in testcase_fields or testsuite_fields under 'userDefinedFields' key 60.     - Example: {"userDefinedFields": {"reviewedDate": "11-20-2024", "environment": "Staging"}} 61.     - UDF types: STRING, LARGETEXT, LOOKUPLIST, MULTILOOKUPLIST, DATEPICKER, NUMBER 62.     - See tool metadata for UDF validation rules and auto-create behavior 63. 14. SKIP WARNING OPTIONS: 64.     - skipWarning='0' (default): Fail import if test case summary >255 characters 65.     - skipWarning='1': Truncate summary to 255 characters and continue import 66. 15. MATCHING BEHAVIOR: 67.     - is_matching_required='true' (default): Create new TC/version if summary/steps don't match 68.     - is_matching_required='false': Reuse existing TC version if entity key or summary matches 69. 16. IMPORT BEHAVIOR EXAMPLES: 70.     - Only file + entityType → Auto-generated test suite, 'No Platform', test cases auto-linked 71.     - file + entityType + platformID → Auto-generated test suite with specified platform 72.     - file + entityType + testsuiteId → Results updated in existing test suite 73.     - file + entityType + platformID + testsuiteId → Results updated in existing test suite with platform 74. 17. FOLDER CREATION: 75.     - If tsFolderPath or tcFolderPath specified and doesn't exist, it will be created automatically 76.     - Use forward slashes for folder paths (e.g., '/Parent/Child') 77. 18. ESTIMATED TIME FORMAT: 78.     - Format: '2h:30m:15s' or '4h' or '7m' or '0s' 79.     - Range: 0 to 99999 minutes 80. 19. OWNER FIELDS: 81.     - Use userAlias (username) not display name 82.     - testcaseOwner: User must have Test Case module rights 83.     - testsuiteOwner: User must have Test Suite module rights 84.     - Owner not set if user not found or lacks permissions 85. 20. LOOKUPLIST/MULTILOOKUPLIST BEHAVIOR: 86.     - If value doesn't exist and auto-create is ON: Value added to list 87.     - If value doesn't exist and auto-create is OFF: Field blank or default value 88.     - MULTILOOKUPLIST: New values added, old values persist 89. 21. MANDATORY FIELD VALIDATION: 90.     - If mandatory system/UDF field missing: 91.       * Auto-create OFF + value doesn't exist = Import FAIL 92.       * Auto-create ON + value doesn't exist = Import SUCCESS (value created) 93.       * Value exists = Import SUCCESS 94. 22. ERROR HANDLING: 95.     - Check file size before upload (must be ≤30 MB) 96.     - Validate file extension matches entityType 97.     - Ensure required dependencies: cycleID requires releaseID and projectID 98.     - If import fails, check QMetry UI for detailed error messages 99. 23. WORKFLOW: 100.     Step 1: Ask user to upload result file in chat 101.     Step 2: System converts file to base64 102.     Step 3: Collect entityType and optional parameters 103.     Step 4: Call this tool with file data and configuration 104.     Step 5: QMetry processes file and creates/updates test artifacts 105.     Step 6: Return import results with test suite and execution details 106. 24. USER INTERACTION REQUIRED: 107.     - ALWAYS ask user to upload file before calling this tool 108.     - Display supported formats: .json, .xml, .zip (up to 30 MB) 109.     - Ask for entityType (framework used) 110.     - Ask for optional parameters based on user's needs 111. 25. PERFORMANCE TIPS: 112.     - For large imports, consider using ZIP files 113.     - Reusing existing test suites is faster than creating new ones 114.     - Use automationHierarchy wisely to control test case/suite structure",
     "inputSchema": [
       "automationHierarchy",
       "buildID",
@@ -8946,7 +8974,7 @@ Expected Output: Issues 5054834, 5054835 linked to testcase run 567890 successfu
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- qmTsId (number) *required*: Id of Test Suite (required). CRITICAL: the parameter name is 'qmTsId' — do NOT use 'tsId', 'testSuiteId', 'tsID', or other variants. Accepts a string or number. To get the qmTsId - Call API 'Testsuite/Fetch Testsuite'. From the response, get value -> data[<index>].id
+- qmTsId (number) *required*: Id of Test Suite (required). CRITICAL: the parameter name is 'qmTsId' — do NOT use 'tsId', 'testSuiteId', 'tsID', or other variants. Accepts a string or number. To get it: call 'Fetch Test Suites' (filter.entityKey for a key like MAC-TS-12) and use data[].tsID.
 - qmPlatformId (string) *required*: Comma-separated Platform IDs (required). CRITICAL: the parameter name is 'qmPlatformId' — do NOT use 'platformId', 'platformID', 'platformIds', or other variants. Accepts a number or string. To get the qmPlatformId - Call 'Fetch Platforms'. From the response, get value -> data[<index>].platformId
 
 **Output Description:** JSON object with linkage status, success message, and details.
@@ -8974,7 +9002,7 @@ Expected Output: Platform 63004 linked to test suite 1511970 successfully.
 \`\`\`
 Expected Output: Platforms 63004, 63005, 63006 linked to test suite 1511970 successfully.
 
-**Hints:** 1. CRITICAL: qmTsId and qmPlatformId are REQUIRED parameters 2. To get the qmTsId (Test Suite ID): 3.   1. Call 'Testsuite/Fetch Testsuite' API 4.   2. From response, use data[<index>].id 5.   3. Example: Test Suite 'Login Tests' might have ID 1511970 6. To get the qmPlatformId (Platform ID): 7.   1. Call 'Fetch Platforms' 8.   2. From response, use data[<index>].platformId 9.   3. Example: Platform 'Chrome' might have ID 63004 10. qmPlatformId accepts comma-separated values for multiple platforms 11. Format for multiple platforms: '63004,63005,63006' 12. No spaces in the comma-separated list 13. If test suite entity key (e.g., VT-TS-12) is provided, first fetch test suites to resolve numeric ID 14. Platforms represent browsers, operating systems, devices, or custom environments 15. This tool helps organize cross-platform test execution 16. Essential for comprehensive platform coverage testing",
+**Hints:** 1. CRITICAL: qmTsId and qmPlatformId are REQUIRED parameters 2. To get the qmTsId (Test Suite ID): 3.   1. Call 'Fetch Test Suites' (filter.entityKey for a key, filter.name for a name) 4.   2. From response, use data[].tsID 5.   3. Example: Test Suite 'Login Tests' might have ID 1511970 6. To get the qmPlatformId (Platform ID): 7.   1. Call 'Fetch Platforms' 8.   2. From response, use data[<index>].platformId 9.   3. Example: Platform 'Chrome' might have ID 63004 10. qmPlatformId accepts comma-separated values for multiple platforms 11. Format for multiple platforms: '63004,63005,63006' 12. No spaces in the comma-separated list 13. If test suite entity key (e.g., VT-TS-12) is provided, first fetch test suites to resolve numeric ID 14. Platforms represent browsers, operating systems, devices, or custom environments 15. This tool helps organize cross-platform test execution 16. Essential for comprehensive platform coverage testing",
     "inputSchema": [
       "projectKey",
       "qmPlatformId",
@@ -9978,7 +10006,7 @@ Expected Output: State and owner updated (IDs from 'Fetch Custom Lists' testSuit
 \`\`\`
 Expected Output: Description updated; nothing else changed.
 
-**Hints:** 1. Both id (numeric test suite ID) and entityKey (e.g. MAC-TS-7) are required. If the user gives only the entityKey, call 'Fetch Test Suites' with a filter on entityKeyId to get the id. 2. Leave TsFolderID out unless the user names a folder — the server fills it from project info (projectInfo.rootFolders.TS.id). 3. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 4. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='TS') has no value on the test suite (check with 'Fetch Test Suite Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the test suite cannot be updated without it. 5. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 6. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (owner→testsuiteOwner via customListObjs.owner ('Fetch QMetry Project Info'), state→testSuiteState via testSuiteState). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole test suite update. 7. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 8. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 9. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 10. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 11. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { ts_field: 'value' }, UDF: { ts_field: { fieldID: 2001, value: 'value' } }.",
+**Hints:** 1. Both id (numeric test suite ID) and entityKey (e.g. MAC-TS-7) are required. If the user gives only the entityKey, call 'Fetch Test Suites' with filter.entityKey and use data[].tsID as id. 2. Leave TsFolderID out unless the user names a folder — the server fills it from project info (projectInfo.rootFolders.TS.id). 3. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 4. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='TS') has no value on the test suite (check with 'Fetch Test Suite Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the test suite cannot be updated without it. 5. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 6. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (owner→testsuiteOwner via customListObjs.owner ('Fetch QMetry Project Info'), state→testSuiteState via testSuiteState). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole test suite update. 7. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 8. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='TS', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 9. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 10. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 11. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { ts_field: 'value' }, UDF: { ts_field: { fieldID: 2001, value: 'value' } }.",
     "inputSchema": [
       "TsFolderID",
       "UDF",

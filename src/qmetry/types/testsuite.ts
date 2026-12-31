@@ -1,10 +1,10 @@
+import type { z } from "zod";
 import {
   DEFAULT_FILTER,
   DEFAULT_PAGINATION,
-  DEFAULT_SORT,
   type FilterPayload,
   type PaginationPayload,
-  type SortPayload,
+  type TestSuiteListArgsSchema,
 } from "./common";
 import type { UdfFieldValue, UdfValue } from "./udf";
 
@@ -45,18 +45,12 @@ export interface FetchTestSuitesForTestCasePayload
 }
 
 export interface FetchTestSuitesPayload
-  extends PaginationPayload,
-    FilterPayload,
-    SortPayload {
-  folderPath: string; // required
-  scope?: string; // optional - scope filter
-  getSubEntities?: boolean; // optional - whether to get sub-entities
-  udfFilter?: string; // only this API uses udfFilter
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: boolean;
+  extends Omit<
+    z.infer<typeof TestSuiteListArgsSchema>,
+    "projectKey" | "limit"
+  > {
+  projectId?: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
+  limit?: number;
 }
 
 export const DEFAULT_FETCH_TESTSUITES_FOR_TESTCASE_PAYLOAD: Omit<
@@ -180,19 +174,25 @@ export const DEFAULT_UPDATE_TESTSUITE_PAYLOAD: Omit<
   "entityKey" | "TsFolderID" | "id"
 > = {};
 
-export const DEFAULT_FETCH_TESTSUITES_PAYLOAD: FetchTestSuitesPayload = {
-  folderPath: "", // root folder
-  ...DEFAULT_PAGINATION,
-  ...DEFAULT_FILTER,
-  ...DEFAULT_SORT,
-  udfFilter: "[]",
-  scope: "cycle",
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: false,
-};
+/**
+ * Asked for by default: without `fields`, QMetry returns every custom field of
+ * the project in every row, even the empty ones.
+ */
+export const DEFAULT_TESTSUITE_FIELDS = [
+  "tsID",
+  "entityKey",
+  "name",
+  "testSuiteState",
+  "testsuiteStatus",
+  "testsuiteOwner",
+  "platform",
+  "releaseNameList",
+  "cycleNameList",
+  "linkedTcCount",
+  "folderPath",
+  "createdBy",
+  "createdDate",
+];
 
 export const DEFAULT_LINKED_PLATFORMS_TO_TESTSUITE_PAYLOAD: Omit<
   LinkedPlatformsToTestSuitePayload,

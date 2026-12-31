@@ -222,7 +222,7 @@ export const CommonFields = {
     .describe(
       "Test Suite numeric ID. CRITICAL: the parameter name is 'tsID' — do NOT use 'testSuiteId', 'testSuiteID', 'suiteId', or other variants. " +
         "Accepts a string or number. " +
-        "To get it: call 'Fetch Test Suites' and use data[<index>].id of the matching suite.",
+        "To get it: call 'Fetch Test Suites' (filter.entityKey for a key like MAC-TS-12) and use data[].tsID.",
     ),
   gridName: z
     .string()
@@ -1272,9 +1272,15 @@ const TESTCASE_FIELDS = [
 
 const SearchLabelsSchema = z.array(z.string().min(1)).min(1).optional();
 
+/** How the test case and test suite searches match text, for `describe()`. */
+const TEXT_SEARCH_RULES =
+  "'login logout' = either word; '+login +reset' = both; " +
+  "'+login -draft' = login without draft; 'log*' = words starting with log; '\"reset password\"' = exact phrase. " +
+  "Part of a word is not found, and '_' does not separate words.";
+
 /**
- * Text that is only a date. `testcase/search` finds nothing for one on a date
- * field, or fails with a 500, so it is refused here with the right form.
+ * Text that is only a date. The search endpoints find nothing for one on a date
+ * field, or fail with a 500, so it is refused here with the right form.
  */
 const DATE_ONLY_TEXT =
   /^\s*(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/](\d{1,2}|[a-z]{3})[-/]\d{4})([ T][\d:.]+Z?( ?[ap]m)?)?\s*$/i;
@@ -1298,6 +1304,15 @@ const CustomFieldFilterSchema = z.union(
   ],
   { error: CUSTOM_FIELD_FILTER_ERROR },
 );
+
+const CustomFieldFiltersSchema = z
+  .record(z.string().min(1), CustomFieldFilterSchema)
+  .optional()
+  .describe(
+    'Custom fields (UDFs) by field name, not label: { "Browser": ["Chrome","Edge"], "plannedDate": { "from": "2026-12-01", "to": "2026-12-31" } }. ' +
+      "List fields: option name, or a list where any match counts. Date fields: only { from, to }, both required. " +
+      "Text fields: plain text, not a list, with the same search rules as the summary or name filter. Large text fields cannot be filtered.",
+  );
 
 export const TestCaseListArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
@@ -1336,9 +1351,7 @@ export const TestCaseListArgsSchema = z.object({
         .min(1)
         .optional()
         .describe(
-          "Whole-word search in the summary (name), ignoring case. 'login logout' = either word; '+login +reset' = both; " +
-            "'+login -draft' = login without draft; 'log*' = words starting with log; '\"reset password\"' = exact phrase. " +
-            "Part of a word is not found, and '_' does not separate words.",
+          `Whole-word search in the summary (name), ignoring case. ${TEXT_SEARCH_RULES}`,
         ),
       priority: SearchLabelsSchema.describe(
         "Any of these priority names, e.g. ['Major','Critical']",
@@ -1404,14 +1417,7 @@ export const TestCaseListArgsSchema = z.object({
         .describe(
           "Return this version number instead of the latest. Needs exactly one entityKey or one tcIds entry.",
         ),
-      customFields: z
-        .record(z.string().min(1), CustomFieldFilterSchema)
-        .optional()
-        .describe(
-          'Custom fields (UDFs) by field name, not label: { "Browser": ["Chrome","Edge"], "plannedDate": { "from": "2026-12-01", "to": "2026-12-31" } }. ' +
-            "List fields: option name, or a list where any match counts. Date fields: only { from, to }, both required. " +
-            "Text fields: same search rules as summary. Large text fields cannot be filtered.",
-        ),
+      customFields: CustomFieldFiltersSchema,
     })
     .refine((f) => f.folderId === undefined || f.folderPath === undefined, {
       message: "Pass either 'folderId' or 'folderPath', not both.",
@@ -1977,24 +1983,170 @@ export const UpdateTestSuiteArgsSchema = z.object({
     ),
 });
 
+/** Standard fields `testsuite/search` can return for each test suite. */
+const TESTSUITE_FIELDS = [
+  "tsID",
+  "entityKey",
+  "name",
+  "testSuiteState",
+  "testsuiteStatus",
+  "testsuiteOwner",
+  "platform",
+  "releaseNameList",
+  "cycleNameList",
+  "folderPath",
+  "folderMappings",
+  "linkedTcCount",
+  "linkedPlatform",
+  "attachmentCount",
+  "totalTestRunExecution",
+  "totalExecutionTime",
+  "dateLastExecuted",
+  "reflectCreated",
+  "isArchived",
+  "createdBy",
+  "createdDate",
+  "updatedBy",
+  "updatedDate",
+] as const;
+
 export const TestSuiteListArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  folderPath: CommonFields.tsFolderPath,
-  start: CommonFields.start,
-  page: CommonFields.page,
-  limit: CommonFields.limit,
-  scope: CommonFields.scope,
-  getSubEntities: CommonFields.getSubEntities,
-  filter: CommonFields.filter,
-  udfFilter: CommonFields.udfFilter,
-  sort: z
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Test suites per page, 1 to 500 (default 10).")
+    .default(10),
+  next: z
     .string()
     .optional()
     .describe(
-      "Sort Records - refer json schema, Possible property - entityKey, name, testsuiteStatus, linkedPlatformCount, linkedTcCount, createdDate, createdByAlias, updatedDate, updatedByAlias, attachmentCount, owner, remExecutionTime, totalExecutionTime",
-    )
-    .default('[{"property":"name","direction":"ASC"}]'),
+      "Cursor for the following page: pagination.next of the previous response, unchanged. " +
+        "It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.",
+    ),
+  // Strict: a dropped unknown key would return every test suite as if it matched.
+  filter: z
+    .strictObject({
+      entityKey: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(500)
+        .optional()
+        .describe(
+          "Any of these test suite keys, always a list, even for one key: ['MAC-TS-1684']",
+        ),
+      tsIds: SearchIdListSchema.optional().describe(
+        "Any of these numeric test suite IDs (tsID), always a list: [1497291]",
+      ),
+      name: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `Whole-word search in the name, ignoring case. ${TEXT_SEARCH_RULES}`,
+        ),
+      testSuiteState: SearchLabelsSchema.describe(
+        "Any of these state names, with the same capitals, e.g. ['New']",
+      ),
+      testsuiteStatus: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "One execution status as returned in 'testsuiteStatus', e.g. 'uncovered' or 'notrun'",
+        ),
+      testsuiteOwner: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Owner's full alias as returned in 'testsuiteOwner', not a user ID",
+        ),
+      platform: SearchLabelsSchema.describe(
+        "Suites with any of these platforms, by exact name, e.g. ['Chrome']",
+      ),
+      releaseNameList: SearchLabelsSchema.describe(
+        "Suites in any of these releases, by exact name, not ID: ['Release 8.12']",
+      ),
+      cycleNameList: SearchLabelsSchema.describe(
+        "Suites in any of these cycles, by exact name, not ID: ['Cycle 8.12.1']",
+      ),
+      createdBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Creator's full alias as returned in 'createdBy'"),
+      updatedBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Full alias of the last person to update it, as returned in 'updatedBy'",
+        ),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
+      updatedDate: SearchDateSchema.describe(
+        "Last update date, in the same forms as createdDate. Suites never edited since they were created are not found.",
+      ),
+      dateLastExecuted: SearchDateSchema.describe(
+        "Date of the last execution, in the same forms as createdDate",
+      ),
+      linkedTcCount: SearchCountSchema.describe(
+        "Exact number of linked test cases",
+      ),
+      linkedPlatform: SearchCountSchema.describe(
+        "Exact number of linked platforms",
+      ),
+      attachmentCount: SearchCountSchema.describe(
+        "Exact number of attachments",
+      ),
+      reflectCreated: z
+        .enum(["Yes", "No"])
+        .optional()
+        .describe("'Yes' = only suites created by Reflect"),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only.",
+        ),
+      folderId: SearchIdSchema.optional().describe(
+        "Test suite folder ID (tsFolderID). Use this or folderPath, not both.",
+      ),
+      folderPath: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Full folder path, starting with '/' and the project's name, as returned in folderPath: '/Mobile App/Regression'",
+        ),
+      includeSubFolders: z
+        .boolean()
+        .optional()
+        .describe(
+          "Only with folderId or folderPath: also search its subfolders (default true).",
+        ),
+      customFields: CustomFieldFiltersSchema,
+    })
+    .refine((f) => f.folderId === undefined || f.folderPath === undefined, {
+      message: "Pass either 'folderId' or 'folderPath', not both.",
+    })
+    .optional()
+    .describe("Only test suites matching every given field are returned."),
+  fields: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      "Fields to return for each test suite, instead of the default ones (see the tool's output). " +
+        `Standard fields: ${TESTSUITE_FIELDS.join(", ")}. ` +
+        "Add a custom field by its name. tsID and entityKey always come back.",
+    ),
 });
 
 export const FetchTestSuiteDetailsArgsSchema = z.object({
@@ -2325,7 +2477,7 @@ export const LinkPlatformsToTestSuiteArgsSchema = z.object({
     .describe(
       "Id of Test Suite (required). CRITICAL: the parameter name is 'qmTsId' — do NOT use 'tsId', 'testSuiteId', 'tsID', or other variants. " +
         "Accepts a string or number. " +
-        "To get the qmTsId - Call API 'Testsuite/Fetch Testsuite'. From the response, get value -> data[<index>].id",
+        "To get it: call 'Fetch Test Suites' (filter.entityKey for a key like MAC-TS-12) and use data[].tsID.",
     ),
   qmPlatformId: z.coerce
     .string()

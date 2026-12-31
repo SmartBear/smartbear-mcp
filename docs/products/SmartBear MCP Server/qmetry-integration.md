@@ -221,10 +221,12 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 
 ### `fetch_test_suites`
 
--   Purpose: Fetch QMetry test suites from the current project.
--   Parameters: Test Suite folder path (`folderPath`).
--   Returns: Complete list of test suites available within the current project with pagination info.
--   Use case: List all test suites in a project, search for specific test suites using filters, browse test suites in specific folders.
+-   Purpose: List or search the test suites of a QMetry project, one page at a time.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`entityKey`, `tsIds`, `name`, `testSuiteState`, `testsuiteStatus`, `testsuiteOwner`, `platform`, `releaseNameList`, `cycleNameList`, `createdBy`, `updatedBy`, `createdDate`, `updatedDate`, `dateLastExecuted`, `linkedTcCount`, `linkedPlatform`, `attachmentCount`, `reflectCreated`, `isArchived`, `folderId` or `folderPath`, `includeSubFolders`, `customFields`) and `fields` (standard or custom field names).
+-   Returns: Matching test suites (`data`), oldest first, and `pagination` (`hasMore`, `next`). There is no total count. Archived test suites are left out unless `filter.isArchived` is `true`, which returns archived ones only. Custom fields are returned only when listed in `fields`. Dates are in the API key user's date format.
+-   Use case: Find test suites by key, name, state, owner, platform, release, cycle, folder, date or custom field, or get the numeric test suite ID (`tsID`) other tools need.
+-   Note: Lists, people, platforms, releases and cycles are filtered by name, not ID. `testSuiteState` must have the same capitals. The `name` filter matches whole words (`log*` for words starting with "log", double quotes for an exact phrase). Custom date fields take `{ "from", "to" }` with both dates as `yyyy-MM-dd`.
+-   Known limitations: QMetry currently returns `totalExecutionTime` as 0 for every test suite, and it cannot be used as a filter. With `releaseNameList` and `cycleNameList` together, QMetry checks each one separately, so a suite in several releases can be returned although it is not in that cycle of that release; `Fetch Executions by Test Suite` shows the real pairs.
 
 ### `link_testcases_to_testsuite`
 
@@ -348,6 +350,6 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 
 ## Notes
 
--   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms` and `fetch_test_cases` are available from QMetry version 8.31.0 onwards.
+-   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms`, `fetch_test_cases` and `fetch_test_suites` are available from QMetry version 8.31.0 onwards.
 -   Test Run UDFs support in `qmetry_testcase_executions`, `get_testcase_runs_by_testsuite_run`, and `fetch_issue_executions` is available from QMetry version 8.26.0
 onwards.

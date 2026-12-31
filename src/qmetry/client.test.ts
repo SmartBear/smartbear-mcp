@@ -415,6 +415,12 @@ describe("QmetryClient", () => {
           () => bodyOf("/rest/api/1/testcase/search")?.projectId,
         ],
         [
+          "Fetch Test Suites",
+          { filter: { releaseNameList: ["R1"] } },
+          { projectId: 46792 },
+          () => bodyOf("/rest/api/1/testsuite/search")?.projectId,
+        ],
+        [
           "Fetch Quality Gate Configuration",
           { agentIdentifier: "RR" },
           { projectId: 46792 },

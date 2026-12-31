@@ -42,6 +42,7 @@ describe("QMetry tool descriptors", () => {
     "Fetch Builds",
     "Fetch Platforms",
     "Fetch Test Cases",
+    "Fetch Test Suites",
     "Link Platforms to Test Suite",
   ])("every example of '%s' passes its input schema", (title) => {
     const { examples } = toolByTitle(title);
@@ -73,6 +74,7 @@ describe("QMetry tool descriptors", () => {
     "Fetch Builds",
     "Fetch Platforms",
     "Fetch Test Cases",
+    "Fetch Test Suites",
   ])("'%s' has no blank, banner-only or guessed-ID hints", (title) => {
     const hints = toolByTitle(title).hints ?? [];
     expect(hints.length).toBeGreaterThan(0);

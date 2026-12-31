@@ -427,7 +427,7 @@ export const ISSUE_TOOLS: QMetryToolParams[] = [
       "HOW TO GET tsRunID:",
       "A) If the user provides the execution / test suite run ID, pass it directly as tsRunID.",
       "B) Otherwise the user MUST provide all four: Test Suite, Release, Cycle and Platform. If any is missing, ASK the user for it — do not assume defaults.",
-      "   1. Resolve the test suite numeric ID (tsID) with 'Fetch Test Suites' (data[<index>].id; e.g. filter by entityKeyId for a key like PT-TS-1).",
+      "   1. Resolve the test suite numeric ID (tsID) with 'Fetch Test Suites' (data[].tsID; use filter.entityKey for a key like PT-TS-1).",
       "   2. Resolve the release and cycle IDs with one 'Fetch Cycles' call (releaseName and filter.name; each row has releaseId and cycleId), and the platform ID with 'Fetch Platforms'.",
       "   3. Call 'Fetch Executions by Test Suite' with tsID and filter " +
         '\'[{"type":"list","value":[releaseId],"field":"releaseID"},{"type":"list","value":[cycleId],"field":"cycleID"},{"type":"list","value":[platformId],"field":"platformID"}]\'.',

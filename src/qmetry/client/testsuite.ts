@@ -11,10 +11,10 @@ import {
   DEFAULT_FETCH_TESTCASE_RUNS_BY_TESTSUITE_RUN_PAYLOAD,
   DEFAULT_FETCH_TESTCASES_BY_TESTSUITE_PAYLOAD,
   DEFAULT_FETCH_TESTSUITES_FOR_TESTCASE_PAYLOAD,
-  DEFAULT_FETCH_TESTSUITES_PAYLOAD,
   DEFAULT_LINKED_PLATFORMS_TO_TESTSUITE_PAYLOAD,
   DEFAULT_LINKED_TESTCASE_TO_TESTSUITE_PAYLOAD,
   DEFAULT_REQLINKED_TESTCASE_TO_TESTSUITE_PAYLOAD,
+  DEFAULT_TESTSUITE_FIELDS,
   DEFAULT_UPDATE_TESTSUITE_PAYLOAD,
   type FetchExecutionsByTestSuitePayload,
   type FetchLinkedIssuesByTestCaseRunPayload,
@@ -37,7 +37,7 @@ import {
   parseRawUdfs,
   stripHtml,
 } from "./udf";
-import { omitListUiMetadata, resolveDefaults } from "./utils";
+import { omitListUiMetadata, resolveDefaults, systemDateFilter } from "./utils";
 
 /**
  * Create test suites.
@@ -131,8 +131,40 @@ export async function updateTestSuite(
 }
 
 /**
- * Fetches a list of test suites.
- * @throws If `folderPath` is missing/invalid.
+ * Builds the `filters` of `testsuite/search`. Active test suites only unless
+ * `isArchived` is given, and subfolders included unless told otherwise. Custom
+ * fields come first, so one can never replace a standard filter.
+ */
+function buildTestSuiteFilters(
+  filter: NonNullable<FetchTestSuitesPayload["filter"]>,
+) {
+  const {
+    customFields,
+    createdDate,
+    updatedDate,
+    dateLastExecuted,
+    includeSubFolders = true,
+    ...standard
+  } = filter;
+  const inFolder =
+    standard.folderId !== undefined || standard.folderPath !== undefined;
+  return {
+    ...customFields,
+    isArchived: false,
+    ...standard,
+    ...(inFolder ? { includeSubFolders } : {}),
+    ...systemDateFilter("createdDate", createdDate),
+    ...systemDateFilter("updatedDate", updatedDate),
+    ...systemDateFilter("dateLastExecuted", dateLastExecuted),
+  };
+}
+
+/**
+ * Searches the project's test suites, one page at a time. A `next` cursor keeps
+ * the first call's filters, so they are not sent with it.
+ *
+ * With two or more of the release, cycle and platform filters, QMetry can repeat
+ * a test suite that has several releases or cycles, so repeated rows are dropped.
  */
 export async function fetchTestSuites(
   token: string,
@@ -144,33 +176,30 @@ export async function fetchTestSuites(
     baseUrl,
     project,
   );
+  const {
+    projectId,
+    next,
+    filter = {},
+    limit = DEFAULT_PAGINATION.limit,
+    fields = DEFAULT_TESTSUITE_FIELDS,
+  } = payload;
 
-  const body: FetchTestSuitesPayload = {
-    ...DEFAULT_FETCH_TESTSUITES_PAYLOAD,
-    ...payload,
-  };
-
-  if (typeof body.folderPath !== "string") {
-    throw new ToolError(
-      "[fetchTestSuites] Missing or invalid required parameter: 'folderPath'.",
-    );
-  }
-
-  const result = await qmetryRequest<Record<string, unknown>>({
+  const result = await qmetryRequest<{ data?: { tsID: number }[] }>({
     method: "POST",
     path: QMETRY_PATHS.TESTSUITE.GET_TS_LIST,
     token,
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
-    body,
+    body: {
+      projectId,
+      limit,
+      fields,
+      ...(next ? { next } : { filters: buildTestSuiteFilters(filter) }),
+    },
   });
-
-  const {
-    filterTemplate: _filterTemplate,
-    columns: _columns,
-    ...rest
-  } = result;
-  return rest;
+  if (!Array.isArray(result?.data)) return result;
+  const rows = new Map(result.data.map((row) => [row.tsID, row]));
+  return { ...result, data: [...rows.values()] };
 }
 
 /**

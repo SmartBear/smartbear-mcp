@@ -19,6 +19,7 @@ export const PROJECT_ID_FIELD: Partial<Record<string, string>> = {
   [QMetryToolsHandlers.LINK_RELEASE_CYCLE_WITH_TESTCASE]:
     "destinationProjectId",
   [QMetryToolsHandlers.FETCH_TEST_CASES]: "projectId",
+  [QMetryToolsHandlers.FETCH_TEST_SUITES]: "projectId",
   [QMetryToolsHandlers.FETCH_GATE_CONFIGURATION]: "projectId",
   [QMetryToolsHandlers.EXECUTE_GATE_REPORT]: "projectId",
 };

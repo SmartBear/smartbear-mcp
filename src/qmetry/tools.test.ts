@@ -121,12 +121,6 @@ const FORWARDING_CASES: ForwardingCase[] = [
     requirement.fetchRequirementsLinkedToTestCase,
     { tcID: 594294, getLinked: false },
   ],
-  ["Fetch Test Suites", testsuite.fetchTestSuites, {}],
-  [
-    "Fetch Test Suites",
-    testsuite.fetchTestSuites,
-    { folderPath: "Regression" },
-  ],
   [
     // The supplied tsFolderID must skip the folder lookup.
     "Fetch Test Suites for Test Case",

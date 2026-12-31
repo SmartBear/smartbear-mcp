@@ -154,7 +154,7 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "Both id (numeric test suite ID) and entityKey (e.g. MAC-TS-7) are required. If the user gives only the entityKey, call 'Fetch Test Suites' with a filter on entityKeyId to get the id.",
+      "Both id (numeric test suite ID) and entityKey (e.g. MAC-TS-7) are required. If the user gives only the entityKey, call 'Fetch Test Suites' with filter.entityKey and use data[].tsID as id.",
       "Leave TsFolderID out unless the user names a folder — the server fills it from project info (projectInfo.rootFolders.TS.id).",
       ...updateMandatoryFieldHints("TS", "Fetch Test Suite Details"),
       ...namedFieldHints(
@@ -174,90 +174,110 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
   {
     title: "Fetch Test Suites",
     toolset: "Test Suites",
-    summary: "Fetch QMetry test suites",
+    summary:
+      "List or search the test suites of a QMetry project, one page at a time, or look up test suites by key",
     handler: QMetryToolsHandlers.FETCH_TEST_SUITES,
     inputSchema: TestSuiteListArgsSchema,
-    purpose: "Get test suites from QMetry.",
+    purpose:
+      "Find test suites by key, name, state, owner, platform, release, cycle, folder, date or custom field, and get the tsID other tools need. " +
+      "For the test cases in a suite use 'Fetch Test Cases Linked to Test Suite'; for its runs use 'Fetch Executions by Test Suite'.",
     useCases: [
-      "List all test suites in a project",
-      "Search for specific test suites using filters",
-      "Browse test suites in specific folders",
-      "Get paginated test suite results",
+      "Resolve test suite keys to the numeric tsID",
+      "List a project's or folder's test suites",
+      "Find the test suites of a release, cycle or platform",
+      "Find test suites by state, owner, creator, date or words in the name",
+      "Read or filter by custom field values across many test suites",
+      "Find archived test suites",
     ],
     examples: [
       {
-        description: "Get all test suites from project MAC",
+        description: "List the project's active test suites",
         parameters: { projectKey: "MAC" },
-        expectedOutput: "List of test suites from project MAC",
+        expectedOutput:
+          "First 10 active test suites, oldest first, with the default fields and pagination",
       },
       {
-        description: "Get all test suites from UT project",
-        parameters: { projectKey: "UT" },
-        expectedOutput: "List of test suites from UT project",
-      },
-      {
-        description: "Get test suites by release/cycle filter",
+        description: "Resolve test suite keys to IDs",
         parameters: {
           projectKey: "MAC",
-          filter:
-            '[{"value":[55178],"type":"list","field":"release"},{"value":[111577],"type":"list","field":"cycle"}]',
+          filter: { entityKey: ["MAC-TS-1684", "MAC-TS-1685"] },
+        },
+        expectedOutput: "Both test suites with their tsID",
+      },
+      {
+        description: "Test suites of a release and cycle",
+        parameters: {
+          projectKey: "MAC",
+          filter: {
+            releaseNameList: ["Release 8.12"],
+            cycleNameList: ["Cycle 8.12.1"],
+          },
+          limit: 100,
         },
         expectedOutput:
-          "Test suites associated with Release 8.12 (ID: 55178) and Cycle 8.12.1 (ID: 111577)",
-      },
-      {
-        description: "Get test suites by release only",
-        parameters: {
-          projectKey: "MAC",
-          filter: '[{"value":[55178],"type":"list","field":"release"}]',
-        },
-        expectedOutput:
-          "All test suites associated with Release 8.12 (ID: 55178)",
-      },
-      {
-        description: "Get test suites by cycle only",
-        parameters: {
-          projectKey: "MAC",
-          filter: '[{"value":[111577],"type":"list","field":"cycle"}]',
-        },
-        expectedOutput:
-          "All test suites associated with Cycle 8.12.1 (ID: 111577)",
-      },
-      {
-        description: "Search for specific test suite by entity key",
-        parameters: {
-          projectKey: "MAC",
-          filter:
-            '[{"type":"string","value":"MAC-TS-1684","field":"entityKeyId"}]',
-        },
-        expectedOutput: "Test suites matching the entity key criteria",
+          "First 100 active test suites linked to Release 8.12 and to Cycle 8.12.1",
       },
       {
         description:
-          "Search for multiple test suites by comma-separated entity keys",
+          "Test suites on Chrome or Edge with the word 'login', last executed in December 2026",
         parameters: {
           projectKey: "MAC",
-          filter:
-            '[{"type":"string","value":"MAC-TS-1684,MAC-TS-1685,MAC-TS-1686","field":"entityKeyId"}]',
+          filter: {
+            platform: ["Chrome", "Edge"],
+            name: "login",
+            dateLastExecuted: { from: "2026-12-01", to: "2026-12-31" },
+          },
         },
-        expectedOutput: "Test suites matching any of the specified entity keys",
+        expectedOutput: "Active test suites matching all three filters",
+      },
+      {
+        description: "Test suites of a folder and its subfolders",
+        parameters: {
+          projectKey: "MAC",
+          filter: { folderPath: "/Mobile App/Regression" },
+        },
+        expectedOutput: "First 10 active test suites in that folder tree",
+      },
+      {
+        description: "Get the following page",
+        parameters: {
+          projectKey: "MAC",
+          next: "<pagination.next of the previous response>",
+          limit: 10,
+        },
+        expectedOutput: "The next 10 test suites, with the first call's filter",
+      },
+      {
+        description: "Filter by a custom field and return it",
+        parameters: {
+          projectKey: "MAC",
+          filter: { customFields: { Browser: ["Chrome"] } },
+          fields: ["entityKey", "name", "Browser"],
+        },
+        expectedOutput:
+          "Matching test suites with tsID, entityKey, name and Browser",
       },
     ],
     hints: [
-      "PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID.",
-      'For search by test suite key (like MAC-TS-1684), use filter: \'[{"type":"string","value":"MAC-TS-1684","field":"entityKeyId"}]\'',
-      "RELEASE/CYCLE FILTERING: Use release and cycle IDs, not names, for filtering",
-      'For release filter: \'[{"value":[releaseId],"type":"list","field":"release"}]\'',
-      'For cycle filter: \'[{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      'For combined release+cycle: \'[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]\'',
-      "Get release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' before filtering",
-      "FILTER FIELDS: name, release, cycle, platform, isArchived, testsuiteStatus, createdByAlias, createdDate, entityKeyId, attachmentCount, linkedPlatformCount, linkedTcCount, updatedByAlias, updatedDate, owner, remExecutionTime, and totalExecutionTime",
-      "SORT FIELDS: entityKey, name, testsuiteStatus, linkedPlatformCount, linkedTcCount, createdDate, createdByAlias, updatedDate, updatedByAlias, attachmentCount, remExecutionTime, and totalExecutionTime",
-      "For multiple entity keys, use comma-separated values in filter",
-      "Use empty string '' as folderPath for root directory",
+      "PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey, limit and fields. There is no page number. To change the filter, start again without next.",
+      "'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next.",
+      "There is no total count. To count test suites, page through all of them with limit 500 and fields ['entityKey'], and say so if you stop early.",
+      "ORDER: always oldest first, and it cannot be changed. For recent test suites, filter by createdDate, updatedDate or dateLastExecuted.",
+      "NAMES, NOT IDS: testSuiteState, testsuiteStatus, platform, releaseNameList, cycleNameList and the people filters take the full names shown in the results; testSuiteState also needs the same capitals ('New', not 'new'). A name that does not exist returns no rows and no error, so check it before telling the user there are none: states with 'Fetch Custom Lists', platforms with 'Fetch Platforms'.",
+      "RELEASE/CYCLE: exact names, always as lists. If the user gave part of a name or an ID, get the exact name from 'Fetch Releases' or 'Fetch Cycles' first. Cycle names repeat across releases (e.g. 'Default Cycle'), so give the release too.",
+      "RELEASE AND CYCLE TOGETHER: for now QMetry checks each one separately, so a suite in several releases can be returned although it is not in that cycle of that release. Before reporting a suite whose releaseNameList has more than one release, confirm it with 'Fetch Executions by Test Suite': releaseName and cycleName must be in the same row.",
+      "NAME SEARCH matches whole words, and words under 3 characters are ignored. For a full name put it in double quotes inside the text: '\"tcrun A5\"'. If nothing is found, retry with word* before telling the user there are none.",
+      "ARCHIVED test suites are left out unless filter.isArchived is true, which returns archived ones only. If a key is not found, retry with isArchived: true.",
+      "CUSTOM FIELDS: get their exact names and types from 'Fetch UDF Layout' (entityType 'TS'). They are returned only when listed in fields.",
+      "Execution time cannot be used as a filter, and for now QMetry returns totalExecutionTime as 0 for every test suite. Do not report it as the real time.",
+      "The description is not available here: use 'Fetch Test Suite Details' with the suite's tsID as id.",
+      "This tool needs QMetry 8.31.0 or later.",
     ],
     outputDescription:
-      "JSON object with 'data' array containing test suites and pagination info",
+      "JSON object with data (test suites) and pagination { hasMore, next }. " +
+      "tsID is the numeric test suite ID other tools take as tsID, qmTsId or id; entityKey is the key. " +
+      "Default fields: tsID, entityKey, name, testSuiteState, testsuiteStatus, testsuiteOwner, platform, releaseNameList, cycleNameList, linkedTcCount, folderPath, createdBy, createdDate. " +
+      "A field without a value is an empty string. Dates are in the API key user's own date format.",
     readOnly: true,
     idempotent: true,
     openWorld: false,
@@ -543,8 +563,8 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     hints: [
       "CRITICAL: qmTsId and qmPlatformId are REQUIRED parameters",
       "To get the qmTsId (Test Suite ID):",
-      "  1. Call 'Testsuite/Fetch Testsuite' API",
-      "  2. From response, use data[<index>].id",
+      "  1. Call 'Fetch Test Suites' (filter.entityKey for a key, filter.name for a name)",
+      "  2. From response, use data[].tsID",
       "  3. Example: Test Suite 'Login Tests' might have ID 1511970",
       "To get the qmPlatformId (Platform ID):",
       "  1. Call 'Fetch Platforms'",
@@ -603,7 +623,7 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
       },
     ],
     hints: [
-      "tsID is the numeric test suite ID, not the key and not tsFolderID: for a key like MAC-TS-12, call 'Fetch Test Suites' with an entityKeyId filter and use data[].id.",
+      "tsID is the numeric test suite ID, not the key and not tsFolderID: for a key like MAC-TS-12, call 'Fetch Test Suites' with filter.entityKey and use data[].tsID.",
       ...linkedListFilterHints(
         "entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner (list)",
       ),
@@ -698,8 +718,8 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     hints: [
       "CRITICAL: tsID parameter is REQUIRED - this is the Test Suite numeric ID",
       "HOW TO GET tsID:",
-      "1. Call API 'Testsuite/Fetch Testsuite' to get available test suites",
-      "2. From the response, get value of following attribute -> data[<index>].id",
+      "1. Call 'Fetch Test Suites' (filter.entityKey for a key, filter.name for a name)",
+      "2. From the response, get value of following attribute -> data[].tsID",
       "3. Example: Test Suite 'Regression Suite' might have ID 194955",
       "HOW TO GET tsFolderID (optional):",
       "1. Call API 'Testsuite/List of folders' to get test suite folders",
@@ -1497,7 +1517,7 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     handler: QMetryToolsHandlers.FETCH_TEST_SUITE_DETAILS,
     inputSchema: FetchTestSuiteDetailsArgsSchema,
     purpose:
-      "Get complete test suite details including UDF values. Use this when you need UDF field data for a test suite — the list API (Fetch Test Suites) omits UDF values.",
+      "Get complete details of one test suite, including its description and every UDF value. To read a few UDFs of many test suites, use 'Fetch Test Suites' with fields instead.",
     useCases: [
       "Get UDF field values for a specific test suite",
       "Retrieve full test suite metadata including custom fields",

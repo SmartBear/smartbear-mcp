@@ -26,7 +26,12 @@ import {
 } from "../types/testcase.js";
 import { qmetryRequest } from "./api/client-api";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
-import { omitListUiMetadata, parseUdfJson, resolveDefaults } from "./utils";
+import {
+  omitListUiMetadata,
+  parseUdfJson,
+  resolveDefaults,
+  systemDateFilter,
+} from "./utils";
 
 /**
  * Create test cases.
@@ -125,19 +130,6 @@ export async function updateTestCase(
     baseUrl: resolvedBaseUrl,
     body,
   });
-}
-
-/** The `<name>From` / `<name>To` filters QMetry takes for a system date. */
-function systemDateFilter(
-  name: "createdDate" | "updatedDate",
-  date: string | { from?: string; to?: string } | undefined,
-) {
-  const { from, to } =
-    typeof date === "string" ? { from: date, to: date } : (date ?? {});
-  return {
-    ...(from ? { [`${name}From`]: from } : {}),
-    ...(to ? { [`${name}To`]: to } : {}),
-  };
 }
 
 /** Converts the tool's `filter` to the `filters` of `testcase/search`. */
