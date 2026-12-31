@@ -16,7 +16,8 @@ import {
   sentRequest,
   token,
 } from "../test-helpers.js";
-import { DEFAULT_FETCH_REQUIREMENTS_PAYLOAD } from "../types/requirements.js";
+import { RequirementListArgsSchema } from "../types/common.js";
+import { DEFAULT_REQUIREMENT_FIELDS } from "../types/requirements.js";
 
 // linkReleaseCycleWithRequirement is covered in release-cycle-scope.test.ts and
 // createRequirement's UDF-layout preflight in create-requirement.test.ts. The
@@ -27,8 +28,6 @@ vi.mock("../client/udf.js", async (importOriginal) => ({
   fetchUdfLayout: vi.fn(),
 }));
 
-const fetchList = (payload: unknown) =>
-  fetchRequirements(token, baseUrl, projectKey, payload as any);
 const fetchDetails = (payload: unknown) =>
   fetchRequirementDetails(token, baseUrl, projectKey, payload as any);
 
@@ -38,44 +37,174 @@ describe("requirement API clients", () => {
   });
 
   describe("fetchRequirements", () => {
-    it("should POST with correct URL and headers, without a viewId", async () => {
+    const projectId = 150;
+    const search = (payload: Record<string, unknown>) =>
+      fetchRequirements(token, baseUrl, projectKey, { projectId, ...payload });
+    const sentBody = async (payload: Record<string, unknown>) => {
+      mockFetchOk({ data: [], pagination: { hasMore: false } });
+      await search(payload);
+      return sentRequest().body;
+    };
+
+    it("searches the project's active requirements with a short field list by default", async () => {
       const response = {
-        data: [
-          { id: 1, entityKey: "MAC-RQ-748", name: "Accessories & OS" },
-          { id: 2, entityKey: "MAC-RQ-749", name: "Login System" },
-        ],
-        total: 2,
+        data: [{ rqID: 1, entityKey: "MAC-RQ-1", associatedVersion: 2 }],
+        pagination: { hasMore: true, next: "abc" },
       };
       mockFetchOk(response);
 
-      await expect(
-        fetchList(DEFAULT_FETCH_REQUIREMENTS_PAYLOAD),
-      ).resolves.toEqual(response);
+      await expect(search({})).resolves.toEqual(response);
 
       const { url, method, headers, body } = sentRequest();
-      expect(url).toBe(`${baseUrl}/rest/requirements/list/viewColumns`);
+      expect(url).toBe(`${baseUrl}/rest/api/1/requirement/search`);
       expect(method).toBe("POST");
-      expect(headers).toMatchObject(jsonHeaders);
-      expect(body).not.toHaveProperty("viewId");
+      expect(headers).toMatchObject({
+        ...jsonHeaders,
+        "User-Agent": expect.stringContaining("SmartBear MCP Server"),
+      });
+      expect(body).toEqual({
+        projectId,
+        limit: 10,
+        fields: DEFAULT_REQUIREMENT_FIELDS,
+        filters: { isArchived: false },
+      });
     });
 
-    it("should default folderPath to root when omitted", async () => {
-      mockFetchOk({ data: [] });
-      await fetchList({});
-      expect(sentRequest().body.folderPath).toBe("");
+    it("sends the given filters, fields and archived choice", async () => {
+      const filter = {
+        entityKey: ["MAC-RQ-1"],
+        rqIds: [19910],
+        name: "+login -draft",
+        priority: ["Critical", "Major"],
+        requirementState: ["New"],
+        requirementOwner: "admin",
+        reviewStatus: "In Review",
+        linkedTcCount: 0,
+        version: 1,
+        isArchived: true,
+      };
+      expect(
+        await sentBody({ filter, fields: ["entityKey", "plannedDate"] }),
+      ).toEqual({
+        projectId,
+        limit: 10,
+        fields: ["entityKey", "plannedDate"],
+        filters: filter,
+      });
     });
 
-    it("should throw error when folderPath is invalid", async () => {
-      await expect(fetchList({ folderPath: null })).rejects.toThrow(
-        "[fetchRequirements] Missing or invalid required parameter: 'folderPath'.",
+    // Without quotes QMetry finds every requirement whose key has "TQM" in it.
+    it("searches a Jira/Azure key as an exact phrase", async () => {
+      expect(
+        (await sentBody({ filter: { externalKey: "TQM-21" } })).filters,
+      ).toEqual({ isArchived: false, externalKey: '"TQM-21"' });
+    });
+
+    it("converts dates to QMetry's From/To filters", async () => {
+      expect(
+        (
+          await sentBody({
+            filter: {
+              createdDate: "2026-12-14",
+              updatedDate: { from: "2026-12-01" },
+            },
+          })
+        ).filters,
+      ).toEqual({
+        isArchived: false,
+        createdDateFrom: "2026-12-14",
+        createdDateTo: "2026-12-14",
+        updatedDateFrom: "2026-12-01",
+      });
+    });
+
+    it("sends custom field filters without replacing a standard one", async () => {
+      const customFields = {
+        Browser: ["Chrome", "Edge"],
+        plannedDate: { from: "2026-12-01", to: "2026-12-14" },
+      };
+      expect(
+        (
+          await sentBody({
+            filter: {
+              requirementOwner: "admin",
+              customFields: {
+                ...customFields,
+                requirementOwner: "x",
+                isArchived: "x",
+              },
+            },
+          })
+        ).filters,
+      ).toEqual({
+        isArchived: false,
+        requirementOwner: "admin",
+        ...customFields,
+      });
+    });
+
+    it.each([
+      [{ folderId: 869 }, { folderId: 869, includeSubFolders: true }],
+      [
+        { folderPath: "/P/A", includeSubFolders: false },
+        { folderPath: "/P/A", includeSubFolders: false },
+      ],
+    ])("searches a folder with its subfolders unless told not to: %j", async (filter, sent) => {
+      expect((await sentBody({ filter })).filters).toEqual({
+        isArchived: false,
+        ...sent,
+      });
+    });
+
+    it("asks for a later page with the project ID, cursor, limit and fields only", async () => {
+      expect(
+        await sentBody({
+          next: "abc",
+          limit: 25,
+          fields: ["entityKey"],
+          filter: { requirementOwner: "admin" },
+        }),
+      ).toEqual({ projectId, next: "abc", limit: 25, fields: ["entityKey"] });
+      expect((await sentBody({ next: "abc" })).fields).toEqual(
+        DEFAULT_REQUIREMENT_FIELDS,
       );
     });
 
-    it("should surface API errors", async () => {
+    it("reports a QMetry error", async () => {
       mockFetchFail(403, "Access denied");
-      await expect(fetchList({ folderPath: "" })).rejects.toThrow(
-        /QMetry API error 403/,
-      );
+      await expect(search({})).rejects.toThrow(/QMetry API error 403/);
+    });
+
+    describe("input schema", () => {
+      const parse = (args: Record<string, unknown>) =>
+        RequirementListArgsSchema.safeParse({ projectKey: "MAC", ...args });
+
+      it("defaults to 10 requirements per page", () => {
+        expect(parse({}).data).toEqual({ projectKey: "MAC", limit: 10 });
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["an old JSON string filter", { filter: "[]" }],
+        ["an old release ID filter", { filter: { release: [55178] } }],
+        ["a filter QMetry refuses", { filter: { reviewedBy: "admin" } }],
+        ["a single key that is not a list", { filter: { entityKey: "R-1" } }],
+        ["one priority that is not a list", { filter: { priority: "x" } }],
+        ["a list of owners", { filter: { requirementOwner: ["admin"] } }],
+        ["a quoted external key", { filter: { externalKey: '"TQM-21"' } }],
+        ["a date that is not ISO", { filter: { createdDate: "12-14-2026" } }],
+        ["two folders", { filter: { folderId: 1, folderPath: "/P" } }],
+        // QMetry answers this with a 500, or finds nothing for an ISO date.
+        [
+          "a custom date as text",
+          { filter: { customFields: { d: "12-04-2026" } } },
+        ],
+        // QMetry returns every requirement for limit 0.
+        ["a limit of 0", { limit: 0 }],
+        ["a limit above 500", { limit: 501 }],
+        ["an empty field list", { fields: [] }],
+      ])("rejects %s", (_label, args) => {
+        expect(parse(args).success).toBe(false);
+      });
     });
   });
 

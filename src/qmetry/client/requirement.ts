@@ -1,11 +1,12 @@
 import { ToolError } from "../../common/tools";
 import { QMETRY_PATHS } from "../config/rest-endpoints";
+import { DEFAULT_PAGINATION } from "../types/common";
 import {
   type CreateRequirementPayload,
   DEFAULT_CREATE_REQUIREMENT_PAYLOAD,
   DEFAULT_FETCH_REQUIREMENT_DETAILS_PAYLOAD,
   DEFAULT_FETCH_REQUIREMENTS_LINKED_TO_TESTCASE_PAYLOAD,
-  DEFAULT_FETCH_REQUIREMENTS_PAYLOAD,
+  DEFAULT_REQUIREMENT_FIELDS,
   DEFAULT_UPDATE_REQUIREMENT_PAYLOAD,
   type FetchRequirementDetailsPayload,
   type FetchRequirementsLinkedToTestCasePayload,
@@ -20,7 +21,7 @@ import {
 } from "./integration-gate";
 import { buildReleaseCycleScopeBody } from "./release-cycle-scope";
 import { fetchUdfLayout } from "./udf";
-import { omitListUiMetadata, resolveDefaults } from "./utils";
+import { omitListUiMetadata, resolveDefaults, systemDateFilter } from "./utils";
 
 /**
  * Create a requirement.
@@ -180,8 +181,40 @@ export async function updateRequirement(
 }
 
 /**
- * Fetches a list of requirements.
- * @throws If `folderPath` is missing/invalid.
+ * Builds the `filters` of `requirement/search`. Active requirements only unless
+ * `isArchived` is given, and subfolders included unless told otherwise. Custom
+ * fields come first, so one can never replace a standard filter.
+ */
+function buildRequirementFilters(
+  filter: NonNullable<FetchRequirementsPayload["filter"]>,
+) {
+  const {
+    customFields,
+    createdDate,
+    updatedDate,
+    externalKey,
+    includeSubFolders = true,
+    ...standard
+  } = filter;
+  const inFolder =
+    standard.folderId !== undefined || standard.folderPath !== undefined;
+  return {
+    ...customFields,
+    isArchived: false,
+    ...standard,
+    // Unquoted, "TQM-21" finds every requirement whose key has the word "TQM".
+    ...(externalKey ? { externalKey: `"${externalKey}"` } : {}),
+    ...(inFolder ? { includeSubFolders } : {}),
+    ...systemDateFilter("createdDate", createdDate),
+    ...systemDateFilter("updatedDate", updatedDate),
+  };
+}
+
+/**
+ * Fetches one page of the project's requirements.
+ *
+ * As in `testcase/search`, the cursor in `next` carries the filters only, so
+ * `projectId`, `limit` and `fields` are sent with every page.
  */
 export async function fetchRequirements(
   token: string,
@@ -193,33 +226,27 @@ export async function fetchRequirements(
     baseUrl,
     project,
   );
+  const {
+    projectId,
+    next,
+    filter = {},
+    limit = DEFAULT_PAGINATION.limit,
+    fields = DEFAULT_REQUIREMENT_FIELDS,
+  } = payload;
 
-  const body: FetchRequirementsPayload = {
-    ...DEFAULT_FETCH_REQUIREMENTS_PAYLOAD,
-    ...payload,
-  };
-
-  if (typeof body.folderPath !== "string") {
-    throw new ToolError(
-      "[fetchRequirements] Missing or invalid required parameter: 'folderPath'.",
-    );
-  }
-
-  const result = await qmetryRequest<Record<string, unknown>>({
+  return qmetryRequest<unknown>({
     method: "POST",
     path: QMETRY_PATHS.REQUIREMENT.GET_RQ_LIST,
     token,
     project: resolvedProject,
     baseUrl: resolvedBaseUrl,
-    body,
+    body: {
+      projectId,
+      limit,
+      fields,
+      ...(next ? { next } : { filters: buildRequirementFilters(filter) }),
+    },
   });
-
-  const {
-    filterTemplate: _filterTemplate,
-    columns: _columns,
-    ...rest
-  } = result;
-  return rest;
 }
 
 /**

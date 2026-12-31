@@ -1,12 +1,10 @@
+import type { z } from "zod";
 import {
   DEFAULT_FILTER,
-  DEFAULT_FOLDER_OPTIONS,
   DEFAULT_PAGINATION,
-  DEFAULT_SORT,
   type FilterPayload,
-  type FolderPayload,
   type PaginationPayload,
-  type SortPayload,
+  type RequirementListArgsSchema,
 } from "./common";
 import type { UdfFieldValue, UdfValue } from "./udf";
 
@@ -68,19 +66,12 @@ export interface LinkReleaseCycleWithRequirementPayload {
 }
 
 export interface FetchRequirementsPayload
-  extends PaginationPayload,
-    FilterPayload,
-    FolderPayload,
-    SortPayload {
-  folderPath: string; // required
-  udfFilter?: string; // user-defined field filter
-  isJiraFilter?: boolean; // false if using qmetry filter
-  filterType?: "QMETRY" | "JIRA"; // filter type
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: boolean;
+  extends Omit<
+    z.infer<typeof RequirementListArgsSchema>,
+    "projectKey" | "limit"
+  > {
+  projectId?: number; // filled by the server from projectKey (PROJECT_ID_FIELD)
+  limit?: number;
 }
 
 export interface FetchRequirementDetailsPayload {
@@ -96,21 +87,25 @@ export interface FetchRequirementsLinkedToTestCasePayload
   rqFolderPath?: string; // folder path for requirements
 }
 
-export const DEFAULT_FETCH_REQUIREMENTS_PAYLOAD: FetchRequirementsPayload = {
-  folderPath: "", // root folder
-  ...DEFAULT_PAGINATION,
-  ...DEFAULT_FILTER,
-  ...DEFAULT_FOLDER_OPTIONS,
-  ...DEFAULT_SORT,
-  udfFilter: "[]",
-  isJiraFilter: false,
-  filterType: "QMETRY",
-  /**
-   * Prevents filter persistence in the QMetry web application UI.
-   * Always set to false to ensure filters are not saved when fetching test cases via API.
-   */
-  isFilterSaveRequired: false,
-};
+/**
+ * Asked for by default: without `fields`, QMetry returns every custom field of
+ * the project in every row, even the empty ones.
+ */
+export const DEFAULT_REQUIREMENT_FIELDS = [
+  "rqID",
+  "entityKey",
+  "externalKey",
+  "name",
+  "associatedVersion",
+  "priority",
+  "requirementState",
+  "requirementOwner",
+  "linkedTcCount",
+  "linkedDfCount",
+  "folderPath",
+  "createdBy",
+  "createdDate",
+];
 
 export const DEFAULT_FETCH_REQUIREMENT_DETAILS_PAYLOAD: Omit<
   FetchRequirementDetailsPayload,

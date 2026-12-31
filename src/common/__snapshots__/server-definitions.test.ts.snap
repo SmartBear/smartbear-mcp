@@ -7209,7 +7209,7 @@ Expected Output: Archived releases only, A to Z
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
 - id (number) *required*: Requirement numeric ID (required for fetching specific requirement details). This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'. You can get this ID from requirement search results or by using filters.
-- version (number) *required*: Requirement version number (required for fetching specific requirement version details). This is the internal numeric identifier for the version.
+- version (number) *required*: Visible version number of the requirement, e.g. 2 (required). Not the version ID. For the latest version use associatedVersion from 'Fetch Requirements'; 1 is the first version.
 
 **Output Description:** JSON object with requirement details including ID, key, summary, description, status, and all metadata
 
@@ -7226,7 +7226,7 @@ Expected Output: Archived releases only, A to Z
 \`\`\`
 Expected Output: Detailed requirement information including summary, description, status, and all fields
 
-**Hints:** 1. This API requires a numeric ID parameter, not entity key 2. If user provides entityKey (e.g., MAC-RQ-730), first call FETCH_REQUIREMENTS with a filter on entityKeyId to resolve the numeric ID 3. After resolving entityKey → numeric ID, call this tool with the resolved numeric ID 4. Version parameter is required - use 1 for the latest version unless user specifies otherwise 5. This tool provides complete requirement information including all custom fields 6. Use this tool to get detailed requirement information that's not available in the list view",
+**Hints:** 1. id is the numeric requirement ID, not the key: for a key like MAC-RQ-730, call 'Fetch Requirements' with filter.entityKey and use data[].rqID. 2. version is required. Unless the user names a version, pass the latest one: associatedVersion of the same 'Fetch Requirements' row. Version 1 is the first version, not the latest. 3. rqVersionID in the response is the version ID that 'Update Requirement', 'Link Requirements to Testcase' and 'Link Release Cycle with Requirement' need. 4. This tool provides complete requirement information including all custom fields 5. Use this tool to get detailed requirement information that's not available in the list view",
     "inputSchema": [
       "id",
       "projectKey",
@@ -7243,191 +7243,127 @@ Expected Output: Detailed requirement information including summary, description
       "readOnlyHint": true,
       "title": "QMetry: Fetch Requirements",
     },
-    "description": "Fetch QMetry requirements
+    "description": "List or search the requirements of a QMetry project, one page at a time, or look up requirements by key
 
 **Toolset:** Requirements
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- folderPath (string): Folder path for requirements - SYSTEM AUTOMATICALLY SETS TO ROOT. Leave empty unless you want specific folder. System will automatically use empty string "" (root directory). Only specify if user wants specific folder like "Automation/Regression". (default: "")
-- start (number): Start index for pagination - defaults to 0 (default: 0)
-- page (number): Page number to return (starts from 1) (default: 1)
-- limit (number): Number of records (default 10). (default: 10)
-- scope (string): Scope of the operation - defines the context for data retrieval. Common values: 'project' (default), 'folder', 'release', 'cycle'. Applies to any entity type being fetched or operated upon. (default: "project")
-- getSubEntities (boolean): Whether to include sub-entities.
-- hideEmptyFolders (boolean): Whether to hide empty folders.
-- folderSortColumn (string): Folder sort column (default 'name')
-- folderSortOrder (string): Folder sort order (ASC or DESC)
-- isJiraFilter (boolean): 'false' if using qmetry filter (default: false)
-- filterType (enum): Pass 'QMETRY' or 'JIRA' (default: "QMETRY")
-- filter (string): Filter criteria as JSON string (default '[]') (default: "[]")
-- udfFilter (string): User-defined field filter as JSON string (default '[]') (default: "[]")
-- sort (string): Sort Records - refer json schema, Possible property - name, entityKey, associatedVersion, priorityAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, requirementStateAlias, linkedTcCount, linkedDfCount, attachmentCount, createdSystem, owner (default: "[{\\"property\\":\\"name\\",\\"direction\\":\\"ASC\\"}]")
+- limit (number): Requirements per page, 1 to 500 (default 10). (default: 10)
+- next (string): Cursor for the following page: pagination.next of the previous response, unchanged. It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.
+- filter (object): Only requirements matching every given field are returned.
+- fields (array): Fields to return for each requirement, instead of the default ones (see the tool's output). Standard fields: rqID, entityKey, externalKey, name, associatedVersion, priority, requirementState, component, requirementOwner, reviewStatus, reviewedBy, createdSystem, createdBy, createdDate, updatedBy, updatedDate, linkedTcCount, linkedDfCount, attachmentCount, isArchived, folderPath, folderMappings, projectId, projectName. Add a custom field by its name. rqID and entityKey always come back.
 
-**Output Description:** JSON object with 'data' array containing requirements and pagination info
+**Output Description:** JSON object with data (requirements) and pagination { hasMore, next }. rqID is the numeric requirement ID other tools take as rqID, rqId or id; associatedVersion is the latest visible version number, not a version ID; entityKey is the QMetry key and externalKey the Jira/Azure key. Default fields: rqID, entityKey, externalKey, name, associatedVersion, priority, requirementState, requirementOwner, linkedTcCount, linkedDfCount, folderPath, createdBy, createdDate. A field without a value is an empty string. Dates are in the API key user's own date format.
 
-**Use Cases:** 1. List all requirements in a project 2. Search for specific requirements using filters 3. Browse requirements in specific folders 4. Get paginated requirement results 5. Filter requirements by name or properties 6. Get requirement metadata for test planning
+**Use Cases:** 1. Resolve requirement keys to the numeric requirement ID (rqID) 2. List a project's requirements, including requirements synced from Jira or Azure 3. Find requirements by priority, state, owner, creator, date or words in the name 4. Find requirements without test cases (coverage gaps) 5. Browse the requirements of a folder 6. Read or filter by custom field values across many requirements
 
 **Examples:**
-1. Get all requirements from project MAC
+1. List the project's active requirements
 \`\`\`json
 {
   "projectKey": "MAC"
 }
 \`\`\`
-Expected Output: List of requirements from project MAC
+Expected Output: First 10 active requirements, oldest first, with the default fields and pagination
 
-2. Get all requirements from UT project
-\`\`\`json
-{
-  "projectKey": "UT"
-}
-\`\`\`
-Expected Output: List of requirements from UT project
-
-3. Search for specific requirements by entity key
+2. Resolve requirement keys to IDs
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-RQ-123\\",\\"field\\":\\"entityKeyId\\"}]"
+  "filter": {
+    "entityKey": [
+      "MAC-RQ-730",
+      "MAC-RQ-731"
+    ]
+  }
 }
 \`\`\`
-Expected Output: Filtered requirements matching the entity key criteria
+Expected Output: Both requirements with their rqID and associatedVersion (latest version number)
 
-4. Search for multiple requirements by comma-separated entity keys
+3. Find the QMetry requirement of a Jira key
+\`\`\`json
+{
+  "projectKey": "TEP",
+  "filter": {
+    "externalKey": "ZPS-1"
+  }
+}
+\`\`\`
+Expected Output: The requirement synced from ZPS-1, with its rqID and entityKey
+
+4. New major or critical requirements with the word 'login', created in December 2026
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"MAC-RQ-123,MAC-RQ-456,MAC-RQ-789\\",\\"field\\":\\"entityKeyId\\"}]"
+  "filter": {
+    "requirementState": [
+      "New"
+    ],
+    "priority": [
+      "Major",
+      "Critical"
+    ],
+    "name": "login",
+    "createdDate": {
+      "from": "2026-12-01",
+      "to": "2026-12-31"
+    }
+  }
 }
 \`\`\`
-Expected Output: Requirements matching any of the specified entity keys
+Expected Output: Requirements matching all four filters
 
-5. Filter requirements by state (e.g., Open, Approved)
+5. Requirements of a folder that have no test cases
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"Open\\",\\"field\\":\\"requirementStateAlias\\"}]"
+  "filter": {
+    "folderPath": "/Mobile App/Regression",
+    "linkedTcCount": 0
+  },
+  "limit": 100
 }
 \`\`\`
-Expected Output: Requirements with 'Open' state
+Expected Output: First 100 requirements without test cases in the folder and its subfolders
 
-6. Filter requirements by priority
+6. Get the following page
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"High\\",\\"field\\":\\"priorityAlias\\"}]"
+  "next": "<pagination.next of the previous response>",
+  "limit": 10
 }
 \`\`\`
-Expected Output: Requirements with 'High' priority
+Expected Output: The next 10 requirements, with the first call's filter
 
-7. Filter requirements by archive status
+7. Filter by a custom field and return it
 \`\`\`json
 {
   "projectKey": "MAC",
-  "filter": "[{\\"value\\":[1,0],\\"type\\":\\"list\\",\\"field\\":\\"isArchived\\"}]"
+  "filter": {
+    "customFields": {
+      "Browser": [
+        "Chrome"
+      ]
+    }
+  },
+  "fields": [
+    "entityKey",
+    "name",
+    "Browser"
+  ]
 }
 \`\`\`
-Expected Output: List of requirements filtered by archive status (archived and non-archived)
+Expected Output: Matching requirements with rqID, entityKey, name and Browser
 
-8. Get only archived requirements
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "filter": "[{\\"value\\":[1],\\"type\\":\\"list\\",\\"field\\":\\"isArchived\\"}]"
-}
-\`\`\`
-Expected Output: List of only archived requirements
-
-9. Sort requirements by name in ascending order
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "sort": "[{\\"property\\":\\"name\\",\\"direction\\":\\"ASC\\"}]"
-}
-\`\`\`
-Expected Output: Requirements sorted alphabetically by name
-
-10. Sort requirements by creation date (newest first)
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "sort": "[{\\"property\\":\\"createdDate\\",\\"direction\\":\\"DESC\\"}]"
-}
-\`\`\`
-Expected Output: Requirements sorted by creation date, newest first
-
-11. Sort requirements by entity key
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "sort": "[{\\"property\\":\\"entityKey\\",\\"direction\\":\\"ASC\\"}]"
-}
-\`\`\`
-Expected Output: Requirements sorted by entity key (MAC-RQ-1, MAC-RQ-2, etc.)
-
-12. Sort requirements by linked test case count
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "sort": "[{\\"property\\":\\"linkedTcCount\\",\\"direction\\":\\"DESC\\"}]"
-}
-\`\`\`
-Expected Output: Requirements sorted by number of linked test cases, highest first
-
-13. Complex filter: Requirements by owner with specific state
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "filter": "[{\\"type\\":\\"string\\",\\"value\\":\\"john.doe\\",\\"field\\":\\"owner\\"},{\\"type\\":\\"string\\",\\"value\\":\\"Approved\\",\\"field\\":\\"requirementStateAlias\\"}]"
-}
-\`\`\`
-Expected Output: Requirements owned by john.doe with 'Approved' state
-
-14. Multi-field sort: Priority first, then creation date
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "sort": "[{\\"property\\":\\"priorityAlias\\",\\"direction\\":\\"DESC\\"},{\\"property\\":\\"createdDate\\",\\"direction\\":\\"ASC\\"}]"
-}
-\`\`\`
-Expected Output: Requirements sorted by priority (High to Low), then by creation date (oldest first)
-
-15. Filter requirements by specific release and cycle
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "filter": "[{\\"value\\":[55178],\\"type\\":\\"list\\",\\"field\\":\\"release\\"},{\\"value\\":[111577],\\"type\\":\\"list\\",\\"field\\":\\"cycle\\"}]"
-}
-\`\`\`
-Expected Output: Requirements associated with Release 8.12 (ID: 55178) and Cycle 8.12.1 (ID: 111577)
-
-16. Filter requirements by release only
-\`\`\`json
-{
-  "projectKey": "MAC",
-  "filter": "[{\\"value\\":[55178],\\"type\\":\\"list\\",\\"field\\":\\"release\\"}]"
-}
-\`\`\`
-Expected Output: All requirements associated with Release 8.12 (ID: 55178)
-
-**Hints:** 1. PROJECT: pass the same explicit projectKey on every call of the task (never omit it). See the projectKey field for how to find the key from a project name or ID. 2. For search by requirement key (like MAC-RQ-123), use filter: '[{"type":"string","value":"MAC-RQ-123","field":"entityKeyId"}]' 3. For multiple entity keys, use comma-separated values: '[{"type":"string","value":"MAC-RQ-123,MAC-RQ-456","field":"entityKeyId"}]' 4. Use empty string '' as folderPath for root directory 5. Filter supports QMETRY and JIRA types - default is QMETRY 6. FILTER FIELDS: entityKeyId, name, requirementStateAlias, priorityAlias, owner, createdByAlias, updatedByAlias, createdSystem 7. SORT FIELDS: name, entityKey, associatedVersion, priorityAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, requirementStateAlias, linkedTcCount, linkedDfCount, attachmentCount, createdSystem, owner 8. SORT DIRECTIONS: ASC (ascending), DESC (descending) 9. Multiple filters: Use array with multiple objects for AND conditions 10. Multiple sort criteria: Use array with multiple objects, first takes priority 11. Filter format: [{'type':'string','value':'filterValue','field':'fieldName'}] 12. Sort format: [{'property':'fieldName','direction':'ASC|DESC'}] 13. RELEASE/CYCLE FILTERING: Use release IDs from 'Fetch Releases' and cycle IDs from 'Fetch Cycles' 14. For specific release: '[{"value":[releaseId],"type":"list","field":"release"}]' 15. For specific cycle: '[{"value":[cycleId],"type":"list","field":"cycle"}]' 16. For release AND cycle: '[{"value":[releaseId],"type":"list","field":"release"},{"value":[cycleId],"type":"list","field":"cycle"}]' 17. Example: Release 8.12 (ID: 55178) + Cycle 8.12.1 (ID: 111577) = filter with both IDs",
+**Hints:** 1. PAGING: while pagination.hasMore is true, call again with next=pagination.next, the same projectKey, limit and fields. There is no page number. To change the filter, start again without next. 2. 'Invalid or expired pagination cursor' means the cursor was changed, expired, or belongs to another project or tool: start again without next. 3. There is no total count. To count requirements, page through all of them with limit 500 and fields ['entityKey'], and say so if you stop early. 4. ORDER: always oldest first, and it cannot be changed. For recent requirements, filter by createdDate or updatedDate. 5. VERSION ID: 'Fetch Requirements' does not return the requirement version ID yet. For the latest version call 'Fetch Requirement Details' with id=rqID and version=associatedVersion, both from 'Fetch Requirements', and use its rqVersionID. If the user named a visible version N, pass version=N. Never use a visible version number (1, 2, 3) as the version ID. 6. NAMES, NOT IDS: every filter except rqIds and folderId takes the names shown in the results. One name that does not exist in a priority, requirementState or component list makes the whole result empty, without an error: check the names with 'Fetch Custom Lists' before telling the user there are none. 7. RELEASE/CYCLE: requirements cannot be filtered by release or cycle here. Do not fetch every requirement to work around it; tell the user it is not available. 8. NAME SEARCH matches whole words. If nothing is found, retry with word* before telling the user there are none. 9. externalKey finds nothing when every part of the key is shorter than 3 characters (e.g. QA-12): page through the requirements with fields ['externalKey'] instead. 10. ARCHIVED: only active requirements are returned unless filter.isArchived is true. If a key is not found, retry with isArchived: true. 11. OLDER VERSIONS: filter.version returns the values of that version, but associatedVersion still shows the latest version number. 12. CUSTOM FIELDS: get their exact names and types from 'Fetch UDF Layout' (entityType 'RQ'). They are returned only when listed in fields. 13. The description is not available here: use 'Fetch Requirement Details'. 14. This tool needs QMetry 8.31.0 or later.",
     "inputSchema": [
+      "fields",
       "filter",
-      "filterType",
-      "folderPath",
-      "folderSortColumn",
-      "folderSortOrder",
-      "getSubEntities",
-      "hideEmptyFolders",
-      "isJiraFilter",
       "limit",
-      "page",
+      "next",
       "projectKey",
-      "scope",
-      "sort",
-      "start",
-      "udfFilter",
     ],
     "outputSchema": undefined,
     "title": "QMetry: Fetch Requirements",
@@ -8147,7 +8083,7 @@ Expected Output: Matching test cases with tcID, entityKey, summary, Browser and 
 
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
-- rqID (number) *required*: Requirement numeric ID (rqID). Accepts a string or number. Not the entity key like 'MAC-RQ-730': resolve a key with 'Fetch Requirements' (filter on entityKeyId) and use data[<index>].rqID.
+- rqID (number) *required*: Requirement numeric ID (rqID). Accepts a string or number. Not the entity key like 'MAC-RQ-730': resolve a key with 'Fetch Requirements' (filter.entityKey) and use data[].rqID.
 - getLinked (boolean): True to get only test cases that are linked with this requirement, false to get test cases which are not linked with this requirement. Defaults to true (get linked test cases). (default: true)
 - showEntityWithReleaseCycle (boolean): True to list only test cases which have given release and cycle, false for all test cases regardless of release/cycle association. Defaults to false (show all). (default: false)
 - start (number): Start index for pagination - defaults to 0 (default: 0)
@@ -8205,7 +8141,7 @@ Expected Output: Linked test cases mapped to release 55178 / cycle 111577
 \`\`\`
 Expected Output: Linked test cases with that priority
 
-**Hints:** 1. rqID is the numeric requirement ID, not the key: for a key like MAC-RQ-1011, call 'Fetch Requirements' with an entityKeyId filter and use data[].rqID. 2. Release/cycle: pass releaseID (from 'Fetch Releases') and/or cycleID (from 'Fetch Cycles'); set showEntityWithReleaseCycle=true to keep only test cases mapped to them. 3. tcFolderPath limits results to a test case folder, e.g. '/Sample Template'; leave it empty for the root folder. 4. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, createdByAlias, updatedByAlias, approvedByAlias, latestExecutionStatus, flakyScore, successRate, reflectCreated (list); createdDate, updatedDate (date); executionMinutes, attachmentCount, linkedRqCount, predecessorCount, successorCount (numeric). 5. List values are numeric IDs from 'Fetch Custom Lists' (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
+**Hints:** 1. rqID is the numeric requirement ID, not the key: for a key like MAC-RQ-1011, call 'Fetch Requirements' with filter.entityKey and use data[].rqID. 2. Release/cycle: pass releaseID (from 'Fetch Releases') and/or cycleID (from 'Fetch Cycles'); set showEntityWithReleaseCycle=true to keep only test cases mapped to them. 3. tcFolderPath limits results to a test case folder, e.g. '/Sample Template'; leave it empty for the root folder. 4. FILTER: 'filter' is a JSON string array of {type, value, field}; conditions are ANDed. Fields: entityKeyId (string); priorityAlias, testCaseStateAlias, testingTypeAlias, testCaseTypeAlias, componentAlias, owner, createdByAlias, updatedByAlias, approvedByAlias, latestExecutionStatus, flakyScore, successRate, reflectCreated (list); createdDate, updatedDate (date); executionMinutes, attachmentCount, linkedRqCount, predecessorCount, successorCount (numeric). 5. List values are numeric IDs from 'Fetch Custom Lists' (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
     "inputSchema": [
       "cycleID",
       "filter",
@@ -9127,7 +9063,7 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`
 Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associated successfully.
 
-**Hints:** 1. CRITICAL: NEVER call this tool right after Create Requirement in the same request. If the user asks to create a requirement AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping in the Create Requirement call itself - one call, no follow-up link. 2. Use this tool only when the requirements already existed before this request (the user names existing requirements by key, ID or name). 3. CRITICAL: ALL parameters are required (projectKey, releaseCycleMapping, requirements). Put ALL releases in releaseCycleMapping and ALL requirements in requirements and make ONE call - every listed release/cycle is linked to every listed requirement. Only split into several calls when different requirements need DIFFERENT releases/cycles. 4. STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, match each cycle by name and take releaseId and cycleId from its row. Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under. 5. STEP 2 - requirements[].rqId: use the numeric IDs the user gave, or resolve keys with ONE 'Fetch Requirements' call using a comma-separated filter '[{"type":"string","value":"MAC-RQ-730,MAC-RQ-731","field":"entityKeyId"}]' -> data[].id (set limit to at least the number of keys). 6. STEP 3 - requirements[].rqVersionId (a version ID like 3987149, NOT a visible version number): if the user named NO version, use the LATEST: 'Fetch Requirements' (filter on entityKeyId) -> data[].versionId (data[].associatedVersion is the latest visible number). If you only have a numeric rqId, first call 'Fetch Requirement Details' with id=rqId and version=1 to read entityKey, then use 'Fetch Requirements' as above. If the user named a visible version N for a requirement (e.g. 'version 2'), call 'Fetch Requirement Details' with id=rqId and version=N and use rqVersionID. 7. ASK THE USER - do not guess - when a requirement key, requirement version, release name or cycle name cannot be resolved (no match in Fetch Requirements / Fetch Cycles, or Fetch Requirement Details fails for that version number). 8. RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both. 9. RESPONSE: success=true with code RQ.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry. 10. ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only: 11.   CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'. 12.   CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under. 13.   RQ.ENTITY_NOT_FOUND_ERROR: at least one requirement rqId/rqVersionId is wrong - re-resolve the requirements with 'Fetch Requirements' / 'Fetch Requirement Details'.",
+**Hints:** 1. CRITICAL: NEVER call this tool right after Create Requirement in the same request. If the user asks to create a requirement AND link/associate a release or cycle, put associateRelCyc: true and releaseCycleMapping in the Create Requirement call itself - one call, no follow-up link. 2. Use this tool only when the requirements already existed before this request (the user names existing requirements by key, ID or name). 3. CRITICAL: ALL parameters are required (projectKey, releaseCycleMapping, requirements). Put ALL releases in releaseCycleMapping and ALL requirements in requirements and make ONE call - every listed release/cycle is linked to every listed requirement. Only split into several calls when different requirements need DIFFERENT releases/cycles. 4. STEP 1 - releaseCycleMapping: one entry per release ({ releaseId, cycleIds }); never repeat a releaseId. Use the IDs the user gave, or call 'Fetch Cycles' once per release with releaseName, match each cycle by name and take releaseId and cycleId from its row. Release names are unique in a project and cycle names are unique within a release, so a name match is exact. A cycle must belong to the release it is listed under. 5. STEP 2 - requirements[].rqId: use the numeric IDs the user gave, or resolve all keys with ONE 'Fetch Requirements' call: filter.entityKey ['MAC-RQ-730','MAC-RQ-731'] -> data[].rqID (set limit to at least the number of keys). 6. STEP 3 - requirements[].rqVersionId (a version ID like 3987149, NOT a visible version number): one 'Fetch Requirement Details' call per requirement, as described under VERSION ID. If you only have a numeric rqId, get its associatedVersion from 'Fetch Requirements' with filter.rqIds. 7. VERSION ID: 'Fetch Requirements' does not return the requirement version ID yet. For the latest version call 'Fetch Requirement Details' with id=rqID and version=associatedVersion, both from 'Fetch Requirements', and use its rqVersionID. If the user named a visible version N, pass version=N. Never use a visible version number (1, 2, 3) as the version ID. 8. ASK THE USER - do not guess - when a requirement key, requirement version, release name or cycle name cannot be resolved (no match in Fetch Requirements / Fetch Cycles, or Fetch Requirement Details fails for that version number). 9. RESPONSE: code CO.REL_CYCLE_LINK_SUCCESS means the links were made. If 'duplicate_rel_cycle' is also present, the release/cycle pairs listed there were ALREADY linked and were skipped; the rest were linked - tell the user both. 10. RESPONSE: success=true with code RQ.REL_CYC_EXIST means EVERY selected release/cycle was already linked - nothing changed; tell the user, do not retry. 11. ERRORS: each of these fails the WHOLE request and NOTHING is linked - fix the bad ID and retry with valid IDs only: 12.   CO.INVALID_RELEASE_ID: a releaseId is wrong - re-check releases with 'Fetch Releases'. 13.   CO.INVALID_BUILD_ID ('Invalid Build ID.'): at least one cycle ID is wrong (QMetry calls cycles 'builds') - re-check that every cycleId belongs to the release it is listed under. 14.   RQ.ENTITY_NOT_FOUND_ERROR: at least one requirement rqId/rqVersionId is wrong - re-resolve the requirements with 'Fetch Requirements' / 'Fetch Requirement Details'.",
     "inputSchema": [
       "projectKey",
       "releaseCycleMapping",
@@ -9238,7 +9174,7 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
 - tcID (string) *required*: EntityKey of Testcase (e.g. 'COD-TC-29')
 - tcVersionId (number) *required*: Test Case version number. This is the internal numeric identifier for the version.
-- rqVersionIds (string) *required*: Comma-separated values of versionId of the Requirement (e.g. '236124,236125')
+- rqVersionIds (string) *required*: Comma-separated requirement version IDs (rqVersionID), e.g. '236124,236125'. Not visible version numbers like 1 or 2.
 
 **Output Description:** JSON object with success status and linkage details.
 
@@ -9256,7 +9192,7 @@ Expected Output: code CO.REL_CYCLE_LINK_SUCCESS - Release(s) and Cycle(s) associ
 \`\`\`
 Expected Output: Requirements linked to test case VT-TC-26 successfully.
 
-**Hints:** 1. To get the tcID, call the Testcase/Fetch List for Bulk Operation API and use data[<index>].entityKey. 2. To get the tcVersionId, call the Testcase/Fetch Versions API and use data[<index>].tcVersionID. 3. To get the rqVersionIds, call the requirement/List Versions API and use data[<index>].rqVersionID. 4. If user provides requirement entityKey (e.g., VT-RQ-18), first call requirements list with a filter on entityKeyId to resolve the rqVersionIds 5. If user provides testcase entityKey (e.g., VT-TC-26), first call testcase list with a filter on entityKeyId to resolve the tcVersionId and tcID. 6. rqVersionIds must be a comma-separated string of requirement version IDs.",
+**Hints:** 1. Test case: call 'Fetch Test Cases' with filter.entityKey. This tool's tcID is the key (entityKey, e.g. VT-TC-26) and tcVersionId is tcVersionID. 2. rqVersionIds for the latest versions: make ONE 'Fetch Requirements Linked to Test Case' call with the test case's numeric tcID (from 'Fetch Test Cases'), getLinked: false, filter '[{"type":"string","value":"VT-RQ-18,VT-RQ-19","field":"entityKeyId"}]' and limit at least the number of keys, and use data[].rqVersionID. A requirement missing from the result is already linked to the test case or does not exist: tell the user which ones. 3. If the user named a visible version N of a requirement, call 'Fetch Requirement Details' with id=rqID and version=N and use rqVersionID. 4. rqVersionIds must be a comma-separated string of requirement version IDs.",
     "inputSchema": [
       "projectKey",
       "rqVersionIds",
@@ -9456,7 +9392,7 @@ Expected Output: Test cases VT-TC-9 and VT-TC-10 linked to test suite 1487397.
 \`\`\`
 Expected Output: Test cases VT-TC-4, VT-TC-1, VT-TC-101, and VT-TC-22 linked to test suite VT-TS-3.
 
-**Hints:** 1. To get the tsID, call the Fetch Test Suites for Test Case API with rootFolderId otherwise if given folderid so use that and from response get the id. 2. To get the requirement linked tcvdIDs by requirement entityKey, call the Fetch Test Cases Linked to Requirement API by <requirementEntityKey> to fetch If user provides entityKey (e.g., MAC-RQ-1011), first call FETCH_REQUIREMENTS with filter on entityKeyId to resolve the numeric rqID and get the linked test cases version ids. 3. Set fromReqs to true to link requirements linked test cases instead of direct test case linkage.",
+**Hints:** 1. To get the tsID, call the Fetch Test Suites for Test Case API with rootFolderId otherwise if given folderid so use that and from response get the id. 2. To get tcvdIDs from a requirement key (e.g. MAC-RQ-1011): call 'Fetch Requirements' with filter.entityKey and take data[].rqID, then call 'Fetch Test Cases Linked to Requirement' with that rqID and use data[].tcVersionID. 3. Set fromReqs to true to link requirements linked test cases instead of direct test case linkage.",
     "inputSchema": [
       "fromReqs",
       "projectKey",
@@ -9704,7 +9640,7 @@ Expected Output: Release 1631 updated with new name, description and dates
 **Parameters:**
 - projectKey (string) *required*: REQUIRED. Key of the QMetry project this call acts on (e.g. 'MAC'). Never omit it and never pass 'default'. How to get it: (1) user gave a project key: pass it as is. (2) user gave a project name: call 'Fetch QMetry list Projects' with filter [{"value":"<name>","type":"string","field":"name"}] and use its projectKey; if several or none match, show the candidates and ask. (3) user gave a numeric project ID: call 'Fetch QMetry list Projects' without a filter, page through it and use the projectKey of the row whose projectID matches. (4) user named no project: ask which one and offer the list from 'Fetch QMetry list Projects'; use 'Fetch QMetry Project Info' (no projectKey) only if the user asks for the project selected in QMetry. Switching projects: new work uses the project from the user's latest instruction; work on an item from an earlier result uses the project shown in that result's 'project' block, even if the user switched since; if unclear, ask. Tell the user which project you used.
 - rqId (number) *required*: Requirement numeric ID (required). Accepts a string or number. This is the internal numeric identifier, not the entity key like 'MAC-RQ-730'.
-- rqVersionId (number) *required*: Requirement version ID (required for update). Accepts a string or number.
+- rqVersionId (number) *required*: Requirement version ID (required for update): rqVersionID from 'Fetch Requirement Details', not a visible version number like 1 or 2. Accepts a string or number.
 - updateWithVersion (boolean): Pass 'true' to create a new version of the requirement instead of updating the existing version in place.
 - name (string): Name of the requirement.
 - description (string): Description of the requirement.
@@ -9750,7 +9686,7 @@ Expected Output: Requirement priority updated successfully.
 \`\`\`
 Expected Output: Requirement updated with new name, description, owner, state, and component.
 
-**Hints:** 1. INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and projectInfo.isRQConfigured=true in 'Fetch QMetry Project Info'; the server checks this itself), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. For an entityKey (e.g. MAC-RQ-730), first call 'Fetch Requirements' with a filter on entityKeyId to get rqId and rqVersionId. 3. updateWithVersion: true saves the change as a new version instead of editing the current one in place. 4. releaseCycleMapping/associateRelCyc are create-only; to add a release/cycle to an existing requirement use 'Link Release Cycle with Requirement'. 5. attachments needs both ADD and REMOVE arrays — pass an empty array for the side with nothing to do. 6. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 7. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='RQ') has no value on the requirement (check with 'Fetch Requirement Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the requirement cannot be updated without it. 8. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 9. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (priority→priority, owner→requirementOwner, state→requirementState, component→component (array)). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole requirement update. 10. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 11. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='RQ', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 12. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 13. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 14. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { rq_field: 'value' }, UDF: { rq_field: { fieldID: 2001, value: 'value' } }.",
+**Hints:** 1. INTERNAL REQUIREMENTS ONLY: if the project's Requirement module is synced with Jira or Azure (isExtTrackerConfigured=true and projectInfo.isRQConfigured=true in 'Fetch QMetry Project Info'; the server checks this itself), the server refuses with code INTEGRATION.MODULE_SYNCED — do NOT retry or work around it; tell the user to make the change in Jira/Azure. 2. rqId: for a key like MAC-RQ-730, call 'Fetch Requirements' with filter.entityKey and use data[].rqID. 3. VERSION ID: 'Fetch Requirements' does not return the requirement version ID yet. For the latest version call 'Fetch Requirement Details' with id=rqID and version=associatedVersion, both from 'Fetch Requirements', and use its rqVersionID. If the user named a visible version N, pass version=N. Never use a visible version number (1, 2, 3) as the version ID. 4. updateWithVersion: true saves the change as a new version instead of editing the current one in place. 5. releaseCycleMapping/associateRelCyc are create-only; to add a release/cycle to an existing requirement use 'Link Release Cycle with Requirement'. 6. attachments needs both ADD and REMOVE arrays — pass an empty array for the side with nothing to do. 7. MANDATORY FIELDS: send only the fields the user asked to change — never fill in default values for other fields; fields you leave out keep their current value. 8. If a mandatory field (isMandatory=true in 'Fetch UDF Layout' entityType='RQ') has no value on the requirement (check with 'Fetch Requirement Details') and the user did not supply one, do NOT update: ask the user for it, saying the field is mandatory and the requirement cannot be updated without it. 9. Never send a mandatory field empty (null, "", []). The server refuses such an update with code PREFLIGHT.MANDATORY_FIELDS_EMPTY_ON_UPDATE and lists the fields — ask the user for those values, then retry. 10. NAMED VALUES: when the user gives a name instead of an ID, call 'Fetch Custom Lists' and use the matching <list>[].id (priority→priority, owner→requirementOwner, state→requirementState, component→component (array)). If no entry matches, leave that field out and tell the user it was skipped because the value is not available in the project — do not fail the whole requirement update. 11. DATES: send DATETIMEPICKER values as ISO 'YYYY-MM-DD' (user says '25 Dec 2024' → '2024-12-25'); the server converts them to the project's date format, so do NOT call 'Fetch QMetry Project Info' just to read it. 12. CUSTOM FIELDS (UDF): call 'Fetch UDF Layout' with entityType='RQ', pageName='DETAIL' for field names, fieldIDs (projectUserFieldID) and list option IDs. 13. LOOKUPLIST: one ID from listOptions[field.listName][].id. MULTILOOKUPLIST: array of IDs, plus the alias flat key (e.g. fieldNameAlias: 'Option Label'). CASCADINGLIST: { parent: parentId, child: childId } with the child from 'Fetch Cascade Child Values'. 14. If listOptions[field.listName] is still empty after 'Fetch UDF Layout' (it already tries a metadata fallback), ask the user for the option ID from the QMetry UI — never guess numeric IDs. 15. Send BOTH 'udfFields' (flat value) AND the 'UDF' wrapper (with fieldID) for every custom field you change, e.g. udfFields: { rq_field: 'value' }, UDF: { rq_field: { fieldID: 2001, value: 'value' } }.",
     "inputSchema": [
       "UDF",
       "attachments",

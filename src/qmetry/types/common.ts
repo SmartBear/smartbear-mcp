@@ -26,9 +26,6 @@ export interface PaginationPayload {
   limit?: number;
 }
 
-export interface SortPayload {
-  sort?: string;
-}
 export interface FilterPayload {
   filter?: string;
 }
@@ -51,10 +48,6 @@ export const DEFAULT_PAGINATION: Required<PaginationPayload> = {
 
 export const DEFAULT_FILTER: Required<FilterPayload> = {
   filter: "[]",
-};
-
-export const DEFAULT_SORT: Required<SortPayload> = {
-  sort: '[{"property":"name","direction":"ASC"}]',
 };
 
 export const DEFAULT_FOLDER_OPTIONS: Required<
@@ -188,8 +181,8 @@ export const CommonFields = {
   rqVersion: z
     .number()
     .describe(
-      "Requirement version number (required for fetching specific requirement version details). " +
-        "This is the internal numeric identifier for the version.",
+      "Visible version number of the requirement, e.g. 2 (required). Not the version ID. " +
+        "For the latest version use associatedVersion from 'Fetch Requirements'; 1 is the first version.",
     ),
   rqFolderPath: z
     .string()
@@ -288,27 +281,11 @@ export const CommonFields = {
         'Example: \'[{"type":"list","value":[5108701,5108697],"field":"8260LUP"}]\' filters runs where the UDF field \'8260LUP\' has those list item IDs.',
     )
     .default("[]"),
-  getSubEntities: z
-    .boolean()
-    .optional()
-    .describe("Whether to include sub-entities."),
   getColumns: z
     .boolean()
     .optional()
     .describe("Whether to get column information in response.")
     .default(true),
-  hideEmptyFolders: z
-    .boolean()
-    .optional()
-    .describe("Whether to hide empty folders."),
-  folderSortColumn: z
-    .string()
-    .optional()
-    .describe("Folder sort column (default 'name')"),
-  folderSortOrder: z
-    .string()
-    .optional()
-    .describe("Folder sort order (ASC or DESC)"),
   showArchive: z
     .boolean()
     .optional()
@@ -1272,7 +1249,7 @@ const TESTCASE_FIELDS = [
 
 const SearchLabelsSchema = z.array(z.string().min(1)).min(1).optional();
 
-/** How the test case, issue and test suite searches match text, for `describe()`. */
+/** How the test case, requirement, issue and test suite searches match text, for `describe()`. */
 const TEXT_SEARCH_RULES =
   "'login logout' = either word; '+login +reset' = both; " +
   "'+login -draft' = login without draft; 'log*' = words starting with log; '\"reset password\"' = exact phrase. " +
@@ -1483,37 +1460,182 @@ export const TestCaseExecutionsArgsSchema = z.object({
   filter: CommonFields.filter,
 });
 
+/** Standard fields `requirement/search` can return for each requirement. */
+const REQUIREMENT_FIELDS = [
+  "rqID",
+  "entityKey",
+  "externalKey",
+  "name",
+  "associatedVersion",
+  "priority",
+  "requirementState",
+  "component",
+  "requirementOwner",
+  "reviewStatus",
+  "reviewedBy",
+  "createdSystem",
+  "createdBy",
+  "createdDate",
+  "updatedBy",
+  "updatedDate",
+  "linkedTcCount",
+  "linkedDfCount",
+  "attachmentCount",
+  "isArchived",
+  "folderPath",
+  "folderMappings",
+  "projectId",
+  "projectName",
+] as const;
+
 export const RequirementListArgsSchema = z.object({
   projectKey: CommonFields.projectKeyRequired,
 
-  folderPath: CommonFields.rqFolderPath,
-  start: CommonFields.start,
-  page: CommonFields.page,
-  limit: CommonFields.limit,
-  scope: CommonFields.scope,
-  getSubEntities: CommonFields.getSubEntities,
-  hideEmptyFolders: CommonFields.hideEmptyFolders,
-  folderSortColumn: CommonFields.folderSortColumn,
-  folderSortOrder: CommonFields.folderSortOrder,
-  isJiraFilter: z
-    .boolean()
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(500)
     .optional()
-    .describe("'false' if using qmetry filter")
-    .default(false),
-  filterType: z
-    .enum(["QMETRY", "JIRA"])
-    .optional()
-    .describe("Pass 'QMETRY' or 'JIRA'")
-    .default("QMETRY"),
-  filter: CommonFields.filter,
-  udfFilter: CommonFields.udfFilter,
-  sort: z
+    .describe("Requirements per page, 1 to 500 (default 10).")
+    .default(10),
+  next: z
     .string()
     .optional()
     .describe(
-      "Sort Records - refer json schema, Possible property - name, entityKey, associatedVersion, priorityAlias, createdDate, createdByAlias, updatedDate, updatedByAlias, requirementStateAlias, linkedTcCount, linkedDfCount, attachmentCount, createdSystem, owner",
-    )
-    .default('[{"property":"name","direction":"ASC"}]'),
+      "Cursor for the following page: pagination.next of the previous response, unchanged. " +
+        "It keeps that call's filter, so leave filter out. It does not keep fields: if that call had fields, pass the same ones again.",
+    ),
+  // Strict: a dropped unknown key would return every requirement as if it matched.
+  filter: z
+    .strictObject({
+      entityKey: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(500)
+        .optional()
+        .describe(
+          "Any of these requirement keys, always a list, even for one key: ['MAC-RQ-730']",
+        ),
+      rqIds: SearchIdListSchema.optional().describe(
+        "Any of these numeric requirement IDs (rqID), always a list: [4791316]",
+      ),
+      externalKey: z
+        .string()
+        .min(1)
+        .regex(/^[^"]+$/, "Give the key without double quotes")
+        .optional()
+        .describe(
+          "One Jira/Azure key of a requirement synced from there: 'ZPS-1'. For a QMetry key use entityKey.",
+        ),
+      name: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `Whole-word search in the name, ignoring case. ${TEXT_SEARCH_RULES}`,
+        ),
+      priority: SearchLabelsSchema.describe(
+        "Any of these priority names, e.g. ['Major','Critical']",
+      ),
+      requirementState: SearchLabelsSchema.describe(
+        "Any of these state names, e.g. ['New']",
+      ),
+      component: SearchLabelsSchema.describe("Any of these label names"),
+      requirementOwner: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Owner's full alias as returned in 'requirementOwner', not a user ID",
+        ),
+      reviewStatus: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "One review status as returned in 'reviewStatus', with the same capitals, e.g. 'In Review' or 'Reviewed'",
+        ),
+      createdBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Creator's full alias as returned in 'createdBy'"),
+      updatedBy: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Full alias of the last person to update it, as returned in 'updatedBy'",
+        ),
+      createdSystem: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "System the requirement was created in, as returned in 'createdSystem', e.g. 'QMetry' or 'JIRA'",
+        ),
+      createdDate: SearchDateSchema.describe(
+        "Creation date: one day as 'yyyy-MM-dd', or an inclusive range { from, to } with either or both ends",
+      ),
+      updatedDate: SearchDateSchema.describe(
+        "Last update date, in the same forms as createdDate. Requirements never edited since they were created are not found.",
+      ),
+      linkedTcCount: SearchCountSchema.describe(
+        "Exact number of linked test cases, e.g. 0 for requirements without test cases",
+      ),
+      linkedDfCount: SearchCountSchema.describe(
+        "Exact number of linked issues",
+      ),
+      attachmentCount: SearchCountSchema.describe(
+        "Exact number of attachments",
+      ),
+      isArchived: z
+        .boolean()
+        .optional()
+        .describe(
+          "true = archived only, false = active only. Omitted = active only.",
+        ),
+      folderId: SearchIdSchema.optional().describe(
+        "Requirement folder ID (rqFolderID). Use this or folderPath, not both.",
+      ),
+      folderPath: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Full folder path, starting with '/' and the project's name, as returned in folderPath: '/Mobile App/Regression'",
+        ),
+      includeSubFolders: z
+        .boolean()
+        .optional()
+        .describe(
+          "Only with folderId or folderPath: also search its subfolders (default true).",
+        ),
+      version: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          "Return the values of this version number instead of the latest. Needs exactly one entityKey or one rqIds entry.",
+        ),
+      customFields: CustomFieldFiltersSchema,
+    })
+    .refine((f) => f.folderId === undefined || f.folderPath === undefined, {
+      message: "Pass either 'folderId' or 'folderPath', not both.",
+    })
+    .optional()
+    .describe("Only requirements matching every given field are returned."),
+  fields: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      "Fields to return for each requirement, instead of the default ones (see the tool's output). " +
+        `Standard fields: ${REQUIREMENT_FIELDS.join(", ")}. ` +
+        "Add a custom field by its name. rqID and entityKey always come back.",
+    ),
 });
 
 export const RequirementDetailsArgsSchema = z.object({
@@ -1618,7 +1740,7 @@ export const UpdateRequirementArgsSchema = z.object({
   rqVersionId: z.coerce
     .number()
     .describe(
-      "Requirement version ID (required for update). Accepts a string or number.",
+      "Requirement version ID (required for update): rqVersionID from 'Fetch Requirement Details', not a visible version number like 1 or 2. Accepts a string or number.",
     ),
   updateWithVersion: z
     .boolean()
@@ -1692,14 +1814,14 @@ export const LinkReleaseCycleWithRequirementArgsSchema = z.object({
           .number()
           .describe(
             "Requirement numeric ID, sent to QMetry as entityId. Not the entity key like 'MAC-RQ-730'. " +
-              "Resolve a key with 'Fetch Requirements' (filter on entityKeyId) -> data[].id.",
+              "Resolve a key with 'Fetch Requirements' (filter.entityKey) -> data[].rqID.",
           ),
         rqVersionId: z.coerce
           .number()
           .describe(
             "Requirement VERSION ID, e.g. 3987149 - NOT the visible version number like 1 or 2. " +
-              "Latest version: 'Fetch Requirements' (filter on entityKeyId) -> data[].versionId. " +
-              "Specific visible version N: 'Fetch Requirement Details' with id=rqId and version=N -> rqVersionID.",
+              "Read it from rqVersionID of 'Fetch Requirement Details' with id=rqID and the visible version number: " +
+              "associatedVersion from 'Fetch Requirements' for the latest one.",
           ),
       }),
     )
@@ -1795,7 +1917,7 @@ export const LinkRequirementToTestCaseArgsSchema = z.object({
   rqVersionIds: z
     .string()
     .describe(
-      "Comma-separated values of versionId of the Requirement (e.g. '236124,236125')",
+      "Comma-separated requirement version IDs (rqVersionID), e.g. '236124,236125'. Not visible version numbers like 1 or 2.",
     ),
 });
 
@@ -1820,7 +1942,7 @@ export const TestCasesLinkedToRequirementArgsSchema = z.object({
     .number()
     .describe(
       "Requirement numeric ID (rqID). Accepts a string or number. " +
-        "Not the entity key like 'MAC-RQ-730': resolve a key with 'Fetch Requirements' (filter on entityKeyId) and use data[<index>].rqID.",
+        "Not the entity key like 'MAC-RQ-730': resolve a key with 'Fetch Requirements' (filter.entityKey) and use data[].rqID.",
     ),
   getLinked: z
     .boolean()

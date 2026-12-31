@@ -469,7 +469,7 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     inputSchema: RequirementsLinkedTestCasesToTestSuiteArgsSchema,
     purpose:
       "Link one or more test cases to a test suite. " +
-      "Requires tcvdIDs, which can be auto-resolved from the Fetch Test Cases Linked to Requirement API by <requirementEntityKey> to fetch If user provides entityKey (e.g., MAC-RQ-1011), first call FETCH_REQUIREMENTS with filter on entityKeyId to resolve the numeric rqID and get the linked test cases version ids from the tools." +
+      "Requires tcvdIDs, the version IDs of the test cases linked to the requirement. " +
       "Supports requirement-based test case linkage.",
     useCases: [
       "Link requirements linked test cases to a test suite",
@@ -515,7 +515,7 @@ export const TESTSUITE_TOOLS: QMetryToolParams[] = [
     ],
     hints: [
       "To get the tsID, call the Fetch Test Suites for Test Case API with rootFolderId otherwise if given folderid so use that and from response get the id.",
-      "To get the requirement linked tcvdIDs by requirement entityKey, call the Fetch Test Cases Linked to Requirement API by <requirementEntityKey> to fetch If user provides entityKey (e.g., MAC-RQ-1011), first call FETCH_REQUIREMENTS with filter on entityKeyId to resolve the numeric rqID and get the linked test cases version ids.",
+      "To get tcvdIDs from a requirement key (e.g. MAC-RQ-1011): call 'Fetch Requirements' with filter.entityKey and take data[].rqID, then call 'Fetch Test Cases Linked to Requirement' with that rqID and use data[].tcVersionID.",
       "Set fromReqs to true to link requirements linked test cases instead of direct test case linkage.",
     ],
     outputDescription: "JSON object with linkage status and details.",

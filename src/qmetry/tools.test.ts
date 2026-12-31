@@ -105,7 +105,6 @@ const FORWARDING_CASES: ForwardingCase[] = [
     testcase.linkTestcaseToIssues,
     { tcID: "8d7b-TC-63", dfIDs: [2039, 2038, 2037, 1528] },
   ],
-  ["Fetch Requirements", requirement.fetchRequirements, {}],
   [
     "Fetch Requirement Details",
     requirement.fetchRequirementDetails,
@@ -503,7 +502,11 @@ describe("QmetryClient tools", () => {
 
   it.each([
     ["Fetch QMetry Project Info", project.getProjectInfo, {}],
-    ["Fetch Requirements", requirement.fetchRequirements, {}],
+    [
+      "Fetch Requirement Details",
+      requirement.fetchRequirementDetails,
+      { id: 12345, version: 1 },
+    ],
     [
       "Link Test Case to Issues",
       testcase.linkTestcaseToIssues,

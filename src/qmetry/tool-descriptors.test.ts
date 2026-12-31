@@ -44,6 +44,8 @@ describe("QMetry tool descriptors", () => {
     "Fetch Test Cases",
     "Fetch Defects or Issues",
     "Fetch Test Suites",
+    "Fetch Requirements",
+    "Fetch Requirement Details",
     "Link Platforms to Test Suite",
   ])("every example of '%s' passes its input schema", (title) => {
     const { examples } = toolByTitle(title);
@@ -77,6 +79,7 @@ describe("QMetry tool descriptors", () => {
     "Fetch Test Cases",
     "Fetch Defects or Issues",
     "Fetch Test Suites",
+    "Fetch Requirements",
   ])("'%s' has no blank, banner-only or guessed-ID hints", (title) => {
     const hints = toolByTitle(title).hints ?? [];
     expect(hints.length).toBeGreaterThan(0);
@@ -115,6 +118,49 @@ describe("QMetry tool descriptors", () => {
     expect(text).toContain("withVersion: true");
     expect(text).toContain("never invent extra");
   });
+});
+
+// requirement/search does not return the version ID yet, so every tool that
+// needs one has to send the model to a tool that does.
+describe("requirement version IDs", () => {
+  const textOf = (title: string) =>
+    hintText(title) + JSON.stringify(z.toJSONSchema(schemaOf(title)));
+
+  it.each([
+    "Fetch Requirements",
+    "Update Requirement",
+    "Link Release Cycle with Requirement",
+  ])("'%s' says to read them from 'Fetch Requirement Details'", (title) => {
+    expect(textOf(title)).toMatch(
+      /'Fetch Requirement Details' with id=rqID and version=associatedVersion/,
+    );
+  });
+
+  it("'Link Requirements to Testcase' says how to get several in one call", () => {
+    const text = textOf("Link Requirements to Testcase");
+    expect(text).toContain("'Fetch Requirements Linked to Test Case'");
+    expect(text).toContain("getLinked: false");
+    expect(text).toContain("rqVersionID");
+  });
+
+  it("'Fetch Requirement Details' does not call version 1 the latest", () => {
+    const text = textOf("Fetch Requirement Details");
+    expect(text).not.toContain("use 1 for the latest");
+    expect(text).toContain("associatedVersion");
+  });
+});
+
+it("no tool still describes the old 'Fetch Requirements' filter or fields", () => {
+  for (const tool of TOOLS) {
+    const text = JSON.stringify([
+      tool.purpose,
+      tool.hints,
+      z.toJSONSchema(tool.inputSchema as any),
+    ]);
+    expect(text, tool.title).not.toMatch(
+      /FETCH_REQUIREMENTS|requirements list with|List Versions API|'Fetch Requirements'[^.]{0,20}(filter on entityKeyId|entityKeyId filter)/,
+    );
+  }
 });
 
 describe("Fetch Releases", () => {

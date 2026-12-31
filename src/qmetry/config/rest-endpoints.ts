@@ -30,7 +30,7 @@ export const QMETRY_PATHS = {
     LINK_RELEASE_CYCLE: "/rest/testcases/scope/add",
   },
   REQUIREMENT: {
-    GET_RQ_LIST: "/rest/requirements/list/viewColumns",
+    GET_RQ_LIST: "/rest/api/1/requirement/search",
     GET_RQ_DETAILS: "/rest/requirements/detail/data",
     GET_RQ_LINKED_TO_TC: "/rest/requirements/list/forTC",
     CREATE_UPDATE_RQ: "/rest/requirements",

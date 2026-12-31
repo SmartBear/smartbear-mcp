@@ -89,3 +89,12 @@ export function linkedListFilterHints(fields: string): string[] {
     "List values are numeric IDs from 'Fetch Custom Lists' (e.g. priority, testCaseState) — look them up, never guess IDs like 1/2/3. Several entity keys go comma-separated in one entityKeyId string, e.g. 'MAC-TC-1,MAC-TC-2'.",
   ];
 }
+
+/**
+ * How to get a requirement's version ID. `requirement/search` does not return
+ * it yet; once it does, point to rqVersionID of 'Fetch Requirements' instead.
+ */
+export const REQUIREMENT_VERSION_ID_HINT =
+  "VERSION ID: 'Fetch Requirements' does not return the requirement version ID yet. For the latest version call " +
+  "'Fetch Requirement Details' with id=rqID and version=associatedVersion, both from 'Fetch Requirements', and use its rqVersionID. " +
+  "If the user named a visible version N, pass version=N. Never use a visible version number (1, 2, 3) as the version ID.";

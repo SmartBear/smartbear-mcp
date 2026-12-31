@@ -113,24 +113,26 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 -   Use case: Update requirement metadata or custom fields (UDFs), change priority/owner/state, modify description, create a new requirement version while updating, bulk update using entity key auto-resolution.
 -   Note: If the project's Requirement module is integrated with Jira or Azure, this tool will refuse to update the requirement in QMetry — requirements must be updated directly in the external system (Jira or Azure) and synced into QMetry.
 
-### `list_qmetry_requirements`
+### `fetch_requirements`
 
--   Purpose: Fetch QMetry requirements from the current project.
--   Parameters: Requirement required parameters (`folderPath`).
--   Returns: Complete list of requirements available within your current project.
--   Use case: Retrieve available requirements.
+-   Purpose: List or search the requirements of a QMetry project, one page at a time, including requirements synced from Jira or Azure.
+-   Parameters: `projectKey` (required), `limit` (1 to 500, default 10), `next` (cursor from the previous page), `filter` (`entityKey`, `rqIds`, `externalKey`, `name`, `priority`, `requirementState`, `component`, `requirementOwner`, `reviewStatus`, `createdBy`, `updatedBy`, `createdSystem`, `createdDate`, `updatedDate`, `linkedTcCount`, `linkedDfCount`, `attachmentCount`, `isArchived`, `folderId`, `folderPath`, `includeSubFolders`, `version`, `customFields`) and `fields` (standard or custom field names).
+-   Returns: Matching requirements (`data`), oldest first, and `pagination` (`hasMore`, `next`). There is no total count. Only active requirements are returned unless `isArchived` is `true`. Custom fields are returned only when listed in `fields`. Dates are in the API key user's date format.
+-   Use case: Find requirements by key, Jira/Azure key, name, priority, state, owner, folder, date or custom field, or get the numeric requirement ID (`rqID`) other tools need.
+-   Note: Lists and people are filtered by name, not ID. The `name` filter matches whole words (`log*` for words starting with "log"). Custom date fields take `{ "from", "to" }` with both dates as `yyyy-MM-dd`.
+-   Known limitation: QMetry does not return the requirement version ID here yet. Read it from `rqVersionID` of `qmetry_requirement_details`, passing `associatedVersion` as the version. Requirements cannot be filtered by release or cycle.
 
 ### `qmetry_requirement_details`
 
 -   Purpose: Get the QMetry requirement details.
--   Parameters: Requirement identifier (`id`), Version identifier (`version`).
--   Returns: Complete details for the given requirement.
--   Use case: Retrieve requirement details.
+-   Parameters: Requirement identifier (`id`, the numeric `rqID`), version number (`version`; the latest one is `associatedVersion` from `fetch_requirements`).
+-   Returns: Complete details for the given requirement, including its version ID (`rqVersionID`).
+-   Use case: Retrieve requirement details, or the version ID needed to update or link a requirement.
 
 ### `linked_requirements_to_testcase`
 
 -   Purpose: Link requirements to test case.
--   Parameters: Test case identifier (`tcID`), test case version identifier (`tcVersionId`), and requirement identifier (`rqVersionIds`).
+-   Parameters: Test case identifier (`tcID`), test case version identifier (`tcVersionId`), and requirement version identifiers (`rqVersionIds`).
 -   Returns: Requirements linked to test case successfully.
 -   Use case: Link requirements to test case.
 
@@ -352,6 +354,6 @@ No tool needs the numeric project ID as well as `projectKey`. Where the QMetry A
 
 ## Notes
 
--   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms`, `fetch_test_cases`, `fetch_test_suites` and `fetch_defects_or_issues` are available from QMetry version 8.31.0 onwards.
+-   `fetch_releases`, `fetch_cycles`, `fetch_builds`, `fetch_platforms`, `fetch_test_cases`, `fetch_requirements`, `fetch_test_suites` and `fetch_defects_or_issues` are available from QMetry version 8.31.0 onwards.
 -   Test Run UDFs support in `qmetry_testcase_executions`, `get_testcase_runs_by_testsuite_run`, and `fetch_issue_executions` is available from QMetry version 8.26.0
 onwards.

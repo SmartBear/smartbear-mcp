@@ -415,6 +415,12 @@ describe("QmetryClient", () => {
           () => bodyOf("/rest/api/1/testcase/search")?.projectId,
         ],
         [
+          "Fetch Requirements",
+          { filter: { priority: ["Major"] } },
+          { projectId: 46792 },
+          () => bodyOf("/rest/api/1/requirement/search")?.projectId,
+        ],
+        [
           "Fetch Defects or Issues",
           { filter: { issuePriority: ["Major"] } },
           { projectId: 46792 },
